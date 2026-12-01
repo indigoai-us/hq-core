@@ -508,9 +508,13 @@ ok "L6: busy loser leaves winner log untouched"
 # =============================================================================
 # F) Fail-soft / stamp / dedupe
 # =============================================================================
+# F1–F3 share one HOME: a failed update, a retry, a success, then a deduped
+# run. They used to start from three fresh HOMEs, and F1 and F3 repeated the
+# first and last runs of F2's sequence. Each step still makes every assertion
+# the separate cases made; sharing the sequence saves three CLI boots.
 reset_state
 set +e
-QMD_FAIL_CMD=update QMD_FAIL_RC=7 run_worker
+QMD_FAIL_CMD=update QMD_FAIL_RC=7 QMD_HANDOFF_DEDUPE_SEC=90 run_worker
 rc=$?
 set -e
 [[ "$rc" -eq 0 ]] || fail "raw qmd failure should exit 0, got $rc"
@@ -522,17 +526,11 @@ fi
 if [[ -f "$COMPLETE_STAMP" ]]; then
   fail "failed update must not write completion stamp (got $(cat "$COMPLETE_STAMP"))"
 fi
+cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
+[[ "$cleanup_n" -eq 1 ]] || fail "first fail expected 1 cleanup, got $cleanup_n"
 ok "F1: update fail soft (exit 0); cleanup+update; no embed; no stamp"
 
 # Immediate retry after failure mutates; success then stamps
-reset_state
-QMD_FAIL_CMD=update QMD_FAIL_RC=7 QMD_HANDOFF_DEDUPE_SEC=90 run_worker
-if [[ -f "$COMPLETE_STAMP" ]]; then
-  fail "first failed update must not stamp"
-fi
-cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
-[[ "$cleanup_n" -eq 1 ]] || fail "first fail expected 1 cleanup, got $cleanup_n"
-
 QMD_FAIL_CMD=update QMD_FAIL_RC=7 QMD_HANDOFF_DEDUPE_SEC=90 run_worker
 cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
 update_n=$(grep -c '^qmd update' "$MUTATION_LOG" || true)
@@ -549,20 +547,15 @@ cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
 embed_n=$(grep -c '^qmd embed' "$MUTATION_LOG" || true)
 [[ "$cleanup_n" -eq 3 && "$embed_n" -eq 1 ]] \
   || fail "success after fails expected c=3 e=1, got c=$cleanup_n e=$embed_n"
-QMD_HANDOFF_DEDUPE_SEC=90 run_worker
-cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
-[[ "$cleanup_n" -eq 3 ]] || fail "success stamp should dedupe next call; c=$cleanup_n"
-ok "F2: fail then retry mutates; success stamps and subsequent dedupes"
+ok "F2: fail then retry mutates; success stamps"
 
-# Success stamp dedupes sequential workers
-reset_state
-QMD_HANDOFF_DEDUPE_SEC=90 run_worker
+# Success stamp dedupes the next sequential worker: no pipeline step at all.
 QMD_HANDOFF_DEDUPE_SEC=90 run_worker
 cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
 update_n=$(grep -c '^qmd update' "$MUTATION_LOG" || true)
 embed_n=$(grep -c '^qmd embed' "$MUTATION_LOG" || true)
-[[ "$cleanup_n" -eq 1 && "$update_n" -eq 1 && "$embed_n" -eq 1 ]] \
-  || fail "sequential dedupe expected one pipeline, got c=$cleanup_n u=$update_n e=$embed_n"
+[[ "$cleanup_n" -eq 3 && "$update_n" -eq 3 && "$embed_n" -eq 1 ]] \
+  || fail "success stamp should dedupe the next worker (one pipeline); c=$cleanup_n u=$update_n e=$embed_n"
 ok "F3: success stamp dedupes sequential workers (one pipeline)"
 
 # Dedupe off → two pipelines
@@ -659,101 +652,6 @@ ok "S4: laptop launcher prints pid and worker mutates once"
 # =============================================================================
 # C) Concurrency / signal / log-cap regressions (P1/P2/P3 pre-push findings)
 # =============================================================================
-
-# C1: high-concurrency dead main + abandoned generation claim → one pipeline.
-# Seeds both a dead main lock (generation G) and a dead/abandoned claim.G with
-# a uniquely named dead claimant file. Many workers race; generation-fenced
-# reclaim must yield exactly one writer (no multi-writer, no owner-write errors).
-reset_state
-DEAD_PID=$(( $$ + 1000000 ))
-if kill -0 "$DEAD_PID" 2>/dev/null; then
-  DEAD_PID=2147483646
-  kill -0 "$DEAD_PID" 2>/dev/null && fail "C1: could not find a dead pid"
-fi
-C1_GEN="dead-c1-nonce"
-mkdir -p "$LOCK_DIR"
-{
-  echo "pid=$DEAD_PID"
-  echo "ts=1"
-  echo "nonce=$C1_GEN"
-} >"$LOCK_DIR/owner"
-# Abandoned reclaim claim for the same generation (holder died mid-flight).
-# Unique claimant is a directory (matches production exclusive-mkdir markers).
-C1_CLAIM="$HOME_DIR/.hq/locks/qmd-reindex-bg.claim.${C1_GEN}"
-mkdir -p "$C1_CLAIM/c.${DEAD_PID}.abandoned"
-{
-  echo "pid=$DEAD_PID"
-  echo "ts=1"
-} >"$C1_CLAIM/c.${DEAD_PID}.abandoned/owner"
-HOLD="$TMP/hold-c1-stale"
-: > "$HOLD"
-# Capture helper stderr (owner-write races surface as "No such file" on owner path).
-C1_ERR="$TMP/c1-stderr.txt"
-: > "$C1_ERR"
-C1_N=60
-C1_PIDS=()
-for _ in $(seq 1 "$C1_N"); do
-  QMD_HOLD_FILE="$HOLD" QMD_HANDOFF_DEDUPE_SEC=0 QMD_HANDOFF_LOCK_GRACE_SEC=0 \
-    helper_env bash "$HELPER" --worker --log "$LOG" 2>>"$C1_ERR" &
-  C1_PIDS+=($!)
-done
-# Wait until the single winner is inside held cleanup. 30s: sixty CLI workers
-# boot ~1.7s of node each and share the cores, so the fastest boot can pass 10s.
-for _ in $(seq 1 600); do
-  grep -q '^qmd cleanup' "$MUTATION_LOG" 2>/dev/null && break
-  sleep 0.05
-done
-grep -q '^qmd cleanup' "$MUTATION_LOG" || fail "C1: no reclaim winner started under hold"
-# While hold is active, losers must EXIT (skip), never queue behind the lock.
-# CLI workers take seconds to boot under 60-way contention, so an instant
-# sample races startup latency; poll until the census settles to the single
-# held winner instead. A loser that blocks on the lock stays alive forever
-# and times this poll out — which is exactly the failure it must catch.
-alive_hold="$C1_N"
-for _ in $(seq 1 600); do
-  alive_hold=0
-  for p in "${C1_PIDS[@]}"; do
-    kill -0 "$p" 2>/dev/null && alive_hold=$((alive_hold + 1))
-  done
-  [[ "$alive_hold" -le 1 ]] && break
-  sleep 0.1
-done
-[[ "$alive_hold" -eq 1 ]] \
-  || fail "C1: expected exactly 1 live worker during hold, got $alive_hold (mut=$(cat "$MUTATION_LOG"))"
-cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
-[[ "$cleanup_n" -eq 1 ]] \
-  || fail "C1: concurrent stale reclaim must start one cleanup, got $cleanup_n"
-rm -f "$HOLD"
-for p in "${C1_PIDS[@]}"; do
-  wait "$p" 2>/dev/null || true
-done
-cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
-update_n=$(grep -c '^qmd update' "$MUTATION_LOG" || true)
-embed_n=$(grep -c '^qmd embed' "$MUTATION_LOG" || true)
-[[ "$cleanup_n" -eq 1 && "$update_n" -eq 1 && "$embed_n" -eq 1 ]] \
-  || fail "C1: expected one pipeline after stale contention, got c=$cleanup_n u=$update_n e=$embed_n ($(cat "$MUTATION_LOG"))"
-if grep -E 'No such file or directory|cannot create|owner:' "$C1_ERR" >/dev/null 2>&1; then
-  fail "C1: owner-write / reclaim errors on stderr: $(cat "$C1_ERR")"
-fi
-# No straggler workers; main lock + generation claim dirs released.
-surviving=0
-for p in "${C1_PIDS[@]}"; do
-  if kill -0 "$p" 2>/dev/null; then
-    surviving=$((surviving + 1))
-  fi
-done
-[[ "$surviving" -eq 0 ]] || fail "C1: $surviving workers still alive after wait"
-[[ ! -d "$LOCK_DIR" ]] || fail "C1: main lock still present after winner finished"
-# No leftover generation claim dirs (or rejected fixed reclaim mutex path).
-shopt -s nullglob
-c1_claims=("$HOME_DIR/.hq/locks"/qmd-reindex-bg.claim.*)
-shopt -u nullglob
-[[ "${#c1_claims[@]}" -eq 0 ]] \
-  || fail "C1: leftover claim dirs: ${c1_claims[*]}"
-[[ ! -d "$HOME_DIR/.hq/locks/qmd-reindex-bg.reclaim.lock" ]] \
-  || fail "C1: rejected reclaim mutex path must not be used"
-[[ -f "$COMPLETE_STAMP" ]] || fail "C1: completion stamp missing after single reclaim winner"
-ok "C1: dead main+abandoned claim, high concurrency → one pipeline"
 
 # C2: TERM during held cleanup must release lock and skip update/embed/stamp.
 reset_state
@@ -869,10 +767,19 @@ ok "C3: failed noisy update respects log cap"
 # Restore standard fake qmd.
 write_standard_qmd_stub
 
-# C4: late observers must not move a replacement live claim or live main lock.
-# PATH mv shim records renames and flags any mv of a live-owned main lock dir
-# or live claimant file. Seeds dead main + abandoned claim; high concurrency
-# under hold; asserts zero STOLE_LIVE_* and exactly one pipeline.
+# C1/C4: dead main lock + abandoned generation claim, 60 racing workers.
+# Generation-fenced reclaim must yield exactly one writer: no multi-writer, no
+# owner-write errors, losers exit instead of queueing, nothing left behind.
+#
+# C1 and C4 used to be two copies of this same 60-worker race; C4 only added a
+# PATH `mv` shim. The race is the whole cost of this suite on a 2-vCPU runner
+# (each worker boots node), so it runs once and carries both cases' assertions.
+#
+# The `mv` shim records renames and flags any mv of a live-owned main lock dir
+# or live claimant. The lock now lives in the hq CLI, which renames with
+# fs.renameSync and never execs `mv`, so the trace stays empty and the
+# STOLE_LIVE_* checks cannot fire today; the single-pipeline, census and
+# leftover-claim checks are what catch a stolen live lock.
 reset_state
 DEAD_PID=$(( $$ + 1000000 ))
 if kill -0 "$DEAD_PID" 2>/dev/null; then
@@ -983,6 +890,9 @@ for _ in $(seq 1 600); do
 done
 [[ "$alive_hold" -eq 1 ]] \
   || fail "C4: expected exactly 1 live worker during hold, got $alive_hold (mut=$(cat "$MUTATION_LOG"); trace=$(cat "$MV_TRACE"))"
+cleanup_n=$(grep -c '^qmd cleanup' "$MUTATION_LOG" || true)
+[[ "$cleanup_n" -eq 1 ]] \
+  || fail "C1: concurrent stale reclaim must start one cleanup, got $cleanup_n"
 # Winner holds live main lock; late observers must not have stolen it.
 if grep -q 'STOLE_LIVE_MAIN' "$MV_TRACE" 2>/dev/null; then
   fail "C4: late observer moved live main lock: $(grep STOLE_LIVE_MAIN "$MV_TRACE")"
@@ -1005,15 +915,24 @@ fi
 if grep -E 'No such file or directory|cannot create|owner:' "$C4_ERR" >/dev/null 2>&1; then
   fail "C4: owner-write errors: $(cat "$C4_ERR")"
 fi
+surviving=0
+for p in "${C4_PIDS[@]}"; do
+  if kill -0 "$p" 2>/dev/null; then
+    surviving=$((surviving + 1))
+  fi
+done
+[[ "$surviving" -eq 0 ]] || fail "C1: $surviving workers still alive after wait"
 [[ ! -d "$LOCK_DIR" ]] || fail "C4: main lock still present"
 shopt -s nullglob
 c4_claims=("$HOME_DIR/.hq/locks"/qmd-reindex-bg.claim.*)
 shopt -u nullglob
 [[ "${#c4_claims[@]}" -eq 0 ]] || fail "C4: leftover claim dirs: ${c4_claims[*]}"
+[[ ! -d "$HOME_DIR/.hq/locks/qmd-reindex-bg.reclaim.lock" ]] \
+  || fail "C1: rejected reclaim mutex path must not be used"
 [[ -f "$COMPLETE_STAMP" ]] || fail "C4: missing completion stamp"
 # Remove mv shim so later cases use the real binary.
 rm -f "$BIN/mv"
-ok "C4: late observers cannot move live claim/main; one pipeline"
+ok "C1/C4: dead main+abandoned claim, 60 workers → one pipeline; live claim/main never moved"
 
 # Restore standard fake qmd (C4 may have been last mutator setup).
 write_standard_qmd_stub

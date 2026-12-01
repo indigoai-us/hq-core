@@ -169,7 +169,16 @@ pass "SessionStart pair dispatches once"
 STOP="$(jq -nc --arg s "$SS_SID" '{session_id:$s,hook_event_name:"Stop"}')"
 dispatch_pair Stop "$STOP" HQ_HOOK_DEDUPE_WINDOW=5
 n="$(count_event Stop "$SS_SID")"; [ "$n" = "1" ] || fail "first Stop pair wrote $n ledger entries, want 1"
-sleep 6
+# Age the first Stop's claim past the 5 s window instead of sleeping 6 s. The
+# lock file body is the claim's epoch second, and master-hook computes the
+# lock's age as now minus that body, so a body 6 s in the past is the same
+# state the dispatcher sees after a real 6 s gap.
+STOP_LOCK="$(find "$FIX/workspace/sessions/$SS_SID/dispatch-locks" -maxdepth 1 -type f -name 'Stop-*' ! -name '*.rc' ! -name '*.stale.*' -print)"
+[ -n "$STOP_LOCK" ] && [ "$(printf '%s\n' "$STOP_LOCK" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "first Stop pair left $(printf '%s' "$STOP_LOCK" | grep -c . || true) Stop locks, want 1"
+STOP_CLAIMED_AT="$(cat "$STOP_LOCK")"
+[[ "$STOP_CLAIMED_AT" =~ ^[0-9]+$ ]] || fail "Stop lock body is not an epoch second: '$STOP_CLAIMED_AT'"
+printf '%s\n' "$(( $(date +%s) - 6 ))" > "$STOP_LOCK"
 dispatch_pair Stop "$STOP" HQ_HOOK_DEDUPE_WINDOW=5
 n="$(count_event Stop "$SS_SID")"
 [ "$n" = "2" ] || {

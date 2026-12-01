@@ -73,6 +73,10 @@ must also satisfy expected selection, so identical no-op engines cannot pass.
 Mismatches print only hook ID, rule, entry, runtime, payload SHA-256 and mismatch
 category. Child output, errors, commands and payload text are never printed.
 CLI failures return 2; mismatches return 1; zero mismatches returns 0.
-Each invocation has a 30-second deadline and 8 MiB capture limit. Missing
+Each invocation has a 30-second deadline and 8 MiB capture limit.
+Cases run concurrently, one per CPU by default (`--jobs N` to override). Each
+concurrent slot has its own fixture root and TMPDIR, both recreated before each
+engine run; engines A and B for one case run in turn in the same slot.
+Mismatches print in corpus order. Missing
 dependencies fail rather than skip. Windows fixture paths use Bash's physical
 path for payloads and provenance expectations.

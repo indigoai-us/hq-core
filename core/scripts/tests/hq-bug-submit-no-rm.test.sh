@@ -48,8 +48,19 @@ if "umask 077" not in alloc:
     failures.append("Step 2 must set umask 077 before mktemp")
 if 'bash "<submit-path>"' not in step8 or "<submit-path>` → SUBMIT_PATH" not in step8:
     failures.append("Step 8 must run the wrapper from the SUBMIT_PATH printed in Step 2")
-if 'SUBMIT_PATH="$HQ_DIR/core/scripts"/hq-bug-submit.sh' not in alloc or not (0 <= alloc.find("cannot find core/scripts/hq-bug-submit.sh") < alloc.find("mktemp")):
-    failures.append("Step 2 must resolve the absolute wrapper path and fail before mktemp when it is missing")
+if "bash core/scripts/hq-bug-resolve-root.sh" not in alloc:
+    failures.append("Step 2 must call bash core/scripts/hq-bug-resolve-root.sh with a literal path")
+if "$cand/" in alloc or "$HQ_ROOT/" in alloc:
+    failures.append("Step 2 must not put $cand or $HQ_ROOT into a path operand")
+script = Path(path).resolve().parents[3] / "core" / "scripts" / "hq-bug-resolve-root.sh"
+if not script.is_file():
+    failures.append("core/scripts/hq-bug-resolve-root.sh is missing")
+else:
+    body = script.read_text()
+    if "umask 077" not in body:
+        failures.append("hq-bug-resolve-root.sh must set umask 077 before mktemp")
+    if not (0 <= body.find("cannot find core/scripts/hq-bug-submit.sh") < body.find("mktemp")):
+        failures.append("hq-bug-resolve-root.sh must fail before mktemp when the wrapper is missing")
 
 if failures:
     for failure in failures:

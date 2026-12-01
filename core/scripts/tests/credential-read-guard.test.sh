@@ -126,7 +126,49 @@ payload_bash() { # <command> <cwd>
 #                          HQ_CRED_GUARD_FASTPATH=0; a different exit code
 #                          is a failure ("verdict diff")
 #   CRED_GUARD_VERDICT_LOG append "<rc> <ref-rc> <desc>" per payload
+#   CRED_GUARD_SHARD       "<i>/<n>" (0 <= i < n): run only the hook cases
+#                          whose 1-based number c has (c - 1) % n == i, and
+#                          the assertions that read their output. Every
+#                          shard still runs all fixture setup in order, so a
+#                          case sees the same files and environment as in an
+#                          unsharded run. Unset: every case runs.
+#   CRED_GUARD_CASE_LOG    append the number of each case this run checks,
+#                          then "total <n>" (all cases, run or not) at exit
 HOOK_BASH="${CRED_GUARD_HOOK_BASH:-bash}"
+SHARD_I=0
+SHARD_N=1
+if [ -n "${CRED_GUARD_SHARD:-}" ]; then
+  case "$CRED_GUARD_SHARD" in
+    *[!0-9/]*|/*|*/|*/*/*) echo "FAIL: bad CRED_GUARD_SHARD '$CRED_GUARD_SHARD'" >&2; exit 1 ;;
+    */*) SHARD_I="${CRED_GUARD_SHARD%/*}"; SHARD_N="${CRED_GUARD_SHARD#*/}" ;;
+    *) echo "FAIL: bad CRED_GUARD_SHARD '$CRED_GUARD_SHARD'" >&2; exit 1 ;;
+  esac
+  SHARD_I=$((10#$SHARD_I)); SHARD_N=$((10#$SHARD_N))
+  if [ "$SHARD_N" -lt 1 ] || [ "$SHARD_I" -ge "$SHARD_N" ]; then
+    echo "FAIL: bad CRED_GUARD_SHARD '$CRED_GUARD_SHARD'" >&2; exit 1
+  fi
+fi
+# CASE_N counts every check()/check_path() call; CHECK_RAN is 1 when this
+# shard ran the last one, so the assertions that read $TMP/out or $TMP/err
+# after a case run in the same shard as the case.
+CASE_N=0
+CHECK_RAN=0
+# Set by a caller that already ran case_owned for the next check() call.
+CASE_CLAIMED=0
+case_owned() {
+  CASE_N=$((CASE_N + 1))
+  if [ $(((CASE_N - 1) % SHARD_N)) -eq "$SHARD_I" ]; then
+    CHECK_RAN=1
+    [ -z "${CRED_GUARD_CASE_LOG:-}" ] || printf '%s\n' "$CASE_N" >>"$CRED_GUARD_CASE_LOG"
+    return 0
+  fi
+  # Another shard runs this case. Empty the output files so an assertion
+  # that reads them without checking CHECK_RAN cannot pass on stale output.
+  CHECK_RAN=0
+  : >"$TMP/out"
+  : >"$TMP/err"
+  return 1
+}
 ref_compare() { # <desc> <payload> <rc> [PATH]
   [ -n "${CRED_GUARD_REF_HOOK:-}" ] || return 0
   local rrc=0
@@ -146,6 +188,7 @@ ref_compare() { # <desc> <payload> <rc> [PATH]
 CHECK_HOOK_SECS=0
 check() {
   local want="$1" desc="$2" pl="$3" rc=0 t0 t1
+  if [ "$CASE_CLAIMED" = 1 ]; then CASE_CLAIMED=0; else case_owned || return 0; fi
   t0=$(date +%s)
   printf '%s' "$pl" | HOME="$FH" "$HOOK_BASH" "$HOOK" >"$TMP/out" 2>"$TMP/err" || rc=$?
   t1=$(date +%s)
@@ -161,13 +204,15 @@ check() {
     bad "$desc (want $want got $rc; err=$(head -c 300 "$TMP/err" | tr '\n' ' '))"
   fi
 }
-read_case() { check "$1" "Read: $2" "$(payload_read "$3" "${4:-$PROJ}")"; }
-bash_case() { check "$1" "Bash: $2" "$(payload_bash "$3" "${4:-$PROJ}")"; }
+# read_case and bash_case claim the case before building the payload, so a
+# shard does not run jq for cases another shard checks.
+read_case() { case_owned || return 0; CASE_CLAIMED=1; check "$1" "Read: $2" "$(payload_read "$3" "${4:-$PROJ}")"; }
+bash_case() { case_owned || return 0; CASE_CLAIMED=1; check "$1" "Bash: $2" "$(payload_bash "$3" "${4:-$PROJ}")"; }
 
 # Exercise both the fast allow and full decision paths.
 arith_case() {
   bash_case "$1" "arith-$2" "$3"
-  if [ "$2" = redirect-only-before-proof ] && grep -q 'unbound variable' "$TMP/err"; then
+  if [ "$CHECK_RAN" = 1 ] && [ "$2" = redirect-only-before-proof ] && grep -q 'unbound variable' "$TMP/err"; then
     bad 'allowed redirection/arithmetic control must not exit through a nounset error'
   fi
 }
@@ -182,7 +227,9 @@ export HQ_CRED_GUARD_FASTPATH
 . "$ROOT/core/scripts/tests/bash-arith-resolver.cases.sh"
 unset HQ_CRED_GUARD_FASTPATH
 bash_case 2 arithmetic-message 'echo $((unknown+1))'
-if grep -q 'BLOCKED: Bash arithmetic check' "$TMP/err" \
+if [ "$CHECK_RAN" = 0 ]; then
+  :
+elif grep -q 'BLOCKED: Bash arithmetic check' "$TMP/err" \
   && grep -q 'Rewrite: assign a literal number' "$TMP/err" \
   && ! grep -q 'Credential files' "$TMP/err" \
   && jq -e '.decision == "block" and (.reason | startswith("BLOCKED: Bash arithmetic check."))' "$TMP/out" >/dev/null; then
@@ -634,6 +681,7 @@ mk_shim "$TMP/nojq" jq
 mk_shim "$TMP/norp" realpath
 check_path() { # <want> <desc> <payload> <PATH>
   local want="$1" desc="$2" pl="$3" rc=0
+  case_owned || return 0
   printf '%s' "$pl" | HOME="$FH" PATH="$4" "$BASH_BIN" "$HOOK" >"$TMP/out" 2>"$TMP/err" || rc=$?
   ref_compare "$desc" "$pl" "$rc" "$4"
   if [ "$rc" = "$want" ]; then ok "$desc"; else bad "$desc (want $want got $rc; err=$(head -c 300 "$TMP/err" | tr '\n' ' '))"; fi
@@ -1359,18 +1407,22 @@ timed_case() { # <want-rc> <desc> <command>
   # The budget applies to one run of the hook under test (CHECK_HOOK_SECS),
   # not to the reference run the fast-path differential adds in check().
   local secs pl
+  case_owned || return 0
   printf '%s' "$3" > "$TMP/big-cmd.txt"
   pl=$(jq -nc --rawfile c "$TMP/big-cmd.txt" --arg cwd "$PROJ" \
     '{session_id:"cred-guard-test",hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,tool_input:{command:$c}}')
   if [ "${#pl}" -le "${#3}" ]; then bad "$2 (payload not built)"; return; fi
   CHECK_HOOK_SECS=-1
+  CASE_CLAIMED=1
   if [ -n "$UTF8_LC" ]; then
     LC_ALL="$UTF8_LC" check "$1" "Bash: $2" "$pl"
   else
     check "$1" "Bash: $2" "$pl"
   fi
   secs=$CHECK_HOOK_SECS
-  if [ "$secs" -lt 0 ]; then
+  if [ "$CHECK_RAN" = 0 ]; then
+    : # another shard runs and times this case
+  elif [ "$secs" -lt 0 ]; then
     bad "$2 (hook run was not timed)"
   elif [ "$secs" -le "$LIMIT" ]; then
     ok "$2 took ${secs}s (limit ${LIMIT}s = Bash timeout ${BASH_TIMEOUT}s / 4, locale ${UTF8_LC:-inherited})"
@@ -1914,7 +1966,9 @@ done
 # An operand the guard cannot compute must be named in readable text, with no
 # control character, or the reader sees "(operand: )".
 bash_case 2 "unprovable operand message" 'B=$(mktemp -t x.XXXXXX); B=$(tac "$B")'
-if grep -q 'operand: <computed value>' "$TMP/err" && ! LC_ALL=C grep -q "$(printf '\001')" "$TMP/err"; then
+if [ "$CHECK_RAN" = 0 ]; then
+  :
+elif grep -q 'operand: <computed value>' "$TMP/err" && ! LC_ALL=C grep -q "$(printf '\001')" "$TMP/err"; then
   ok "unprovable operand message is readable"
 else
   bad "unprovable operand message: $(head -c 200 "$TMP/err" | head -n 1 | cat -v)"
@@ -2598,7 +2652,7 @@ bash_case 2 "166f01a7 python -c opens prod.env" "python3 -c \"print(open('$TB/pr
 bash_case 2 "166f01a7 node -e opens app.env in double quotes" "node -e 'console.log(require(\"fs\").readFileSync(\"$TB/app.env\",\"utf8\"))'"
 # Recursive grep, rg and ag limited to credential files: a loud block.
 bash_case 2 "166f01a7 grep -rl --include=\".env\"" "grep -rl --include=\".env\" SLACK_BOT_TOKEN $PROJ/tools"
-if grep -q 'git-ignored' "$TMP/err"; then ok "166f01a7 grep --include block explains the incomplete result"; else bad "166f01a7 grep --include block message: $(head -c 300 "$TMP/err" | tr '\n' ' ')"; fi
+if [ "$CHECK_RAN" = 0 ]; then :; elif grep -q 'git-ignored' "$TMP/err"; then ok "166f01a7 grep --include block explains the incomplete result"; else bad "166f01a7 grep --include block message: $(head -c 300 "$TMP/err" | tr '\n' ' ')"; fi
 bash_case 2 "166f01a7 grep -r --include .env (separate value, no -l)" "grep -r --include .env SLACK_BOT_TOKEN tools"
 bash_case 2 "166f01a7 grep -Rl --include='*.env'" "grep -Rl --include='*.env' SLACK_BOT_TOKEN tools"
 bash_case 2 "166f01a7 grep -rl --include='.env*'" "grep -rl --include='.env*' SLACK_BOT_TOKEN tools"
@@ -2702,6 +2756,9 @@ bash_case 0 "1911 control: bash --init-file project rc" "bash --init-file ./scri
 bash_case 0 "1911 control: env -S without a credential" "env -S 'python3 -c print(1)'"
 bash_case 0 "1911 control: shopt -s nullglob" "shopt -s nullglob; python3 -c \"print(1)\""
 
+# [7] and [8] run no differential case (no check() call), so under
+# CRED_GUARD_SHARD only shard 0 runs them.
+if [ "$SHARD_I" -eq 0 ]; then
 echo "[7] profile matrix via hook-gate"
 for p in minimal standard strict; do
   for spec in "Read" "Bash"; do
@@ -2737,7 +2794,9 @@ for p in minimal standard strict; do
     fi
   done
 done
+fi
 
+[ -z "${CRED_GUARD_CASE_LOG:-}" ] || printf 'total %s\n' "$CASE_N" >>"$CRED_GUARD_CASE_LOG"
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS: credential-read-guard ($pass)"
   exit 0

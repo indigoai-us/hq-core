@@ -251,32 +251,37 @@ SUB_CAP="$FIX/workspace/sessions/$PARENT_SID/agents/sub-1/scope-capability.json"
   || fail "subagent bound by SubagentStart was authorized for another company"
 pass "SubagentStart binds the subagent to the parent's company only"
 
-# A later parent rebind does not move an agent that is already bound.
+# A later parent rebind: PreToolUse authorizer never re-mints an existing tuple,
+# while SubagentStart (US-024 option (a)) overwrites a non-subset tuple with
+# the parent's lock set so the subagent never stays pinned to another company.
 HQ_HQ_SESSION_NO_CLI=1 bash "$FIX/core/scripts/hq-session.sh" --session-id "$PARENT_SID" set company_slug otherco >/dev/null \
   || fail "could not rebind parent session"
+[ "$(authz_as "$PARENT_SID" "$FIX/companies/otherco/knowledge/a.md" sub-1 Explore)" = "2" ] \
+  || fail "authorizer re-minted a subagent pinned at SubagentStart"
+[ "$(jq -r '.company_slug' "$SUB_CAP")" = "indigo" ] || fail "authorizer moved a SubagentStart pin"
 subagent_start "$PARENT_SID" sub-1 Explore
-[ "$(jq -r '.company_slug' "$SUB_CAP")" = "indigo" ] || fail "repeat SubagentStart rebound an existing agent tuple"
+[ "$(jq -r '.company_slug' "$SUB_CAP")" = "otherco" ] \
+  || fail "SubagentStart did not overwrite a non-subset agent tuple with the parent lock set"
 # A new subagent inherits the parent's current binding.
 subagent_start "$PARENT_SID" sub-2 Explore
 [ "$(jq -r '.company_slug' "$FIX/workspace/sessions/$PARENT_SID/agents/sub-2/scope-capability.json")" = "otherco" ] \
   || fail "new subagent did not inherit the parent's current binding"
-pass "existing subagent tuples win; new subagents inherit the current parent binding"
+pass "PreToolUse keeps existing pins; SubagentStart overwrites non-subset tuples to match parent"
 
-# The spawn-time mint and the authorizer's lazy inherit share one source and
-# one pin: whichever runs first wins and the other never re-mints.
-[ "$(authz_as "$PARENT_SID" "$FIX/companies/otherco/knowledge/a.md" sub-1 Explore)" = "2" ] \
-  || fail "authorizer re-minted a subagent pinned at SubagentStart"
-[ "$(jq -r '.company_slug' "$SUB_CAP")" = "indigo" ] || fail "authorizer moved a SubagentStart pin"
+# Lazy inherit binds a subagent with no SubagentStart; if the parent later
+# rebinds to another company and SubagentStart runs, option (a) overwrites the
+# non-subset tuple to the parent's lock set.
 LAZY_CAP="$FIX/workspace/sessions/$PARENT_SID/agents/sub-lazy/scope-capability.json"
 [ "$(authz_as "$PARENT_SID" "$FIX/companies/otherco/knowledge/a.md" sub-lazy Explore)" = "0" ] \
   || fail "lazy inherit did not bind a subagent with no SubagentStart"
 HQ_HQ_SESSION_NO_CLI=1 bash "$FIX/core/scripts/hq-session.sh" --session-id "$PARENT_SID" set company_slug indigo >/dev/null \
   || fail "could not rebind parent session"
 subagent_start "$PARENT_SID" sub-lazy Explore
-[ "$(jq -r '.company_slug' "$LAZY_CAP")" = "otherco" ] || fail "SubagentStart moved a lazily pinned subagent"
+[ "$(jq -r '.company_slug' "$LAZY_CAP")" = "indigo" ] \
+  || fail "SubagentStart left a lazily pinned other-company tuple outside the parent lock set"
 HQ_HQ_SESSION_NO_CLI=1 bash "$FIX/core/scripts/hq-session.sh" --session-id "$PARENT_SID" set company_slug otherco >/dev/null \
   || fail "could not restore parent session"
-pass "SubagentStart and the authorizer's lazy inherit never re-mint each other's pin"
+pass "SubagentStart overwrites a lazily pinned other-company tuple to the parent lock set"
 
 # Session metadata alone is not a source: a parent whose meta.yaml names a
 # company but has no main-thread capability gives its subagent nothing.

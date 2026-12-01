@@ -494,4 +494,68 @@ else
   fail "headless login should fail fast (status=$STATUS elapsed=${ELAPSED}s got: $OUTPUT)"
 fi
 
+# Regression: Windows Git Bash (MINGW/MSYS/CYGWIN) over SSH or in a Session 0
+# service must also fail fast with login_no_browser instead of hanging on `hq login`,
+# while a local interactive Windows desktop session still attempts browser login.
+mkdir -p "$TMP/win-uname-bin" "$TMP/win-ssh-tmp" "$TMP/win-svc-tmp" "$TMP/win-desk-tmp"
+cat > "$TMP/win-uname-bin/uname" <<'STUB'
+#!/bin/sh
+printf 'MINGW64_NT-10.0-20348\n'
+STUB
+chmod +x "$TMP/win-uname-bin/uname"
+
+WIN_SSH_TMP="$(cd "$TMP/win-ssh-tmp" && pwd)"
+WIN_SSH_START=$(date +%s)
+OUTPUT=$(env -u USER -u HQ_MACHINE_CREDS_FILE -u HQ_MACHINE_SESSION_FILE -u HQ_MACHINE_TOKEN_STATE_DIR -u HQ_WORK_MESH_ROOT \
+  -u DISPLAY -u WAYLAND_DISPLAY -u BROWSER -u CI -u HQ_DEPLOY_LOGIN_BROWSER -u SSH_TTY -u SESSIONNAME \
+  USERNAME=win-ssh-user HOME="$TMP/home-headless" TMPDIR="$WIN_SSH_TMP" \
+  SSH_CONNECTION="192.0.2.1 1 198.51.100.2 22" LOGIN_ARGS_LOG="$TMP/win-ssh-login" \
+  PATH="$TMP/win-uname-bin:$TMP/hang-bin:$PATH" /bin/bash "$RESOLVER" 2>"$TMP/win-ssh.err" </dev/null)
+STATUS=$?
+ELAPSED=$(( $(date +%s) - WIN_SSH_START ))
+if [ "$STATUS" = "0" ] && [ "$ELAPSED" -lt 10 ] \
+  && [ "$(printf '%s\n' "$OUTPUT" | jq -r '.status + ":" + (.reason // "")')" = "login_required:login_no_browser" ] \
+  && grep -q 'needs a browser' "$TMP/win-ssh.err" \
+  && [ ! -e "$TMP/win-ssh-login" ] \
+  && [ ! -e "$WIN_SSH_TMP/hq-deploy-login-attempted-win-ssh-user" ]; then
+  pass "Windows SSH session fails fast with login_no_browser"
+else
+  fail "Windows SSH session should fail fast (status=$STATUS elapsed=${ELAPSED}s got: $OUTPUT)"
+fi
+
+WIN_SVC_TMP="$(cd "$TMP/win-svc-tmp" && pwd)"
+WIN_SVC_START=$(date +%s)
+OUTPUT=$(env -u USER -u HQ_MACHINE_CREDS_FILE -u HQ_MACHINE_SESSION_FILE -u HQ_MACHINE_TOKEN_STATE_DIR -u HQ_WORK_MESH_ROOT \
+  -u DISPLAY -u WAYLAND_DISPLAY -u BROWSER -u CI -u HQ_DEPLOY_LOGIN_BROWSER -u SSH_CONNECTION -u SSH_TTY \
+  USERNAME=win-svc-user HOME="$TMP/home-headless" TMPDIR="$WIN_SVC_TMP" \
+  SESSIONNAME="Services" LOGIN_ARGS_LOG="$TMP/win-svc-login" \
+  PATH="$TMP/win-uname-bin:$TMP/hang-bin:$PATH" /bin/bash "$RESOLVER" 2>"$TMP/win-svc.err" </dev/null)
+STATUS=$?
+ELAPSED=$(( $(date +%s) - WIN_SVC_START ))
+if [ "$STATUS" = "0" ] && [ "$ELAPSED" -lt 10 ] \
+  && [ "$(printf '%s\n' "$OUTPUT" | jq -r '.status + ":" + (.reason // "")')" = "login_required:login_no_browser" ] \
+  && grep -q 'needs a browser' "$TMP/win-svc.err" \
+  && [ ! -e "$TMP/win-svc-login" ] \
+  && [ ! -e "$WIN_SVC_TMP/hq-deploy-login-attempted-win-svc-user" ]; then
+  pass "Windows Session 0 service fails fast with login_no_browser"
+else
+  fail "Windows Session 0 service should fail fast (status=$STATUS elapsed=${ELAPSED}s got: $OUTPUT)"
+fi
+
+WIN_DESK_TMP="$(cd "$TMP/win-desk-tmp" && pwd)"
+rm -f "$TMP/win-desk-login"
+OUTPUT=$(env -u USER -u HQ_MACHINE_CREDS_FILE -u HQ_MACHINE_SESSION_FILE -u HQ_MACHINE_TOKEN_STATE_DIR -u HQ_WORK_MESH_ROOT \
+  -u DISPLAY -u WAYLAND_DISPLAY -u BROWSER -u CI -u HQ_DEPLOY_LOGIN_BROWSER -u SSH_CONNECTION -u SSH_TTY \
+  USERNAME=win-desk-user HOME="$TMP/home-headless" TMPDIR="$WIN_DESK_TMP" \
+  SESSIONNAME="Console" LOGIN_ARGS_LOG="$TMP/win-desk-login" \
+  PATH="$TMP/win-uname-bin:$TMP/stub-bin:$PATH" /bin/bash "$RESOLVER" 2>"$TMP/win-desk.err" </dev/null)
+STATUS=$?
+if [ "$STATUS" = "0" ] \
+  && [ "$(printf '%s\n' "$OUTPUT" | jq -r '.status + ":" + (.reason // "")')" = "login_required:login_attempt_failed" ] \
+  && [ "$(cat "$TMP/win-desk-login" 2>/dev/null)" = login ]; then
+  pass "local Windows desktop session still attempts browser login"
+else
+  fail "local Windows desktop session should attempt login (status=$STATUS got: $OUTPUT)"
+fi
+
 if [ "$FAIL" = "0" ]; then echo "ALL PASS"; exit 0; else echo "FAILURES"; exit 1; fi

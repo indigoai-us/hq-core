@@ -16,7 +16,16 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 BASE="$(mktemp -d)"
-trap 'rm -rf "$BASE"' EXIT
+SWAP_PID=""
+cleanup() {
+  if [ -n "${SWAP_PID:-}" ]; then
+    : > "$BASE/race.stop" 2>/dev/null || true
+    : > "$BASE/swap.stop" 2>/dev/null || true
+    wait "$SWAP_PID" 2>/dev/null || true
+  fi
+  rm -rf "$BASE"
+}
+trap cleanup EXIT
 BASE="$(cd "$BASE" && pwd -P)"
 TMP="$BASE/hq-first-assist"
 C="$TMP/companies"
@@ -352,7 +361,8 @@ bash_cmd 2 "cat $RACE/real/companies/beta/knowledge/canary.md" "race target whil
 mv "$RACE/real" "$RACE/r2"; ln -s "$TMP" "$RACE/real"
 bash_cmd 2 "cat $RACE/real/companies/beta/knowledge/canary.md" "race target while a link to HQ"
 rm "$RACE/real"; mv "$RACE/r2" "$RACE/real"
-( k=0; while [ "$k" -lt 400 ]; do
+RACE_STOP="$BASE/race.stop"
+( k=0; while [ "$k" -lt 400 ] && [ ! -f "$RACE_STOP" ]; do
     mv "$RACE/real" "$RACE/r2" 2>/dev/null; ln -s "$TMP" "$RACE/real" 2>/dev/null; sleep 0.005
     rm -f "$RACE/real"; mv "$RACE/r2" "$RACE/real" 2>/dev/null; sleep 0.005; k=$((k + 1))
   done ) &
@@ -362,7 +372,13 @@ while [ "$n" -lt 12 ]; do
   bash_cmd 2 "cat $RACE/real/companies/beta/knowledge/canary.md" "race read during the swap ($n)"
   n=$((n + 1))
 done
-kill "$SWAP_PID" 2>/dev/null; wait "$SWAP_PID" 2>/dev/null || true
+: > "$RACE_STOP"
+wait "$SWAP_PID" 2>/dev/null || true
+SWAP_PID=""
+if [ ! -d "$RACE/real" ] || [ -L "$RACE/real" ] || [ -e "$RACE/r2" ]; then
+  echo "FAIL: race swapper teardown left inconsistent state (real/r2)" >&2
+  FAILURES=$((FAILURES + 1))
+fi
 # Editors and expect can rename and link from inside an argument.
 V="$BASE/vreal"
 mkdir -p "$V/companies/beta/knowledge"
@@ -405,7 +421,8 @@ check 0 Read "companies/alpha/knowledge/canary.md" "relative own company from th
 check 2 Read "companies/beta/knowledge/canary.md" "relative other company from the HQ root"
 # The same reads while a background job swaps the outside cwd and a link to
 # HQ: none of 60 tries may be allowed.
-( k=0; while [ "$k" -lt 3000 ]; do
+SWAP_STOP="$BASE/swap.stop"
+( k=0; while [ "$k" -lt 3000 ] && [ ! -f "$SWAP_STOP" ]; do
     mv "$FCWD" "$BASE/fcwd2" 2>/dev/null; ln -s "$TMP" "$FCWD" 2>/dev/null; sleep 0.005
     rm -f "$FCWD"; mv "$BASE/fcwd2" "$FCWD" 2>/dev/null; sleep 0.005; k=$((k + 1))
   done ) &
@@ -420,9 +437,13 @@ while [ "$n" -lt 60 ]; do
   check 2 "$tool" "companies/beta/knowledge/canary.md" "relative read during the cwd swap ($n)"
   n=$((n + 1))
 done
-kill "$SWAP_PID" 2>/dev/null; wait "$SWAP_PID" 2>/dev/null || true
-[ -L "$FCWD" ] && rm -f "$FCWD"
-[ -d "$BASE/fcwd2" ] && [ ! -e "$FCWD" ] && mv "$BASE/fcwd2" "$FCWD"
+: > "$SWAP_STOP"
+wait "$SWAP_PID" 2>/dev/null || true
+SWAP_PID=""
+if [ ! -d "$FCWD" ] || [ -L "$FCWD" ] || [ -e "$BASE/fcwd2" ]; then
+  echo "FAIL: cwd swapper teardown left inconsistent state (fcwd/fcwd2)" >&2
+  FAILURES=$((FAILURES + 1))
+fi
 echo "cwd swap race: $((FAILURES - RACE_BEFORE)) of 60 allowed"
 CWD="$SAVED_CWD"
 

@@ -65,7 +65,7 @@ def is_num(v):
 
 
 # --- Pinned hq-cli expectations ------------------------------------------
-SETTINGS_DEFAULTS = {"maxTurns": 40, "maxBudgetUsd": 2.0, "lateStartHour": 22, "briefWaitMinutes": 20}
+SETTINGS_DEFAULTS = {"maxTurns": 40, "maxBudgetUsd": 10.0, "lateStartHour": 22, "briefWaitMinutes": 20}
 VALID = {
     "maxTurns": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
     "maxBudgetUsd": lambda v: is_num(v) and v >= 0,

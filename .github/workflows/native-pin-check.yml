@@ -6,52 +6,67 @@ name: native-pin-check
 # file's SHA-256 is one hq-cli pins; a change here without a matching hq-cli
 # pin sends every install on the new core back to bash for that hook.
 #
-# The check reads the pins from hq-cli main (crates/hq-hook/core-pins.json and
-# the pin tables in crates/hq-hook/src) through a read-only hq-audit-bot
-# installation token. See core/scripts/ci/native-pin-check.sh for the rule and
+# The check reads the pins from hq-cli main (the pin tables in
+# crates/hq-hook/src, and src/lib/hook-engine/native-stop-compatibility.json,
+# coverage.ts and adapter-core-pin.ts, which the engine build reads) through a
+# read-only hq-audit-bot installation token. See core/scripts/ci/native-pin-check.sh for the rule and
 # the acknowledgement lines it accepts:
 #
 #   Native-pin: pending hq-cli#<number>
 #   Native-pin: bash-fallback <reason>
 #
+# Two jobs, so pull request code never shares a job with the App key (S-266):
+#
+#   read-hq-cli-pins  Has the App key. Checks out nothing from this repository
+#                     and runs no script from the pull request: it mints a
+#                     token, sparse-clones the hq-cli pin paths and uploads
+#                     them as an artifact. Same-repository pull requests only.
+#   native-pin-check  No secrets, contents: read. Checks out the pull request,
+#                     runs the self-test, validates the artifact and runs the
+#                     check. This is the required status check.
+#
+# Background processes survive between steps of one job, so a pull request
+# script that runs anywhere in a job can read the environment of a later step
+# in it. Keep the App key out of every job that checks out or runs pull
+# request code, and do not add a checkout or a repository script to
+# read-hq-cli-pins.
+#
 # It runs on draft pull requests too, so the author learns before review. The
 # `edited` type re-runs it when the acknowledgement is added to the body.
-# hq-core (the promotion target) skips the job: the pins follow staging.
+# hq-core (the promotion target) skips the jobs: the pins follow staging.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: native-pin-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  native-pin-check:
-    if: github.repository == 'indigoai-us/hq-core-staging'
-    name: native-pin-check
+  read-hq-cli-pins:
+    # A fork pull request gets no secrets; the head-repository test also keeps
+    # the job from starting for one, and native-pin-check then fails closed.
+    if: >-
+      github.repository == 'indigoai-us/hq-core-staging' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: read-hq-cli-pins
     # Reads repository secrets, so it stays on a GitHub-hosted runner.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      hq_cli_sha: ${{ steps.fetch.outputs.hq_cli_sha }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - name: Self-test the check
-        run: bash core/scripts/tests/native-pin-check.test.sh
-      # The App credentials reach only the next two steps, never a step that
-      # runs a script from the pull request.
       - name: Fail if App credentials are missing
         env:
           HAS_APP_ID: ${{ secrets.HQ_AUDIT_BOT_APP_ID != '' }}
           HAS_APP_KEY: ${{ secrets.HQ_AUDIT_BOT_PRIVATE_KEY != '' }}
         if: env.HAS_APP_ID != 'true' || env.HAS_APP_KEY != 'true'
         run: |
-          echo "::error title=native-pin-check::HQ_AUDIT_BOT_APP_ID or HQ_AUDIT_BOT_PRIVATE_KEY is not available to this run (a fork pull request gets no secrets), so the hq-cli pin list cannot be read."
+          echo "::error title=native-pin-check::HQ_AUDIT_BOT_APP_ID or HQ_AUDIT_BOT_PRIVATE_KEY is not available to this run, so the hq-cli pin list cannot be read."
           exit 1
       - name: Mint a read-only token for hq-cli
         id: app-token
@@ -63,6 +78,7 @@ jobs:
           repositories: hq-cli
           permission-contents: read
       - name: Fetch the hq-cli pin list (main)
+        id: fetch
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -73,10 +89,86 @@ jobs:
           gh auth setup-git
           git clone --depth 1 --branch main --filter=blob:none --no-checkout --quiet \
             https://github.com/indigoai-us/hq-cli.git "$dest"
-          git -C "$dest" sparse-checkout set --no-cone /crates/hq-hook/core-pins.json /crates/hq-hook/src/
+          # The same paths as PIN_DIR and PIN_FILES in
+          # core/scripts/ci/native-pin-check.sh.
+          git -C "$dest" sparse-checkout set --no-cone \
+            /crates/hq-hook/src/ \
+            /src/lib/hook-engine/native-stop-compatibility.json \
+            /src/lib/hook-engine/coverage.ts \
+            /src/lib/hook-engine/adapter-core-pin.ts
           git -C "$dest" checkout --quiet main
-          test -f "$dest/crates/hq-hook/core-pins.json"
-          echo "hq-cli main $(git -C "$dest" rev-parse --short=12 HEAD)"
+          test -d "$dest/crates/hq-hook/src"
+          test -f "$dest/src/lib/hook-engine/native-stop-compatibility.json"
+          test -f "$dest/src/lib/hook-engine/coverage.ts"
+          test -f "$dest/src/lib/hook-engine/adapter-core-pin.ts"
+          sha="$(git -C "$dest" rev-parse HEAD)"
+          echo "hq-cli main ${sha:0:12}"
+          echo "hq_cli_sha=$sha" >> "$GITHUB_OUTPUT"
+      # The paths' common ancestor is the hq-cli root, so the artifact keeps
+      # the crates/ and src/ layout under it.
+      - name: Upload the pin list
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hq-cli-pins
+          path: |
+            ${{ runner.temp }}/hq-cli/crates/hq-hook/src/
+            ${{ runner.temp }}/hq-cli/src/lib/hook-engine/native-stop-compatibility.json
+            ${{ runner.temp }}/hq-cli/src/lib/hook-engine/coverage.ts
+            ${{ runner.temp }}/hq-cli/src/lib/hook-engine/adapter-core-pin.ts
+          if-no-files-found: error
+          retention-days: 1
+
+  native-pin-check:
+    needs: read-hq-cli-pins
+    # !cancelled(): runs when read-hq-cli-pins failed or was skipped (a fork
+    # pull request), so the required check fails instead of reporting skipped.
+    if: ${{ !cancelled() && github.repository == 'indigoai-us/hq-core-staging' }}
+    name: native-pin-check
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    # No secrets reach this job. contents: read lets the blob-less partial
+    # clone fetch blobs on demand with the default token.
+    permissions:
+      contents: read
+    steps:
+      - name: Fail if the pin list was not read
+        env:
+          PINS_RESULT: ${{ needs.read-hq-cli-pins.result }}
+        if: env.PINS_RESULT != 'success'
+        run: |
+          echo "::error title=native-pin-check::read-hq-cli-pins ended with '$PINS_RESULT' (a fork pull request gets no secrets), so the hq-cli pin list cannot be read."
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Self-test the check
+        run: bash core/scripts/tests/native-pin-check.test.sh
+      - name: Download the pin list
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: hq-cli-pins
+          path: ${{ runner.temp }}/hq-cli
+      - name: Validate the pin list
+        env:
+          HQ_CLI_SHA: ${{ needs.read-hq-cli-pins.outputs.hq_cli_sha }}
+        run: |
+          set -euo pipefail
+          pins="$RUNNER_TEMP/hq-cli"
+          test -d "$pins/crates/hq-hook/src" || { echo "::error title=native-pin-check::the artifact has no crates/hq-hook/src directory"; exit 1; }
+          for f in native-stop-compatibility.json coverage.ts adapter-core-pin.ts; do
+            test -f "$pins/src/lib/hook-engine/$f" || { echo "::error title=native-pin-check::the artifact has no src/lib/hook-engine/$f"; exit 1; }
+          done
+          jq -e . "$pins/src/lib/hook-engine/native-stop-compatibility.json" > /dev/null || { echo "::error title=native-pin-check::native-stop-compatibility.json in the artifact is not JSON"; exit 1; }
+          if [ -n "$(find "$pins" ! -type f ! -type d -print -quit)" ]; then
+            echo "::error title=native-pin-check::the artifact holds something other than regular files and directories"
+            exit 1
+          fi
+          case "$HQ_CLI_SHA" in
+            *[!0-9a-f]* | "") echo "::error title=native-pin-check::read-hq-cli-pins gave no hq-cli commit"; exit 1 ;;
+          esac
+          [ "${#HQ_CLI_SHA}" -eq 40 ] || { echo "::error title=native-pin-check::read-hq-cli-pins gave no hq-cli commit"; exit 1; }
+          echo "hq-cli main ${HQ_CLI_SHA:0:12}"
       - name: Check changed files against the pins
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

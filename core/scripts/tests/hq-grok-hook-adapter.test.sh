@@ -10,6 +10,14 @@ set -euo pipefail
 # suite exercises the OTHER guards, and in a normal CI checkout the flag is a
 # no-op.
 export HQ_ALLOW_HQ_WORKTREE=1
+# The SessionStart hook repair-stale-review-base runs two or three git commands
+# per remote-tracking ref of the checkout. A CI checkout fetched with
+# fetch-depth 0 has a ref for every branch (1000+), so each SessionStart in this
+# suite spent about 2 minutes in that one hook, and none of the assertions here
+# depend on it. Switch it off through the hook gate's own setting; every other
+# SessionStart hook still runs. The hook and its detector are covered by
+# detect-stale-review-base.test.sh and repair-stale-review-base-hook.test.sh.
+export HQ_DISABLED_HOOKS="${HQ_DISABLED_HOOKS:+${HQ_DISABLED_HOOKS},}repair-stale-review-base"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 ADAPTER="${ROOT}/.grok/hooks/hq-grok-hook-adapter.sh"
 BRIDGE="${ROOT}/.grok/hooks/hq-grok-user-bridge.sh"
@@ -89,8 +97,110 @@ file_mtime() {
   fi
 }
 
+# Debounce stamps live here; also removed at the end when the suite empties it.
+STATE_DIR="$ROOT/workspace/orchestrator/hook-state"
+
+# set_stamp_past <stamp> <seconds-ago>
+#   Rewrite a debounce stamp (content and mtime) to a fixed time in the past,
+#   still inside the debounce window. A second call that re-runs the scan
+#   rewrites the stamp with the current epoch, so an unchanged stamp proves the
+#   scan was skipped, with no real wait between the two calls.
+set_stamp_past() {
+  local stamp="$1" ago="$2" past
+  past=$(( $(date +%s) - ago ))
+  printf '%s\n' "$past" > "$stamp"
+  perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$past" "$stamp"
+}
+
+# --- Bounded parallel case groups (Bash 3.2 safe: no wait -n, no assoc arrays)
+# Each start_group runs its case functions, in order, in one background
+# subshell with its own PASS/FAIL counters. finish_groups waits for all of
+# them, prints each group's output in start order, and sums the counters. A
+# group that exits before it writes its counters (set -e, a crash) is a FAIL.
+# HQ_GROK_ADAPTER_TEST_JOBS caps how many groups run at once (default: CPU
+# count, 2..8); set it to 1 to run every group one after another.
+GROUP_DIR="$(mktemp -d)"
+trap 'rm -rf "$GROUP_DIR"' EXIT
+GROUP_JOBS="${HQ_GROK_ADAPTER_TEST_JOBS:-}"
+if [ -z "$GROUP_JOBS" ]; then
+  GROUP_JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+  case "$GROUP_JOBS" in ''|*[!0-9]*) GROUP_JOBS=2 ;; esac
+  [ "$GROUP_JOBS" -ge 2 ] || GROUP_JOBS=2
+  [ "$GROUP_JOBS" -le 8 ] || GROUP_JOBS=8
+fi
+case "$GROUP_JOBS" in ''|*[!0-9]*|0) echo "HQ_GROK_ADAPTER_TEST_JOBS must be a positive integer" >&2; exit 2 ;; esac
+GROUP_COUNT=0
+GROUP_REAPED=0
+GROUP_PIDS=()
+GROUP_NAMES=()
+GROUP_RCS=()
+
+reap_oldest_group() {
+  local rc=0
+  wait "${GROUP_PIDS[$GROUP_REAPED]}" || rc=$?
+  GROUP_RCS[$GROUP_REAPED]=$rc
+  GROUP_REAPED=$((GROUP_REAPED + 1))
+}
+
+start_group() { # <case-function>...
+  while [ $((GROUP_COUNT - GROUP_REAPED)) -ge "$GROUP_JOBS" ]; do
+    reap_oldest_group
+  done
+  local dir="$GROUP_DIR/$GROUP_COUNT" fn
+  mkdir "$dir"
+  (
+    PASS=0
+    FAIL=0
+    group_t0="$(date +%s)"
+    for fn in "$@"; do "$fn"; done
+    printf '%s %s\n' "$PASS" "$FAIL" > "$dir/counts"
+    printf '%s\n' "$(( $(date +%s) - group_t0 ))" > "$dir/secs"
+  ) >"$dir/out" 2>"$dir/err" </dev/null &
+  GROUP_PIDS[$GROUP_COUNT]=$!
+  GROUP_NAMES[$GROUP_COUNT]="$*"
+  GROUP_COUNT=$((GROUP_COUNT + 1))
+}
+
+finish_groups() {
+  local i=0 dir counts p f
+  while [ "$GROUP_REAPED" -lt "$GROUP_COUNT" ]; do
+    reap_oldest_group
+  done
+  while [ "$i" -lt "$GROUP_COUNT" ]; do
+    dir="$GROUP_DIR/$i"
+    cat "$dir/out"
+    cat "$dir/err" >&2
+    counts=""
+    [ -f "$dir/counts" ] && counts="$(cat "$dir/counts")"
+    case "$counts" in
+      [0-9]*' '[0-9]*)
+        p="${counts%% *}"
+        f="${counts##* }"
+        PASS=$((PASS + p))
+        FAIL=$((FAIL + f))
+        ;;
+      *)
+        echo "FAIL: case group '${GROUP_NAMES[$i]}' exited before it finished (exit ${GROUP_RCS[$i]})" >&2
+        FAIL=$((FAIL + 1))
+        ;;
+    esac
+    if [ "${GROUP_RCS[$i]}" -ne 0 ] && [ -n "$counts" ]; then
+      echo "FAIL: case group '${GROUP_NAMES[$i]}' exited ${GROUP_RCS[$i]}" >&2
+      FAIL=$((FAIL + 1))
+    fi
+    i=$((i + 1))
+  done
+  echo "-- group wall times (${GROUP_JOBS} at a time):"
+  i=0
+  while [ "$i" -lt "$GROUP_COUNT" ]; do
+    echo "--   $(cat "$GROUP_DIR/$i/secs" 2>/dev/null || echo '?')s ${GROUP_NAMES[$i]}"
+    i=$((i + 1))
+  done
+}
+
 echo "== hq-grok-hook-adapter =="
 
+case_pretool_guards() {
 # 1) Bare git push at HQ root → deny (git-mutation guard)
 run_adapter '{"hookEventName":"PreToolUse","toolName":"Shell","toolInput":{"command":"git push origin main"},"cwd":"'"$ROOT"'"}'
 assert_exit "$ADAPTER_ST" 2 "bare git push denied"
@@ -113,11 +223,15 @@ assert_contains "$ADAPTER_OUT" '"decision":"deny"' "deny JSON for ~/.ssh"
 run_adapter '{"hookEventName":"PreToolUse","toolName":"Write","toolInput":{"file_path":"'"$ROOT"'/personal/tmp-grok-adapter-test.txt","content":"x"},"cwd":"'"$ROOT"'"}'
 assert_exit "$ADAPTER_ST" 0 "write personal allowed"
 assert_contains "$ADAPTER_OUT" '"decision":"allow"' "allow JSON for personal write"
+}
 
+case_session_start() {
 # 5) SessionStart is advisory (exit 0, no decision required)
 run_adapter '{"hookEventName":"SessionStart","cwd":"'"$ROOT"'"}'
 assert_exit "$ADAPTER_ST" 0 "SessionStart exit 0"
+}
 
+case_session_start_skill_catalog() {
 # 5b) SessionStart writes a compact .agents/skills catalog for this session id.
 CATSID="grok-skillcat-$$"
 run_adapter '{"hookEventName":"SessionStart","cwd":"'"$ROOT"'","session_id":"'"$CATSID"'"}'
@@ -131,7 +245,9 @@ else
   FAIL=$((FAIL + 1))
 fi
 rm -rf "$ROOT/workspace/sessions/$CATSID"
+}
 
+case_bridge_fallback() {
 # 6) Outside HQ fail-open via bridge when no adapter found
 OUTSIDE="$(mktemp -d)"
 set +e
@@ -149,7 +265,9 @@ st=$?
 set -e
 assert_exit "$st" 2 "bridge inside HQ denies bare push"
 assert_contains "$out" '"decision":"deny"' "bridge deny JSON"
+}
 
+case_list_dir_glob() {
 # 8) Scoped list_dir maps to its target_directory, not a null-pattern root Glob.
 #    Regression for harness-analysis 2026-08-10 (13 events): a scoped list_dir
 #    was blocked as an "unscoped Glob from HQ root".
@@ -194,7 +312,9 @@ assert_contains "$ADAPTER_OUT" '"decision":"deny"' "deny JSON for '..' root list
 run_adapter '{"hookEventName":"PreToolUse","toolName":"list_dir","toolInput":{"target_directory":"workspace"},"cwd":"'"$ROOT"'"}'
 assert_exit "$ADAPTER_ST" 0 "relative scoped list_dir allowed"
 assert_contains "$ADAPTER_OUT" '"decision":"allow"' "allow JSON for relative scoped list_dir"
+}
 
+case_adapter_debounce() {
 # 11) Per-session debounce of the advisory policy-injection scan on PreToolUse.
 #     Regression for harness-analysis 2026-08-10 (135 events): the bridge added
 #     ≥10s per tool call, dominated by inject-policy-on-trigger's re-scan. With a
@@ -207,14 +327,16 @@ export HQ_GROK_POLICY_DEBOUNCE_SECS=3600
 run_adapter '{"hookEventName":"PreToolUse","toolName":"Shell","toolInput":{"command":"echo secret"},"cwd":"'"$ROOT"'","session_id":"'"$DSID"'"}'
 if [ -f "$STAMP" ]; then
   echo "PASS: debounce stamp created on first Bash call"; PASS=$((PASS + 1))
-  MT1="$(file_mtime "$STAMP")"
-  sleep 2
+  # Move the stamp 60 s into the past (still inside the 3600 s window) instead
+  # of sleeping: a re-run scan would rewrite it with the current epoch.
+  set_stamp_past "$STAMP" 60
+  MT1="$(file_mtime "$STAMP")"; ST1="$(cat "$STAMP")"
   run_adapter '{"hookEventName":"PreToolUse","toolName":"Shell","toolInput":{"command":"echo secret again"},"cwd":"'"$ROOT"'","session_id":"'"$DSID"'"}'
-  MT2="$(file_mtime "$STAMP")"
-  if [ "$MT1" = "$MT2" ]; then
+  MT2="$(file_mtime "$STAMP")"; ST2="$(cat "$STAMP")"
+  if [ "$MT1" = "$MT2" ] && [ "$ST1" = "$ST2" ]; then
     echo "PASS: second Bash call within window is debounced (scan skipped)"; PASS=$((PASS + 1))
   else
-    echo "FAIL: second Bash call re-ran the policy scan (stamp rewritten $MT1 -> $MT2)" >&2; FAIL=$((FAIL + 1))
+    echo "FAIL: second Bash call re-ran the policy scan (stamp rewritten $MT1/$ST1 -> $MT2/$ST2)" >&2; FAIL=$((FAIL + 1))
   fi
 else
   echo "FAIL: debounce stamp not created on first Bash call" >&2; FAIL=$((FAIL + 1))
@@ -235,14 +357,18 @@ else
 fi
 unset HQ_GROK_POLICY_DEBOUNCE_SECS
 rm -f "$STAMP0"
+}
 
+case_bridge_timeout_ceiling() {
 # 13) Timeout ceiling raised so a legitimate slow scan is not killed (Item 1).
 if grep -q '"timeout": 120' "$ROOT/.grok/hooks/hq-grok-user-bridge.json"; then
   echo "PASS: bridge PreToolUse timeout raised to 120s"; PASS=$((PASS + 1))
 else
   echo "FAIL: bridge PreToolUse timeout not raised" >&2; FAIL=$((FAIL + 1))
 fi
+}
 
+case_bridge_debounce() {
 # 14) The debounce holds across the USER-BRIDGE path even with no session id in
 #     the payload. The bridge exports a stable fallback session key derived from
 #     its Grok parent, so two consecutive bridge calls share one debounce stamp
@@ -263,14 +389,17 @@ run_bridge '{"hookEventName":"PreToolUse","toolName":"Shell","toolInput":{"comma
 BSTAMP="$(ls -t "$STATE_DIR"/grok-debounce-inject-policy-on-trigger-bridge-*.stamp 2>/dev/null | head -1 || true)"
 if [ -n "$BSTAMP" ] && [ -f "$BSTAMP" ]; then
   echo "PASS: bridge path created a stable-key debounce stamp"; PASS=$((PASS + 1))
-  BMT1="$(file_mtime "$BSTAMP")"
-  sleep 2
+  # Same no-sleep shape as case 11: backdate inside the window, then a second
+  # bridge call must leave the stamp untouched and create no other stamp.
+  set_stamp_past "$BSTAMP" 60
+  BMT1="$(file_mtime "$BSTAMP")"; BST1="$(cat "$BSTAMP")"
   run_bridge '{"hookEventName":"PreToolUse","toolName":"Shell","toolInput":{"command":"echo secret again"},"cwd":"'"$ROOT"'"}'
-  BMT2="$(file_mtime "$BSTAMP")"
-  if [ "$BMT1" = "$BMT2" ]; then
+  BMT2="$(file_mtime "$BSTAMP")"; BST2="$(cat "$BSTAMP")"
+  BCOUNT="$(ls "$STATE_DIR"/grok-debounce-inject-policy-on-trigger-bridge-*.stamp 2>/dev/null | wc -l | tr -d ' ')"
+  if [ "$BMT1" = "$BMT2" ] && [ "$BST1" = "$BST2" ] && [ "$BCOUNT" = 1 ]; then
     echo "PASS: second bridge call shares the debounce key (scan skipped)"; PASS=$((PASS + 1))
   else
-    echo "FAIL: bridge calls used different keys; debounce defeated ($BMT1 -> $BMT2)" >&2; FAIL=$((FAIL + 1))
+    echo "FAIL: bridge calls used different keys; debounce defeated ($BMT1/$BST1 -> $BMT2/$BST2, $BCOUNT stamps)" >&2; FAIL=$((FAIL + 1))
   fi
 else
   echo "FAIL: bridge path did not create a stable-key debounce stamp" >&2; FAIL=$((FAIL + 1))
@@ -280,7 +409,9 @@ if [ -n "${_saved_grok_sid:-}" ]; then export GROK_SESSION_ID="$_saved_grok_sid"
 if [ -n "${_saved_hq_sid:-}" ]; then export HQ_SESSION_ID="$_saved_hq_sid"; else unset HQ_SESSION_ID || true; fi
 rm -f "$STATE_DIR"/grok-debounce-inject-policy-on-trigger-bridge-*.stamp \
       "$STATE_DIR"/grok-debounce-inject-policy-on-trigger-grok-bridge-*.stamp 2>/dev/null || true
+}
 
+case_timeout_guard() {
 # Finding 2.1 cross-backend coverage: a Grok run_terminal_command declaring an
 # over-ceiling foreground `timeout` is denied by the block-foreground-timeout
 # shim — the same guard Claude/Codex hit — through the REAL adapter and REAL
@@ -301,7 +432,9 @@ else
   echo "SKIP: hq core timeout-guard not active/gated here — routing proven by dispatch; decision unit-tested in hq-cli"
   PASS=$((PASS + 1))
 fi
+}
 
+case_stop_observe() {
 # --- HP-21: Grok 1.0.40+ hook contract ---------------------------------------
 
 # 14) StopCancelled (reason max_turns) is observe-only: the Stop-registered
@@ -358,7 +491,9 @@ for ev in PostToolUseFailure PermissionDenied SubagentStart PostCompact; do
   fi
   rm -f "$TRACE"
 done
+}
 
+case_subagent_pretool() {
 # 16) Subagent sessions get no SessionStart, so the first PreToolUse that
 # carries subagentType binds the child to the parent's company.
 PARENT="grok-hp21-parent-$$"
@@ -386,15 +521,16 @@ else
   FAIL=$((FAIL + 1))
 fi
 rm -rf "$ROOT/workspace/sessions/$PARENT" "$ROOT/workspace/sessions/$CHILD" "$ROOT/workspace/sessions/$PLAIN"
+}
 
 # 16b) DEV-4034 (a): SubagentStart binds the child when it starts, before any
 # tool call. (b): a payload parent id counts only with subagentType; a
 # SessionStart that names a parent without it does not inherit, while a
-# spawner's HQ_PARENT_SESSION_ID still does.
+# spawner's HQ_PARENT_SESSION_ID still does. (a) and (b) run as two groups,
+# each with its own parent session, so they can run at the same time.
+case_dev4034_subagent_start() {
 PARENT="grok-4034-parent-$$"
 CHILD="grok-4034-child-$$"
-ROOTSESS="grok-4034-root-$$"
-SPAWNED="grok-4034-spawned-$$"
 mkdir -p "$ROOT/workspace/sessions/$PARENT"
 printf 'company_slug: personal\n' > "$ROOT/workspace/sessions/$PARENT/meta.yaml"
 run_adapter '{"hookEventName":"SubagentStart","cwd":"'"$ROOT"'","sessionId":"'"$CHILD"'","parentSessionId":"'"$PARENT"'","subagentType":"explorer"}'
@@ -419,6 +555,15 @@ else
   FAIL=$((FAIL + 1))
 fi
 rm -rf "$ROOT/workspace/sessions/$NOPARENT"
+rm -rf "$ROOT/workspace/sessions/$PARENT" "$ROOT/workspace/sessions/$CHILD"
+}
+
+case_dev4034_session_start() {
+PARENT="grok-4034-sparent-$$"
+ROOTSESS="grok-4034-root-$$"
+SPAWNED="grok-4034-spawned-$$"
+mkdir -p "$ROOT/workspace/sessions/$PARENT"
+printf 'company_slug: personal\n' > "$ROOT/workspace/sessions/$PARENT/meta.yaml"
 run_adapter '{"hookEventName":"SessionStart","source":"startup","cwd":"'"$ROOT"'","sessionId":"'"$ROOTSESS"'","parentSessionId":"'"$PARENT"'"}'
 if ! grep -q '^company_source: parent' "$ROOT/workspace/sessions/$ROOTSESS/meta.yaml" 2>/dev/null; then
   echo "PASS: a root SessionStart that names a parent does not inherit it"
@@ -440,9 +585,11 @@ else
   echo "FAIL: HQ_PARENT_SESSION_ID lane did not inherit (meta: $(cat "$ROOT/workspace/sessions/$SPAWNED/meta.yaml" 2>/dev/null))" >&2
   FAIL=$((FAIL + 1))
 fi
-rm -rf "$ROOT/workspace/sessions/$PARENT" "$ROOT/workspace/sessions/$CHILD" \
+rm -rf "$ROOT/workspace/sessions/$PARENT" \
   "$ROOT/workspace/sessions/$ROOTSESS" "$ROOT/workspace/sessions/$SPAWNED"
+}
 
+case_bridge_registers() {
 # 17) The user bridge registers every 1.0.40 event.
 BRIDGE_JSON="$ROOT/.grok/hooks/hq-grok-user-bridge.json"
 for ev in StopCancelled StopFailure PostToolUseFailure PermissionDenied SubagentStart PostCompact; do
@@ -454,7 +601,9 @@ for ev in StopCancelled StopFailure PostToolUseFailure PermissionDenied Subagent
     FAIL=$((FAIL + 1))
   fi
 done
+}
 
+case_linked_session() {
 # 18) Linked-session delivery follows the shared registry for PostToolUse and
 # Stop. The Stop result is accumulated and emitted only while Grok can continue.
 LANE_TMP="$(mktemp -d)"
@@ -511,6 +660,27 @@ rm -f "$ROOT/workspace/lanes-links/by-session/$LANE_SID"
 rm -rf "$LANE_TMP"
 unset GROK_LANES_CALLS GROK_LANES_INPUT GROK_LANES_OUTPUT
 unset HQ_GROK_ADAPTER_TRACE HQAD_PATH_AUGMENTED HQ_ROOT CLAUDE_PROJECT_DIR HQ_HOOK_PROFILE HQ_DISABLED_HOOKS
+}
+
+# Each group below runs in its own subshell, so the exports and PATH changes a
+# group makes never reach another group. Groups are independent: every one
+# uses its own session ids, stamps and temp dirs. The bridge cases (6, 7 and
+# the bridge debounce case) share one group and run in order, because the
+# debounce case removes and then reads the newest bridge-<ppid> stamp.
+start_group case_pretool_guards
+start_group case_session_start
+start_group case_session_start_skill_catalog
+start_group case_bridge_fallback case_bridge_debounce
+start_group case_list_dir_glob
+start_group case_adapter_debounce case_bridge_timeout_ceiling
+start_group case_timeout_guard
+start_group case_stop_observe
+start_group case_subagent_pretool
+start_group case_dev4034_subagent_start
+start_group case_dev4034_session_start
+start_group case_bridge_registers
+start_group case_linked_session
+finish_groups
 
 # Leave the checkout clean: remove the runtime hook-state dir if the test emptied
 # it (it is also gitignored, so residue never dirties a checkout regardless).

@@ -18,10 +18,10 @@ fail() {
 pass() { printf 'PASS: %s\n' "$1"; }
 
 ACTUAL_CORE_FLOOR="$(awk -F '[:\"]' '$1 == "requiresHqCli" { gsub(/[[:space:]]/, "", $3); print $3 }' "$ROOT/core/core.yaml")"
-if [ "$ACTUAL_CORE_FLOOR" = ">=5.345.263" ]; then
-  pass 'core CLI floor includes native handoff, delegation, and the deploy commands used by core skills'
+if [ "$ACTUAL_CORE_FLOOR" = ">=5.345.276" ]; then
+  pass 'core CLI floor includes native handoff, delegation, and default-on native hook engine'
 else
-  fail "core CLI floor must be >=5.345.263 for native handoff and delegation after script deletion. Got $ACTUAL_CORE_FLOOR"
+  fail "core CLI floor must be >=5.345.276 for native handoff, delegation, and default-on native hook engine. Got $ACTUAL_CORE_FLOOR"
 fi
 POLICY_MIN_CLI="$(awk '
   /^  - path: core\/scripts\/read-policy-frontmatter\.sh$/ { found=1; next }

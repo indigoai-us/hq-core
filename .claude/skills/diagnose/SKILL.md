@@ -155,7 +155,7 @@ If a correct seam exists:
 4. Watch it pass.
 5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
 
-This is HQ Core Principle #8 ("Bugfixes require tests") — non-negotiable.
+This follows `hq-bugfix-requires-tests` (risk-rated verification: behavioral tests for high-impact invariants and repeat regressions; otherwise test at a real seam or state how the fix was verified).
 
 ## Phase 6 — Cleanup + post-mortem
 
@@ -206,6 +206,6 @@ Save to `workspace/reports/{slug}-diagnose.md`. Sections:
 - HQ `/investigate` — root-cause-first companion. Use when bug reproduces reliably.
 - HQ `/tdd` — Phase 5 regression test feeds into full red-green-refactor coverage.
 - HQ `/architect` — Phase 6 hand-off when the absent test seam or tangled callers is the real story.
-- HQ Core Principles 7 (never skip failing tests) and 8 (bugfixes require tests).
+- HQ test policies: `hq-no-test-shortcuts` (never skip, weaken, or fake tests) and `hq-bugfix-requires-tests` (risk-rated verification for bugfixes).
 - HQ `/learn` — capture failure-mode patterns at end of session for cross-tenant reuse.
 - Pattern source: `mattpocock/skills` (`skills/engineering/diagnosing-bugs/SKILL.md`), upstream commit f3fc563.

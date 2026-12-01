@@ -71,7 +71,12 @@ HQ_ARITH_GUARD_REASON=""
 # contracts. This is an arithmetic decision, not a path or credential denial.
 hq_arith_guard_message() {
   printf 'BLOCKED: Bash arithmetic check. %s.\n' "$HQ_ARITH_GUARD_REASON" >&2
-  printf '%s\n' 'Rewrite: assign a literal number or an arithmetic result before using the variable as a number; keep unchecked input out of that variable.' >&2
+  case "$HQ_ARITH_GUARD_REASON" in
+    *'command name'*)
+      printf '%s\n' 'Rewrite: write the command name literally, or set the variable to a literal command earlier in this same command, where nothing can skip the assignment (not after && or ||, not inside eval, a subshell, a brace group or a case branch).' >&2 ;;
+    *)
+      printf '%s\n' 'Rewrite: assign a literal number or an arithmetic result before using the variable as a number; keep unchecked input out of that variable.' >&2 ;;
+  esac
 }
 
 # Counters bash maintains itself; a read of one needs no assignment.
@@ -662,6 +667,9 @@ _hq_ag_prove() {
   [ "$dp" -le 8 ] || return 1
   # Textual order cannot establish execution order across these constructs.
   [ "$_hq_ag_uncertain_flow" = 0 ] || return 1
+  # An unclassified substitution elsewhere cannot assign here, but its
+  # output may still reach a number; only command-name proofs survive it.
+  [ "$_hq_ag_subst_flow" = 0 ] || [ "$md" = command ] || return 1
   while [ "$k" -lt "$_hq_ag_nb" ]; do
     if [ "${_hq_ag_bn[k]}" = "$nm" ]; then
       kd="${_hq_ag_bk[k]}"
@@ -1642,6 +1650,10 @@ _hq_ag_collect() {
   # An arbitrary command substitution runs in another shell. Its assignments
   # cannot establish proofs in this command. Trust only the counter forms,
   # which contain no assignments, and literal numeric seq lists.
+  # A body with no `=` cannot assign in this shell either, so it only marks
+  # numeric proofs unknown (_hq_ag_subst_flow); a computed command name
+  # proved by a literal assignment in this shell still resolves. A body
+  # with `=` keeps the whole command uncertain, as before.
   local body seq_re='^seq[[:space:]]+[0-9 .+-]+$'
   j=0
   while :; do
@@ -1654,7 +1666,7 @@ _hq_ag_collect() {
       body="${V:k+2:_hq_ag_m-k-2}"
       case "$body" in *'='*) _hq_ag_uncertain_flow=1 ;; esac
       if ! _hq_ag_numcmd "$body" && ! [[ "$body" =~ $seq_re ]] && ! _hq_ag_resolver "$body"; then
-        _hq_ag_uncertain_flow=1
+        _hq_ag_subst_flow=1
       fi
     fi
     j=$((k + 2))
@@ -1664,7 +1676,7 @@ _hq_ag_collect() {
     rest="${rest#*\`}"
     body="${rest%%\`*}"
     case "$body" in *'='*) _hq_ag_uncertain_flow=1 ;; esac
-    _hq_ag_numcmd "$body" || _hq_ag_resolver "$body" || _hq_ag_uncertain_flow=1
+    _hq_ag_numcmd "$body" || _hq_ag_resolver "$body" || _hq_ag_subst_flow=1
     case "$rest" in *'`'*) rest="${rest#*\`}" ;; *) break ;; esac
   done
   # Arithmetic: ((...)), $((...)) and for ((...)).
@@ -2206,7 +2218,7 @@ _hq_ag_env_option_known() {
 # variable may name a literal non-evaluating command/path proved in this same
 # command; all other computed heads are refused without running them.
 _hq_ag_heads() {
-  local text="$1" base="$2" depth="${3:-0}" start=0 stop=0 nw k head word pos inner j rest pre at nm v found idx function_name=0 case_depth=0 case_pattern=0 restart_case=0 prefix="" in_find=0 quoted posarg=0 pname _hq_ag_optshell=0 _hq_ag_optval="" optv optslot=0 slot optpos literal_index
+  local text="$1" base="$2" depth="${3:-0}" start=0 stop=0 nw k head word pos inner j rest pre at nm v found idx function_name=0 case_depth=0 case_pattern=0 restart_case=0 prefix="" in_find=0 quoted posarg=0 pname _hq_ag_optshell=0 _hq_ag_optval="" optv optslot=0 slot optpos literal_index head_field field
   local function_re='^[A-Za-z_][A-Za-z0-9_]*\(\)\{?$'
   local -a words=() positions=()
   [ "$depth" -le 16 ] || { _hq_ag_reason="nested shell code exceeds the arithmetic guard limit"; return 1; }
@@ -2505,19 +2517,48 @@ _hq_ag_heads() {
               fi
               # Unquoted, the shell splits such a value at its blanks: the
               # first field becomes the command and the rest its arguments.
-              # Only the double-quoted expansion runs the value as one word.
+              # The split is accepted only as the command word itself (not a
+              # prefix's argument slot, where a later field would be the
+              # command), when the first field is a bare command name rather
+              # than a path (a path with a blank is one path missing quotes),
+              # and when no field is a command that evaluates or runs other
+              # commands. The other fields are safe literals (no expansion,
+              # glob or `=`). The IFS check below still applies. Only the
+              # double-quoted expansion runs the value as one word.
+              head_field="$v"
               case "$v" in
                 *$'\002'*)
-                  [ "$quoted" = 1 ] || { _hq_ag_reason="a computed command name holds a blank and is expanded without double quotes, so the shell would split it into a command and arguments"; return 1; }
+                  if [ "$quoted" = 0 ]; then
+                    head_field="${v#"${v%%[!$'\002']*}"}"
+                    head_field="${head_field%%$'\002'*}"
+                    [ -n "$head_field" ] || { _hq_ag_reason="a computed command name holds only blanks, so the next word would become the command"; return 1; }
+                    case "$slot$prefix:$head_field" in
+                      0:*/*) _hq_ag_reason="a computed command name holds a blank and is expanded without double quotes, so the shell would split it into a command and arguments"; return 1 ;;
+                      0:*) ;;
+                      *) _hq_ag_reason="a computed command name holds a blank and is expanded without double quotes, so the shell would split it into a command and arguments"; return 1 ;;
+                    esac
+                    rest="$v"
+                    while [ -n "$rest" ]; do
+                      field="${rest%%$'\002'*}"
+                      if [ "$field" = "$rest" ]; then rest=""; else rest="${rest#*$'\002'}"; fi
+                      [ -n "$field" ] || continue
+                      if _hq_ag_evaluating_name "$field"; then
+                        _hq_ag_reason="a computed command name may invoke arithmetic or shell evaluation"; return 1
+                      fi
+                      if _hq_ag_runner_name "$field"; then
+                        _hq_ag_reason="a computed command name runs another command that could not be checked"; return 1
+                      fi
+                    done
+                  fi
                   ;;
               esac
               if [ "$quoted" = 0 ] && _hq_ag_ifs_split "$v" 1; then
                 _hq_ag_reason="IFS is changed in this command, so the shell may split this unquoted command name into a command and arguments"; return 1
               fi
-              if _hq_ag_evaluating_name "$v"; then
+              if _hq_ag_evaluating_name "$v" || _hq_ag_evaluating_name "$head_field"; then
                 _hq_ag_reason="a computed command name may invoke arithmetic or shell evaluation"; return 1
               fi
-              if _hq_ag_runner_name "${v%%$'\002'*}"; then
+              if _hq_ag_runner_name "${v%%$'\002'*}" || _hq_ag_runner_name "$head_field"; then
                 _hq_ag_reason="a computed command name runs another command that could not be checked"; return 1
               fi
             fi
@@ -2605,7 +2646,7 @@ hq_arith_guard_check() {
   local LC_ALL=C
   local _hq_ag_V="" _hq_ag_m=0 _hq_ag_ansi=0 _hq_ag_he=0 _hq_ag_hs=0 _hq_ag_tn="" _hq_ag_kind=""
   local _hq_ag_mode=collect _hq_ag_reason="" _hq_ag_nw=0 _hq_ag_nfl=0 _hq_ag_nfr=0
-  local _hq_ag_qpos=" " _hq_ag_lpos=" " _hq_ag_dqpos=" " _hq_ag_assoc=" " _hq_ag_int=" " _hq_ag_nref=" " _hq_ag_uncertain_flow=0 _hq_ag_reentry=0 _hq_ag_case_context=0
+  local _hq_ag_qpos=" " _hq_ag_lpos=" " _hq_ag_dqpos=" " _hq_ag_assoc=" " _hq_ag_int=" " _hq_ag_nref=" " _hq_ag_uncertain_flow=0 _hq_ag_subst_flow=0 _hq_ag_reentry=0 _hq_ag_case_context=0
   local _hq_ag_nb=0 _hq_ag_nc=0 _hq_ag_na=0 _hq_ag_start=0 _hq_ag_proof=0 _hq_ag_nr=0 _hq_ag_nar=0 k nm
   local -a _hq_ag_rs=() _hq_ag_re=() _hq_ag_ars=() _hq_ag_are=()
   local -a _hq_ag_literal_pos=() _hq_ag_literal_text=()

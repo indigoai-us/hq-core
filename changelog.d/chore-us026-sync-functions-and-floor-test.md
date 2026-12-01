@@ -1,0 +1,1 @@
+- Updated `core/functions.yaml` daemon manifest entries for `@indigoai-us/hq-cli@5.345.276` and aligned `cli-hosted-pinned-cli.test.sh` with the `>=5.345.276` floor.

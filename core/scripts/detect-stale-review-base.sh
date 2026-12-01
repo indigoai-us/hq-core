@@ -122,49 +122,119 @@ if ! git -C "$HQ_ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
   emit_clean "HQ root has no commits yet"
 fi
 
-REFS="$(git -C "$HQ_ROOT" for-each-ref --format='%(refname)' refs/remotes 2>/dev/null || true)"
-if [ -z "$REFS" ]; then
+# One for-each-ref pass lists every remote-tracking ref with its symref target
+# and object id. On git >= 2.41 the same pass also yields the commit gap for
+# every ref (%(ahead-behind:HEAD) is "<ahead> <behind>"; behind is
+# `rev-list --count <ref>..HEAD`) from a single graph walk. The old loop ran
+# symbolic-ref, rev-list and diff once per ref, which cost about two minutes on
+# a full clone with 1,800 remote branches (a CI checkout with fetch-depth 0).
+AB_FORMAT=""
+if git -C "$HQ_ROOT" for-each-ref --count=1 --format='%(ahead-behind:HEAD)' refs/remotes >/dev/null 2>&1; then
+  AB_FORMAT='%(ahead-behind:HEAD)'
+fi
+TAB="$(printf '\t')"
+# Tab is a whitespace IFS character, so `read` would merge an empty field into
+# its neighbour; the S and A prefixes keep the symref and gap fields non-empty.
+LISTING="$(git -C "$HQ_ROOT" for-each-ref --format="%(refname)${TAB}S%(symref)${TAB}%(objectname)${TAB}A${AB_FORMAT}" refs/remotes 2>/dev/null || true)"
+if [ -z "$LISTING" ]; then
   emit_clean "no remote-tracking refs in the HQ root"
 fi
+
+three_dot_paths() { # <ref> — paths changed since the merge base, as a review of HEAD against <ref> would carry
+  local n
+  n="$(git -C "$HQ_ROOT" diff --name-only "$1...HEAD" 2>/dev/null | wc -l | tr -d ' ')"
+  [ -n "$n" ] || n=0
+  printf '%s' "$n"
+}
 
 STALE_REFS=""
 STALE_JSON=""
 STALE_COUNT=0
+# Refs within the commit threshold still need a path count. Collected here as
+# "<ref>\t<oid>\t<commits>" lines and settled after the pass.
+CANDIDATES=""
 
-while IFS= read -r ref; do
-  [ -n "$ref" ] || continue
-  # Symbolic refs (refs/remotes/<remote>/HEAD) resolve to a ref already covered.
-  if git -C "$HQ_ROOT" symbolic-ref -q "$ref" >/dev/null 2>&1; then
-    continue
-  fi
-
-  commits="$(git -C "$HQ_ROOT" rev-list --count "$ref..HEAD" 2>/dev/null || true)"
-  [ -n "$commits" ] || continue
-
-  # Three-dot: paths changed since the merge base — what a review of
-  # "HEAD against this base" would actually carry. This is the expensive probe
-  # on exactly the repos this tool exists for (it IS the whole-tree diff), so
-  # skip it when the commit gap alone already proves staleness and the mode
-  # does not display counts. --json always measures both.
-  paths=""
-  if [ "$commits" -le "$MAX_COMMITS" ] || [ "$MODE" = "json" ]; then
-    paths="$(git -C "$HQ_ROOT" diff --name-only "$ref...HEAD" 2>/dev/null | wc -l | tr -d ' ')"
-    [ -n "$paths" ] || paths=0
-  fi
-
-  if [ "$commits" -le "$MAX_COMMITS" ] && [ "$paths" -le "$MAX_PATHS" ]; then
-    continue
-  fi
-
+add_stale() { # <ref> <commits> <paths>
   STALE_COUNT=$((STALE_COUNT + 1))
-  STALE_REFS="${STALE_REFS}${ref}"$'\n'
+  STALE_REFS="${STALE_REFS}$1"$'\n'
   if [ "$MODE" = "json" ]; then
     [ -z "$STALE_JSON" ] || STALE_JSON="${STALE_JSON},"
-    STALE_JSON="${STALE_JSON}{\"ref\":\"${ref}\",\"commits_ahead\":${commits},\"changed_paths\":${paths}}"
+    STALE_JSON="${STALE_JSON}{\"ref\":\"$1\",\"commits_ahead\":$2,\"changed_paths\":$3}"
   fi
+}
+
+while IFS="$TAB" read -r ref symref oid ab; do
+  [ -n "$ref" ] || continue
+  # Symbolic refs (refs/remotes/<remote>/HEAD) resolve to a ref already covered.
+  [ "$symref" = "S" ] || continue
+
+  commits=""
+  if [ -n "$AB_FORMAT" ]; then
+    commits="${ab#A}"
+    commits="${commits#* }"
+    case "$commits" in ''|*[!0-9]*) commits="" ;; esac
+  else
+    commits="$(git -C "$HQ_ROOT" rev-list --count "$ref..HEAD" 2>/dev/null || true)"
+  fi
+  [ -n "$commits" ] || continue
+
+  if [ "$MODE" = "json" ]; then
+    # --json always measures both counts exactly.
+    paths="$(three_dot_paths "$ref")"
+    if [ "$commits" -gt "$MAX_COMMITS" ] || [ "$paths" -gt "$MAX_PATHS" ]; then
+      add_stale "$ref" "$commits" "$paths"
+    fi
+    continue
+  fi
+
+  # The commit gap alone proves staleness; no path count needed.
+  if [ "$commits" -gt "$MAX_COMMITS" ]; then
+    add_stale "$ref" "$commits" ""
+    continue
+  fi
+  CANDIDATES="${CANDIDATES}${ref}${TAB}${oid}${TAB}${commits}"$'\n'
 done <<EOF
-$REFS
+$LISTING
 EOF
+
+# Settle the path threshold for the candidates. Every path in a three-dot diff
+# of HEAD against a candidate is changed by some commit reachable from HEAD but
+# not from O, for any common ancestor O of HEAD and all candidates (a commit
+# between the merge base and HEAD that O could reach would be a better merge
+# base). So the distinct paths touched by O..HEAD, counting merges against each
+# parent and renames as two paths, bound every candidate's count from above.
+# One merge-base and one log replace a diff per ref; when the bound does not
+# clear the threshold, or there is no common ancestor, measure each ref.
+if [ -n "$CANDIDATES" ]; then
+  BOUND_CLEARS=0
+  # shellcheck disable=SC2046 # word-split the object ids on purpose
+  OCTOPUS="$(git -C "$HQ_ROOT" merge-base --octopus HEAD $(printf '%s' "$CANDIDATES" | cut -f2 | sort -u) 2>/dev/null | head -n 1 || true)"
+  if [ -n "$OCTOPUS" ]; then
+    # A failed log must not read as "no paths changed": count only its output.
+    UNION=""
+    if TOUCHED="$(git -C "$HQ_ROOT" log -m --no-renames --name-only --format= "$OCTOPUS..HEAD" 2>/dev/null)"; then
+      UNION="$(printf '%s\n' "$TOUCHED" | sort -u | grep -c . || true)"
+    fi
+    case "$UNION" in ''|*[!0-9]*) UNION="" ;; esac
+    if [ -n "$UNION" ] && [ "$UNION" -le "$MAX_PATHS" ]; then
+      BOUND_CLEARS=1
+    fi
+  fi
+  if [ "$BOUND_CLEARS" -eq 0 ]; then
+    while IFS="$TAB" read -r ref oid commits; do
+      [ -n "$ref" ] || continue
+      paths="$(three_dot_paths "$ref")"
+      [ "$paths" -le "$MAX_PATHS" ] || add_stale "$ref" "$commits" "$paths"
+    done <<EOF
+$CANDIDATES
+EOF
+    # Refs flagged by path count were added after those flagged by commit gap;
+    # report and fix them in listing (refname) order, as before.
+    STALE_REFS="$(printf '%s\n' "$LISTING" | cut -f1 \
+      | STALE_SET="$STALE_REFS" awk 'BEGIN { n = split(ENVIRON["STALE_SET"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 } s[$0]')"
+    [ -z "$STALE_REFS" ] || STALE_REFS="${STALE_REFS}"$'\n'
+  fi
+fi
 
 if [ "$STALE_COUNT" -eq 0 ]; then
   emit_clean "every remote-tracking ref is within ${MAX_PATHS} paths / ${MAX_COMMITS} commits of HEAD"
@@ -179,9 +249,10 @@ case "$MODE" in
     exit 1
     ;;
   fix)
+    # One update-ref transaction deletes them all (one process, not one per ref).
+    printf '%s' "$STALE_REFS" | sed -n 's/^\(..*\)$/delete \1/p' | git -C "$HQ_ROOT" update-ref --stdin
     printf '%s' "$STALE_REFS" | while IFS= read -r ref; do
       [ -n "$ref" ] || continue
-      git -C "$HQ_ROOT" update-ref -d "$ref"
       printf 'detect-stale-review-base: deleted %s\n' "$ref"
     done
     printf 'detect-stale-review-base: removed %s stale review base(s). A later `git fetch` in the HQ root recreates them — HQ roots are not meant to be fetched (policy hq-root-never-push-remote).\n' "$STALE_COUNT"

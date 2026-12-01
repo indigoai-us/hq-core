@@ -21,6 +21,7 @@ if none match, the first group whose keywords match a word in its description; o
 
 | Command | Scope | Description |
 | --- | --- | --- |
+| `/archive-finished` | core | Hand off and archive every finished child session of this session. Checks each child the session started (report done, every PR merged or closed, no open ask, idle, owner not active), sends the finished ones /handoff-and-archive, logs one line per closed session, and reports the skipped ones with reasons. Use from a conductor or parent session. Triggers: \"archive finished sessions\", \"close the done children\", \"hand off and archive finished one-offs\". |
 | `/checkpoint` | core | Save a lightweight session checkpoint. |
 | `/conduct` | core | Orchestrator mode: coordinate only; worker areas go to standing lanes on subagents or child sessions, small tasks to one-off subagents. Triggers: /conduct, run everything in the background. |
 | `/conduct-join` | core | Join this already-running session to a /conduct session as one of its children, so the conductor can send it instructions and receive its reports. Use when the user says "/conduct-join <link>", "join the conductor", "report to the conduct session", or pastes a link id that starts with "cl-". Also handles "leave" to detach. |
@@ -93,6 +94,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/document-release` | core | Update in-repo docs (README, CLAUDE.md, architecture, INDEX) to match what shipped. Use after a merge, project, or release. |
 | `/execute-task` | core | Execute one PRD story through coordinated worker phases with test, lint, and typecheck gates. |
 | `/hq-pack-cowork:hq-cowork-install` | package | Build and install the HQ Cowork plugin artifact and smoke-test it. |
+| `/hq-ship` | core | Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \"ship this\", \"take this to prod\". |
 | `/investigate` | core | Root-cause debugging before any fix: scope lock, hypothesis testing, debug report. Triggers: \"debug this\", \"why is this broken\". |
 | `/land` | core | Land a PR: watch CI, resolve review issues, merge, verify production. Triggers: \"land this\", \"merge and monitor\". |
 | `/land-batch` | core | Triage, review, and merge several open PRs in order, with CI and deploy checks. Triggers: \"land all PRs\", \"merge open PRs\". |
@@ -103,7 +105,6 @@ if none match, the first group whose keywords match a word in its description; o
 | `/review` | core | Pre-landing code review of the git diff; critical issues block the PR. Use before a PR or when asked to review changes. |
 | `/review-plan` | core | Stress-test a plan or PRD in expansion, hold, or reduction mode. |
 | `/run-pipeline` | core | Multi-project pipeline orchestrator — triage, execute, PR, review, deploy with safety gates |
-| `/ship` | core | Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \"ship this\", \"take this to prod\". |
 | `/tdd` | core | Enforce test-driven development with RED→GREEN→REFACTOR cycle and coverage validation |
 | `/worktree` | core | Create a git worktree under workspace/worktrees/ off the latest origin default branch and route all work through it. |
 

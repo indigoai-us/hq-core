@@ -98,24 +98,9 @@ fi
 
 set -uo pipefail
 
-# hq-hook engine bridge (US-021). A registry hook whose id has a Rust port in
-# the hq-cli `hq-hook` binary runs through that binary when the per-hook flag
-# hook-engine-port-<id> is `shadow` or `on`. The engine must satisfy this
-# minimum version and bridge schema; `hq-hook bridge-plan` prints no plan
-# otherwise and master-hook keeps running the bash hook. 0.3.1 is the first
-# engine that pins each hook port to the bash script it was checked against
-# (hq-cli #2166), so an older engine never answers for a changed hook.
-HQ_HOOK_ENGINE_MIN_VERSION="0.3.1"
-HQ_HOOK_BRIDGE_SCHEMA="1"
-# Seconds the one-per-event `hq-hook bridge-plan` call may take before it is
-# killed and treated as an empty plan (a healthy engine answers in under 50 ms).
-HQ_HOOK_ENGINE_PLAN_TIMEOUT="${HQ_HOOK_ENGINE_PLAN_TIMEOUT:-5}"
-# A positive integer with no leading zero: `0`, `00` and `000` would disable
-# the timeout, and `05` is not a value anyone meant.
-case "$HQ_HOOK_ENGINE_PLAN_TIMEOUT" in ''|*[!0-9]*|0*) HQ_HOOK_ENGINE_PLAN_TIMEOUT=5 ;; esac
-# The plan this event exports to its hooks (see master_hook_engine_bridge_plan).
-# A plan inherited from a parent event (a hook that starts a nested agent) must
-# not leak into this one, where the kill switch or flags may differ.
+# Every registry hook runs on bash; master-hook asks the hq-hook engine for no
+# bridge plan. A plan inherited from a parent process (a Codex or Grok adapter,
+# or a hook that starts a nested agent) must not reach the hooks of this event.
 unset HQ_HOOK_BRIDGE_PLAN HQ_HOOK_BRIDGE_BIN
 
 master_now_ms() {
@@ -330,9 +315,7 @@ if [ -f "$SCRIPT_DIR/hook-gate.sh" ]; then
   master_debug_phase_finish source
 fi
 # Check after PATH recovery, before parsing or dispatch: an absent jq yields
-# empty metadata/registry rows and used to silently skip every guard. The
-# native bridge is per-hook, not a dispatcher replacement: even a pinned
-# engine needs jq to select registry entries and merge their verdicts.
+# empty metadata/registry rows and used to silently skip every guard.
 # These are the dispatcher's required tools (awk also reads tenant bindings).
 # Optional acceleration/timeout tools keep their existing fallback paths.
 for master_required_tool in jq bash awk cat date env mkdir mktemp mv rm tr; do
@@ -1094,8 +1077,8 @@ journal_active_child_start() {
   case "$EVENT" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
   case "$MASTER_INVOCATION_ID" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
   # The sequential loops read the child's start time just before run_child;
-  # reuse it instead of a third clock read per child. Parallel dispatch and
-  # the bridge fallback leave it empty and read the clock here.
+  # reuse it instead of a third clock read per child. Parallel dispatch
+  # leaves it empty and reads the clock here.
   started_ms="${master_child_started_ms:-}"
   [[ "$started_ms" =~ ^[0-9]+$ ]] || started_ms="$(master_now_ms)"
   [[ "$started_ms" =~ ^[0-9]+$ ]] || return 0
@@ -1696,9 +1679,6 @@ master_run_bash_bounded() { # <seconds> <kill-after-seconds> <argv...>
   return "$rc"
 }
 
-# Set by the hq-hook bridge so the active-child breadcrumb names the hook
-# script that is being bridged, not the engine binary that runs it.
-run_child_journal_path=""
 # Start time (ms) the sequential dispatch loops read for the current child;
 # journal_active_child_start reuses it. Empty outside a sequential child.
 master_child_started_ms=""
@@ -1719,7 +1699,7 @@ run_child() { # <timeout-seconds> <runner-mode> <script-path> <completion-marker
   else
     runner=(bash "$path")
   fi
-  journal_active_child_start "${run_child_journal_path:-$path}"
+  journal_active_child_start "$path"
   # Build the command first so there is exactly ONE pipeline, and its status is
   # read from PIPESTATUS[1] on the line immediately after it. A hook that exits
   # before reading stdin kills `printf` with SIGPIPE; `pipefail` (set at the top
@@ -2290,24 +2270,11 @@ master_replay_record() {
     >/dev/null 2>&1 <<< "${INPUT:-}"$'\x1e'"${json_result:-}"$'\x1e'"$plain" &
 }
 
-# hq-hook engine bridge. The plan is resolved once per event, on the first
-# registry hook that reaches dispatch, and every check before the plan call
-# is a builtin or a file test so a disabled bridge starts no process:
-#   1. kill switch: HQ_HOOK_ENGINE=off (any case) or ~/.hq/hook-engine.off;
-#   2. binary: HQ_HOOK_ENGINE_BIN when executable, else the path on the first
-#      line of ~/.hq/bin/hq-hook/current (pointer file written by hq-cli);
-#   3. pre-gate: some ${XDG_CACHE_HOME:-~/.cache}/hq/flags/snapshot-*.json
-#      must hold a hook-engine-port- flag set to true, "on" or "shadow";
-#   4. `hq-hook bridge-plan` prints "<hook-id><TAB><shadow|on>" lines; a
-#      non-zero exit or empty plan disables the bridge for this event.
-HOOK_ENGINE_BRIDGE_BIN=""
-HOOK_ENGINE_BRIDGE_PLAN=""
-HOOK_ENGINE_BRIDGE_RESOLVED=0
-HOOK_ENGINE_BRIDGE_MODE=""
-# Pre-gate test for one snapshot line: some "hook-engine-port-<id>" key holds a
-# value the engine reads as enabled (true, "on" or "shadow"). The CLI snapshot
-# lists every registered flag, false ones included, so matching the key alone
-# would start the engine on every event for a company whose ports are all off.
+# Reference copy of the hook-engine pre-gate: some "hook-engine-port-<id>" key
+# holds a value the engine reads as enabled (true, "on" or "shadow"). master-hook
+# no longer calls it. core/scripts/tests/hook-adapter-engine-bridge.test.sh reads
+# it from this file to check the Codex/Grok adapter's copy
+# (hq_hook_engine_port_enabled); remove both together.
 master_hook_engine_port_enabled() { # <line>
   local rest="$1" id="" after=""
   while :; do
@@ -2331,154 +2298,6 @@ master_hook_engine_port_enabled() { # <line>
       true*|'"on"'*|'"shadow"'*) return 0 ;;
     esac
   done
-}
-# Starts the engine for one bridged hook. On Windows, MSYS rewrites POSIX paths
-# in the environment when an MSYS process starts a native program, so PWD and
-# HQ_ROOT would reach hq-hook.exe as C:/x whatever spelling the bash hook sees.
-# MSYS2_ENV_CONV_EXCL keeps those two names literal, and the port's byte output
-# then matches bash. Scope is this call only: the local ends with the function,
-# so the plan call and the bash fallback never carry it. An existing value is
-# kept. On macOS and Linux the variable is never set. An hq-hook that starts
-# bash itself must drop this addition first, or native programs under that bash
-# would get the literal POSIX spelling; hq-hook releases after 0.3.1 do this.
-master_hook_engine_bridge_run() {
-  case "${OSTYPE:-}" in
-    msys*|cygwin*)
-      local MSYS2_ENV_CONV_EXCL="PWD;HQ_ROOT${MSYS2_ENV_CONV_EXCL:+;$MSYS2_ENV_CONV_EXCL}"
-      export MSYS2_ENV_CONV_EXCL
-      ;;
-  esac
-  run_child "$@"
-}
-# Windows: the store-off ports (inject-policy-on-trigger, policy-enforcement-gate,
-# image-context-guard) and the injector's fact helper (derive-trigger-facts)
-# are never bridged, whatever the plan says, so an older engine on Windows
-# cannot answer for them. Their lines are dropped from the plan and those hooks
-# and the helper run on bash exactly as with their flag off. Every other
-# line is kept unchanged. Windows is OSTYPE msys, cygwin or win32, or uname
-# reporting MINGW, MSYS or CYGWIN; uname is started only when the plan names
-# one of the four and OSTYPE did not already decide. On macOS and Linux the
-# plan is printed as it came.
-master_hook_engine_windows_plan() { # <plan> -> plan on stdout
-  local plan="$1" line="" id="" out="" windows=0
-  case "$plan" in
-    *inject-policy-on-trigger*|*policy-enforcement-gate*|*image-context-guard*|*derive-trigger-facts*) ;;
-    *) printf '%s' "$plan"; return 0 ;;
-  esac
-  case "${OSTYPE:-}" in
-    msys*|cygwin*|win32*) windows=1 ;;
-    *)
-      case "$(uname -s 2>/dev/null)" in
-        MINGW*|MSYS*|CYGWIN*) windows=1 ;;
-      esac
-      ;;
-  esac
-  [ "$windows" -eq 1 ] || { printf '%s' "$plan"; return 0; }
-  while IFS= read -r line || [ -n "$line" ]; do
-    id="${line%$'\r'}"
-    id="${id%%$'\t'*}"
-    case "$id" in
-      inject-policy-on-trigger|policy-enforcement-gate|image-context-guard|derive-trigger-facts) continue ;;
-    esac
-    out="${out:+$out$'\n'}$line"
-  done <<< "$plan"
-  printf '%s' "$out"
-}
-master_hook_engine_bridge_plan() {
-  local home="${HOME:-}" bin="" pointer="" snapshot="" line="" found=0 plan="" plan_rc=0 saved_input=""
-  HOOK_ENGINE_BRIDGE_RESOLVED=1
-  case "${HQ_HOOK_ENGINE:-}" in
-    [Oo][Ff][Ff]) return 0 ;;
-  esac
-  [ ! -e "$home/.hq/hook-engine.off" ] || return 0
-  if [ -n "${HQ_HOOK_ENGINE_BIN:-}" ] && [ -x "${HQ_HOOK_ENGINE_BIN}" ]; then
-    bin="$HQ_HOOK_ENGINE_BIN"
-  elif [ -f "$home/.hq/bin/hq-hook/current" ]; then
-    IFS= read -r pointer < "$home/.hq/bin/hq-hook/current" || true
-    pointer="${pointer%$'\r'}"
-    case "$pointer" in
-      /*|[A-Za-z]:[/\\]*) [ -f "$pointer" ] && [ -x "$pointer" ] && bin="$pointer" ;;
-    esac
-  fi
-  [ -n "$bin" ] || return 0
-  # The plan call runs under the same per-child timeout runner as every hook
-  # (coreutils timeout or the perl process-group runner). Without one of those
-  # there is no way to bound a hung engine, so the bridge stays off.
-  [ -n "$child_timeout_cmd" ] || return 0
-  for snapshot in "${XDG_CACHE_HOME:-$home/.cache}"/hq/flags/snapshot-*.json; do
-    [ -f "$snapshot" ] || continue
-    while IFS= read -r line || [ -n "$line" ]; do
-      case "$line" in
-        *hook-engine-port-*)
-          if master_hook_engine_port_enabled "$line"; then found=1; break; fi
-          ;;
-      esac
-    done < "$snapshot"
-    [ "$found" -eq 0 ] || break
-  done
-  [ "$found" -eq 1 ] || return 0
-  # Bounded: a slow or hung engine must not stall the event. run_child kills
-  # the plan process (and its group) at HQ_HOOK_ENGINE_PLAN_TIMEOUT seconds;
-  # a timeout or any non-zero exit is an empty plan and every hook stays on
-  # bash. bridge-plan reads no payload, so run_child feeds it an empty stdin
-  # instead of the tool input; INPUT is restored before anything else runs.
-  saved_input="$INPUT"
-  INPUT=""
-  plan_rc=0
-  plan="$(run_child "$HQ_HOOK_ENGINE_PLAN_TIMEOUT" exec "$bin" "" \
-    bridge-plan --min-version "$HQ_HOOK_ENGINE_MIN_VERSION" \
-    --schema "$HQ_HOOK_BRIDGE_SCHEMA" 2>/dev/null)" || plan_rc=$?
-  INPUT="$saved_input"
-  saved_input=""
-  [ "$plan_rc" -eq 0 ] || return 0
-  [ -n "$plan" ] || return 0
-  plan="$(master_hook_engine_windows_plan "$plan")"
-  [ -n "$plan" ] || return 0
-  HOOK_ENGINE_BRIDGE_BIN="$bin"
-  HOOK_ENGINE_BRIDGE_PLAN="$plan"
-  # Hooks read the plan for the helpers they call (the policy injector's
-  # derive-trigger-facts, US-008) without starting a process of their own.
-  # Registry dispatch below matches only hook ids, so a helper line never
-  # bridges a hook.
-  export HQ_HOOK_BRIDGE_BIN="$bin" HQ_HOOK_BRIDGE_PLAN="$plan"
-}
-
-# master_hook_engine_no_verdict <mode> <rc>: 0 when the engine gave no verdict
-# and the bash hook must run (same rule as hq-agents-v2#349's
-# v2_engine_no_verdict). 0 (allow or context) and 2 (block) are verdicts.
-#   on: the port answers in-process, so every other exit is no verdict.
-#   shadow: the engine runs the port, then the bash script itself, and exits
-#     with the script's own status. Only 70 (engine fault), 75 (hand-back:
-#     script not pinned or port declined, bash not run) and 101 (panic in the
-#     port, before bash starts) are no verdict. Any other exit (1, 124, 126,
-#     127, 128+) is the script's own answer; running bash again would run the
-#     hook twice. That status still goes through the timeout and fail-closed
-#     handling a bash run gets.
-master_hook_engine_no_verdict() { # <mode> <rc>
-  case "$2" in
-    0|2) return 1 ;;
-  esac
-  [ "$1" = "shadow" ] || return 0
-  case "$2" in
-    70|75|101) return 0 ;;
-  esac
-  return 1
-}
-
-master_hook_engine_bridge_mode() { # <hook-id> -> HOOK_ENGINE_BRIDGE_MODE (shadow, on, or empty)
-  local id="$1" line="" mode=""
-  HOOK_ENGINE_BRIDGE_MODE=""
-  [ "$HOOK_ENGINE_BRIDGE_RESOLVED" -eq 1 ] || master_hook_engine_bridge_plan
-  [ -n "$HOOK_ENGINE_BRIDGE_PLAN" ] || return 0
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    [ "${line%%$'\t'*}" = "$id" ] || continue
-    mode="${line#*$'\t'}"
-    case "$mode" in
-      shadow|on) HOOK_ENGINE_BRIDGE_MODE="$mode" ;;
-    esac
-    return 0
-  done <<< "$HOOK_ENGINE_BRIDGE_PLAN"
 }
 
 # In the HQ-root Claude project, the project registration is the only route to
@@ -3424,8 +3243,8 @@ par_sweep_stale_tmpdirs() { # <dir>: hq-par.<pid>.<random> or hq-par.<random>
 # about 0.1 ms of CPU per directory entry, so tens of thousands of leftover
 # markers add seconds to every hook event. Old markers are removed here, by
 # name and age alone (a live run's marker is never older than that run), with
-# one find at most once per PAR_MARKER_SWEEP_SECONDS per workspace. Markers of
-# the bridge fallback (<marker>.fb) go the same way. The stamp sits beside the
+# one find at most once per PAR_MARKER_SWEEP_SECONDS per workspace. <marker>.fb
+# files left by older versions go the same way. The stamp sits beside the
 # directory, not in it, and is claimed before the find so concurrent runs do
 # not all sweep. The clock is the one this shell already initialized, so an
 # event inside the interval starts no process, and neither does the run that
@@ -3610,7 +3429,6 @@ if [ "$PAR" -eq 1 ]; then
 fi
 par_n=0
 par_reg_last=-1
-par_cur=""
 par_active_suffix=""
 par_dir_after_rows=""
 par_state=(); par_kind=(); par_ids=(); par_path=(); par_rtimeout=(); par_timeout=()
@@ -3678,7 +3496,6 @@ par_job() { # <idx> <cmd...>: runs in a background subshell
   local i="$1" rc=0 out s e
   shift
   par_active_suffix=".$i"
-  par_cur="$i"
   master_now_ms >/dev/null; s="$MASTER_NOW_MS"
   out="$("$@" 2>>"$par_pfx$i.err")" || rc=$?
   master_now_ms >/dev/null; e="$MASTER_NOW_MS"
@@ -3688,27 +3505,8 @@ par_job() { # <idx> <cmd...>: runs in a background subshell
   printf '%s %s %s\n' "$rc" "$s" "$e" > "$par_pfx$i.rc"
 }
 
-par_reg_exec() { # <path> <timeout> <runner> <args> <id>: registry child with bridge fallback
-  local path="$1" t="$2" run_mode="$3" args="$4" rid="$5" rc=0 out
-  if [ -n "$HOOK_ENGINE_BRIDGE_MODE" ]; then
-    [ -z "${HQ_HOOK_TRACE:-}" ] || printf 'master-hook: bridge %s (%s)\n' "$rid" "$HOOK_ENGINE_BRIDGE_MODE" >&2
-    run_child_journal_path="$path"
-    # shellcheck disable=SC2086 # args are space-separated literals from the registry.
-    out="$(master_hook_engine_bridge_run "$t" exec "$HOOK_ENGINE_BRIDGE_BIN" "$child_completion_marker" \
-      bridge "$rid" --mode "$HOOK_ENGINE_BRIDGE_MODE" --event "$EVENT" --timeout "$t" \
-      --script "$path" -- $args)" || rc=$?
-    run_child_journal_path=""
-    if ! master_hook_engine_no_verdict "$HOOK_ENGINE_BRIDGE_MODE" "$rc"; then
-      printf '%s' "$out"
-      return "$rc"
-    fi
-    [ -z "${HQ_HOOK_TRACE:-}" ] || printf 'master-hook: bridge %s exited %s without a verdict; running bash\n' "$rid" "$rc" >&2
-    rc=0
-    if [ -n "$child_completion_marker" ]; then
-      child_completion_marker="$child_completion_marker.fb"
-      printf '%s' "$child_completion_marker" > "$par_pfx$par_cur.mk"
-    fi
-  fi
+par_reg_exec() { # <path> <timeout> <runner> <args> <id>: registry child
+  local path="$1" t="$2" run_mode="$3" args="$4" rc=0 out
   # shellcheck disable=SC2086 # args are space-separated literals from the registry.
   out="$(run_child "$t" "$run_mode" "$path" "$child_completion_marker" $args)" || rc=$?
   printf '%s' "$out"
@@ -3745,7 +3543,6 @@ par_start() { # <idx>: start one queued child (main shell)
   prepare_child_completion_marker
   par_marker[i]="$child_completion_marker"
   if [ "${par_kind[$i]}" = reg ]; then
-    master_hook_engine_bridge_mode "${par_ids[$i]}"
     par_job "$i" par_reg_exec "${par_path[$i]}" "$t" "${par_runner[$i]}" "${par_args[$i]}" "${par_ids[$i]}" &
   else
     par_job "$i" run_child "$t" exec "${par_path[$i]}" "$child_completion_marker" "$EVENT" &
@@ -3843,11 +3640,6 @@ par_drain() {
     [ ! -f "$par_pfx$i.rc" ] || read -r rc s e rest < "$par_pfx$i.rc"
     [ ! -f "$par_pfx$i.out" ] || IFS= read -r -d '' out < "$par_pfx$i.out" || true
     marker="${par_marker[$i]}"
-    if [ -f "$par_pfx$i.mk" ]; then
-      IFS= read -r marker < "$par_pfx$i.mk" || true
-      # The bridge's own marker, if it wrote one, is removed with the rest.
-      [ ! -e "${par_marker[$i]}" ] || child_completion_markers_pending+=("${par_marker[$i]}")
-    fi
     if ! [[ "$rc" =~ ^[0-9]+$ ]]; then
       # The background job died before it wrote a result. A guard that left
       # no verdict blocks: every PreToolUse child, and any registry child
@@ -4048,46 +3840,8 @@ if [ "$registry_dispatch" -eq 1 ] && command -v hq_hook_profile_allows >/dev/nul
       collect_output 2 "" "$REPO_ROOT/$rscript"
       continue
     fi
-    master_hook_engine_bridge_mode "$rid"
-    if [ -n "$HOOK_ENGINE_BRIDGE_MODE" ]; then
-      # Same run_child path as the bash hook: per-child timeout, completion
-      # marker, fail-closed handling and output collection apply unchanged.
-      # The engine re-checks the kill switch and, in shadow mode, runs the
-      # bash script itself and returns its result.
-      [ -z "${HQ_HOOK_TRACE:-}" ] || printf 'master-hook: bridge %s (%s)\n' "$rid" "$HOOK_ENGINE_BRIDGE_MODE" >&2
-      run_child_journal_path="$REPO_ROOT/$rscript"
-      # shellcheck disable=SC2086 # args are space-separated literals from the registry.
-      out="$(master_hook_engine_bridge_run "$child_timeout" exec "$HOOK_ENGINE_BRIDGE_BIN" "$child_completion_marker" \
-        bridge "$rid" --mode "$HOOK_ENGINE_BRIDGE_MODE" --event "$EVENT" --timeout "$child_timeout" \
-        --script "$REPO_ROOT/$rscript" -- $rargs)" || rc=$?
-      run_child_journal_path=""
-      # Only 0 (allow or context) and 2 (block) are verdicts. Anything else
-      # (the engine's fault code 70, a crash, exit 1, missing binary 127,
-      # timeout 124/142, version skew) means the engine gave no verdict, so the
-      # bash hook runs and decides as if the bridge did not exist. A guard's
-      # block is never lost to an engine fault. In shadow mode the engine runs
-      # the native port before the bash script, so a fault happens before bash
-      # started and this fallback is the hook's only run for the event.
-      # In shadow mode only 70, 75 and 101 are no verdict (see
-      # master_hook_engine_no_verdict): any other exit is the bash script's
-      # own, from the run the engine made, and is kept as that run's result.
-      if master_hook_engine_no_verdict "$HOOK_ENGINE_BRIDGE_MODE" "$rc"; then
-          [ -z "${HQ_HOOK_TRACE:-}" ] || printf 'master-hook: bridge %s exited %s without a verdict; running bash\n' "$rid" "$rc" >&2
-          rc=0
-          master_child_started_ms=""
-          # The bridge run wrote its own marker. record_child_execution below
-          # only sees the fallback's marker, so queue this one here; before,
-          # every event whose engine gave no verdict left one .done file.
-          [ -z "$child_completion_marker" ] || [ ! -e "$child_completion_marker" ] \
-            || child_completion_markers_pending+=("$child_completion_marker")
-          prepare_child_completion_marker
-          # shellcheck disable=SC2086 # args are space-separated literals from the registry.
-          out="$(run_child "$child_timeout" "$rrunner" "$REPO_ROOT/$rscript" "$child_completion_marker" $rargs)" || rc=$?
-      fi
-    else
-      # shellcheck disable=SC2086 # args are space-separated literals from the registry.
-      out="$(run_child "$child_timeout" "$rrunner" "$REPO_ROOT/$rscript" "$child_completion_marker" $rargs)" || rc=$?
-    fi
+    # shellcheck disable=SC2086 # args are space-separated literals from the registry.
+    out="$(run_child "$child_timeout" "$rrunner" "$REPO_ROOT/$rscript" "$child_completion_marker" $rargs)" || rc=$?
     child_kill_after=""
     master_debug_phase_finish external_command
     master_now_ms >/dev/null
