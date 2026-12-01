@@ -1,0 +1,5 @@
+interface:
+  display_name: >-
+    Archive Finished
+  short_description: >-
+    Hand off and archive every finished child session

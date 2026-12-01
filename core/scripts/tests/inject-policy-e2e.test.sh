@@ -191,6 +191,39 @@ echo "== install supply-chain =="
 O="$(run_hook PreToolUse "$(bashbody 'pnpm add left-pad')")"
 assert_has "pnpm add"          "$O" hq-pnpm-min-release-age-supply-chain
 
+echo "== hq-bugfix-requires-tests: PR review, bugfix, and summary line =="
+O="$(run_hook UserPromptSubmit "$(promptbody 'please review PR 12')")"
+assert_has "review PR prompt"    "$O" hq-bugfix-requires-tests
+LINE="$(printf '%s\n' "$O" | grep -F '> Policy `hq-bugfix-requires-tests`' || true)"
+case "$LINE" in
+  *'New behavioral tests for high-impact invariants'*'...'*)
+    FAIL=$((FAIL+1)); echo "FAIL [hq-bugfix-requires-tests summary untruncated]: truncated -> $LINE" ;;
+  *'New behavioral tests for high-impact invariants'*'state how the fix was verified.'*)
+    PASS=$((PASS+1)); echo "ok   [hq-bugfix-requires-tests summary untruncated]" ;;
+  *)
+    FAIL=$((FAIL+1)); echo "FAIL [hq-bugfix-requires-tests summary untruncated]: unexpected line -> $LINE" ;;
+esac
+O="$(run_hook UserPromptSubmit "$(promptbody 'review this pull request')")"
+assert_has "review pull request" "$O" hq-bugfix-requires-tests
+O="$(run_hook UserPromptSubmit "$(promptbody '/review 123')")"
+assert_has "/review prompt"      "$O" hq-bugfix-requires-tests
+O="$(run_hook UserPromptSubmit "$(promptbody 'fix the login bug')")"
+assert_has "bug fix prompt"      "$O" hq-bugfix-requires-tests
+O="$(run_hook UserPromptSubmit "$(promptbody 'regression in billing')")"
+assert_has "regression prompt"   "$O" hq-bugfix-requires-tests
+O="$(run_hook UserPromptSubmit "$(promptbody 'hotfix for checkout')")"
+assert_has "hotfix prompt"       "$O" hq-bugfix-requires-tests
+O="$(run_hook UserPromptSubmit "$(promptbody 'review the quarterly roadmap')")"
+assert_not "non-PR review"       "$O" hq-bugfix-requires-tests
+# PreToolUse gh pr review also satisfies the policy's when: trigger
+BUGFIX_WHEN="$(awk '/^---$/{d++; next} d==1 && /^when:/{sub(/^when:[[:space:]]*/, ""); print; exit}' "$ROOT/core/policies/hq-bugfix-requires-tests.md")"
+GHPR_FACTS="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr review 12"},"cwd":"%s"}' "$ROOT" | HQ_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$ROOT" bash "$ROOT/core/scripts/derive-trigger-facts.sh" PreToolUse 2>/dev/null)"
+if bash "$ROOT/core/scripts/eval-trigger.sh" "$BUGFIX_WHEN" "$GHPR_FACTS" >/dev/null 2>&1; then
+  PASS=$((PASS+1)); echo "ok   [gh pr review trigger]: hq-bugfix-requires-tests when: matches"
+else
+  FAIL=$((FAIL+1)); echo "FAIL [gh pr review trigger]: when='$BUGFIX_WHEN' did not match facts='$GHPR_FACTS'"
+fi
+
 echo "== per-session dedupe =="
 FIX="dedupe-$RUN"
 emit() { printf '{"hook_event_name":"UserPromptSubmit","session_id":"%s","prompt":"/handoff","cwd":"%s"}' "$FIX" "$ROOT" | HQ_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$ROOT" bash "$HOOK" 2>/dev/null; }

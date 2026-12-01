@@ -126,13 +126,10 @@ write_pol "$FIXTURE/core/policies/t-c.md" "t-c" "soft" "TRUNC_C"
 rm -f "$FIXTURE/core/policies/collide-me.md" "$FIXTURE/companies/indigo/policies/collide-me.md" \
   "$FIXTURE/core/policies/core-only.md"
 
-OUT2="$(HQ_SESSION_POLICY_MAX_POLICIES=2 printf '%s' "$REQ" | \
-  HQ_SESSION_POLICY_MAX_POLICIES=2 bash "$FIXTURE/core/scripts/hq-agent-session.sh" 2>"$TMP/err2")" || \
-  fail "trunc session failed: $(cat "$TMP/err2")"
 ec=0
 printf '%s' "$REQ" | HQ_SESSION_POLICY_MAX_POLICIES=2 \
   bash "$FIXTURE/core/scripts/hq-agent-session.sh" >"$TMP/out2" 2>"$TMP/err2b" || ec=$?
-[ "$ec" = "0" ] || fail "truncation must exit 0, got $ec"
+[ "$ec" = "0" ] || fail "truncation must exit 0, got $ec: $(cat "$TMP/err2b")"
 OUT2="$(cat "$TMP/out2")"
 trunc="$(echo "$OUT2" | jq -r '.policiesTruncated // 0')"
 # at least t-a,t-b,t-c = 3 with cap 2 → truncated >= 1

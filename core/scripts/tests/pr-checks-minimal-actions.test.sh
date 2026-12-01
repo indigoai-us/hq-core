@@ -7,20 +7,32 @@
 # Pins the contract:
 #   - pr-checks triggers are exactly pull_request, merge_group
 #     (checks_requested only; inert until a merge queue is enabled),
-#     workflow_dispatch, one nightly schedule and push for stable v* tags only,
-#     never v*-* pre-release tags (no branches, no paths).
+#     workflow_dispatch, one nightly schedule, and push for main plus stable
+#     v* tags only, never v*-* pre-release tags (no other branches, no paths).
+#   - Tier A split (2026-11-28, owner go on moving non-Tier-A checks off
+#     every PR): on a staging PR only Tier A and required checks run. The
+#     deferred (not Tier A) jobs skip on staging PRs and run on dispatch, the
+#     hq-core promotion PR (release gate), the staging nightly and (except the
+#     resumework timing benchmark) the staging main push. The mixed shards
+#     linux-checks-4..8 run everywhere and gate their non-Tier-A steps with
+#     env.HQ_PR_TIER != 'p0'; HQ_PR_TIER is p0 only on a staging pull_request.
 #   - Job reachability, evaluated from each job's `if:` for every event:
 #       * the 16 required-on-schedule checks run on ready PRs, dispatch and the schedule;
 #       * a required check split into <name>-N shards is an always() gate over
 #         them, and each shard runs on ready PRs, dispatch and the schedule;
-#       * every other Linux job runs only on ready PRs and dispatch;
+#       * every other self-hosted Linux job runs on the staging schedule (the
+#         nightly runs the full set); GitHub-hosted Linux jobs outside the
+#         required set never run on the schedule;
+#       * only the deferred jobs and the mixed shards run on a staging main
+#         push, and nothing runs on an hq-core main push;
 #       * shell-smoke-macos, shell-smoke-windows and codex-windows-hook-launcher
 #         run only on dispatch, the schedule and staging release tags, never
 #         on pull requests;
 #       * on a staging release tag only those three jobs and denylist-scan
 #         (which computes their path gates) run; an hq-core tag runs nothing;
-#       * nothing runs on a branch push or a draft PR.
-#   - A push condition appears only as the exact staging release-tag clause.
+#       * nothing runs on a draft PR or a push to any branch but main.
+#   - A push condition appears only as the exact staging release-tag clause
+#     or the exact staging main-push clause.
 #   - On the schedule and on tags, the smoke path detectors get an empty base
 #     and every should-run-*.sh detector returns run=true for an empty base;
 #     the codex Windows filter forces run=true on dispatch, the schedule and
@@ -37,7 +49,7 @@
 #     stay on GitHub-hosted runners.
 #     runner-cost-arm-labels.test.sh pins the per-job runner labels.
 #   - The grouped linux-checks-N jobs count as Linux jobs: they run on ready
-#     PRs and dispatch only, never on the schedule.
+#     PRs, dispatch and the staging schedule.
 #   - resumework-benchmark runs on pull requests only with the `benchmark`
 #     label, still supports workflow_dispatch, and an unrelated label event
 #     does not cancel a benchmark run in progress.
@@ -87,16 +99,18 @@ job_if() {
 # --- pr-checks triggers and job reachability --------------------------------
 PR_ON="$(on_block "$PR_CHECKS")"
 [[ -n "$PR_ON" ]] || fail 'could not read the pr-checks on: block'
-# A push condition may appear only as the staging release-tag clause, and only
-# in the three smoke jobs and denylist-scan (which computes their path gates).
+# A push condition may appear only as the staging release-tag clause (only in
+# the three smoke jobs and denylist-scan, which computes their path gates) or
+# as the staging main-push clause (reachability below pins which jobs).
 TAG_CLAUSE="(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'indigoai-us/hq-core-staging')"
+MAIN_CLAUSE="(github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging')"
 push_lines="$(grep -F "github.event_name == 'push'" "$PR_CHECKS" || true)"
 [[ -n "$push_lines" ]] || fail 'expected the staging release-tag clause in pr-checks'
 while IFS= read -r line; do
-  grep -Fq "$TAG_CLAUSE" <<< "$line" \
-    || fail "push condition outside the staging release-tag clause: $line"
-  [[ "$(grep -Fo "github.event_name == 'push'" <<< "$line" | wc -l | tr -d ' ')" == "$(grep -Fo "$TAG_CLAUSE" <<< "$line" | wc -l | tr -d ' ')" ]] \
-    || fail "push condition outside the staging release-tag clause: $line"
+  grep -Fq -e "$TAG_CLAUSE" -e "$MAIN_CLAUSE" <<< "$line" \
+    || fail "push condition outside the staging release-tag and main-push clauses: $line"
+  [[ "$(grep -Fo "github.event_name == 'push'" <<< "$line" | wc -l | tr -d ' ')" == "$(( $(grep -Fo "$TAG_CLAUSE" <<< "$line" | wc -l | tr -d ' ') + $(grep -Fo "$MAIN_CLAUSE" <<< "$line" | wc -l | tr -d ' ') ))" ]] \
+    || fail "push condition outside the staging release-tag and main-push clauses: $line"
 done <<< "$push_lines"
 tag_jobs="$(awk -v clause="$TAG_CLAUSE" '
   /^jobs:/ { in_jobs=1; next }
@@ -126,8 +140,8 @@ if sorted(triggers) != ["merge_group", "pull_request", "push", "schedule", "work
     failures.append(f"pr-checks triggers must be exactly merge_group, pull_request, push, schedule, workflow_dispatch; got {sorted(triggers)}")
 if triggers.get("merge_group") != {"types": ["checks_requested"]}:
     failures.append(f"pr-checks merge_group must be types: [checks_requested] only; got {triggers.get('merge_group')}")
-if triggers.get("push") != {"tags": ["v*", "!v*-*"]}:
-    failures.append(f"pr-checks push must be stable v* tags only (tags: ['v*', '!v*-*']), with no branches or paths; got {triggers.get('push')}")
+if triggers.get("push") != {"branches": ["main"], "tags": ["v*", "!v*-*"]}:
+    failures.append(f"pr-checks push must be main plus stable v* tags only (branches: [main], tags: ['v*', '!v*-*']), with no paths; got {triggers.get('push')}")
 
 
 def tag_triggers(patterns, tag):
@@ -204,9 +218,17 @@ EVENTS = {
     "pr_draft": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge"},
     "dispatch": {"event_name": "workflow_dispatch", "draft": None, "ref": "refs/heads/main"},
     "schedule": {"event_name": "schedule", "draft": None, "ref": "refs/heads/main"},
-    # The push trigger is tags-only; evaluate a main push anyway so a
-    # condition cannot depend on a branch push.
+    # The post-merge run of the checks deferred off staging PRs.
     "push_main": {"event_name": "push", "draft": None, "ref": "refs/heads/main"},
+    # The trigger filters other branches out; evaluate one anyway so a
+    # condition cannot depend on it.
+    "push_branch": {"event_name": "push", "draft": None, "ref": "refs/heads/feature"},
+    # The promoted copy on hq-core: its main push must run nothing, and its
+    # promotion PR (the release gate) runs the deferred checks too.
+    "push_main_hq_core": {"event_name": "push", "draft": None, "ref": "refs/heads/main",
+                          "repo": "indigoai-us/hq-core"},
+    "pr_ready_hq_core": {"event_name": "pull_request", "draft": False, "ref": "refs/pull/1/merge",
+                         "repo": "indigoai-us/hq-core"},
     "push_tag": {"event_name": "push", "draft": None, "ref": "refs/tags/v16.0.31"},
     "push_tag_hq_core": {"event_name": "push", "draft": None, "ref": "refs/tags/v16.0.31",
                          "repo": "indigoai-us/hq-core"},
@@ -282,15 +304,70 @@ def is_linux(job):
 
 
 linux = {n for n, j in jobs.items() if is_linux(j)}
+self_hosted = {n for n, j in jobs.items() if HOSTED_FALLBACK.match(str(j.get("runs-on", "")))}
 grouped = {n for n in jobs if re.fullmatch(r"linux-checks-\d+", n)}
 if not grouped:
     failures.append("expected the grouped linux-checks-N jobs")
+
+# Tier A split. Deferred jobs are not Tier A: off staging PRs, on the merge
+# path. Mixed shards keep their Tier A step groups on staging PRs and gate the
+# rest per step.
+DEFERRED = {"autosave-failure-visibility-qmd-reindex", "knowledge-repo-glob-shells",
+            "hook-helper-forwarders", "resumework-timing-linux"}
+# shell-smoke-macos-paths.test.sh keeps the resumework timing job off pushes.
+DEFERRED_MAIN = DEFERRED - {"resumework-timing-linux"}
+MIXED = {"linux-checks-4", "linux-checks-5", "linux-checks-6", "linux-checks-7", "linux-checks-8"}
+TIER_GATE = "env.HQ_PR_TIER != 'p0'"
+want_tier = ("${{ github.event_name == 'pull_request' && github.repository == "
+             "'indigoai-us/hq-core-staging' && 'p0' || 'full' }}")
+if (workflow.get("env") or {}).get("HQ_PR_TIER") != want_tier:
+    failures.append(f"workflow env HQ_PR_TIER must be exactly {want_tier}; got {(workflow.get('env') or {}).get('HQ_PR_TIER')}")
+for name in DEFERRED | MIXED:
+    if name not in jobs:
+        failures.append(f"Tier A split job {name} is missing")
+    elif name in REQUIRED or name in REQUIRED_SHARDS:
+        failures.append(f"required check {name} cannot be deferred off pull requests")
+for name, job in jobs.items():
+    gated = [s for s in job.get("steps", []) if TIER_GATE in str(s.get("if", ""))]
+    if name in MIXED:
+        if not gated:
+            failures.append(f"mixed shard {name} must gate its non-Tier-A steps with {TIER_GATE}")
+        if len(gated) == len(job.get("steps", [])):
+            failures.append(f"mixed shard {name} gates every step; defer the whole job instead")
+        gated_ids = {str(s.get("id")) for s in gated if s.get("id")}
+        for step in job.get("steps", []):
+            cond = str(step.get("if", ""))
+            if TIER_GATE in cond:
+                continue
+            for gid in gated_ids:
+                if f"steps.{gid}." in cond:
+                    failures.append(f"{name}: Tier A step {step.get('name')} depends on gated step {gid}")
+    elif gated:
+        failures.append(f"{name} uses the per-step tier gate; only the mixed shards may")
+
 for name, job in jobs.items():
     reach = {ev: reachable(job, env) for ev, env in EVENTS.items()}
     if reach["pr_draft"]:
         failures.append(f"{name} must not run on draft PRs")
-    if reach["push_main"]:
-        failures.append(f"{name} must not run on a branch push")
+    if reach["push_branch"]:
+        failures.append(f"{name} must not run on a push to a branch other than main")
+    if reach["push_main_hq_core"]:
+        failures.append(f"{name} must not run on an hq-core main push")
+    if name in DEFERRED_MAIN | MIXED:
+        if not reach["push_main"]:
+            failures.append(f"{name} must run on a staging main push (post-merge run of deferred checks)")
+    elif reach["push_main"]:
+        failures.append(f"{name} must not run on a main push (only deferred jobs and mixed shards do)")
+    if name in DEFERRED:
+        if reach["pr_ready"]:
+            failures.append(f"deferred job {name} must not run on staging pull requests")
+        for ev in ("pr_ready_hq_core", "dispatch", "schedule"):
+            if not reach[ev]:
+                failures.append(f"deferred job {name} must run on {ev}")
+    if name in MIXED:
+        for ev in ("pr_ready", "pr_ready_hq_core", "dispatch", "schedule"):
+            if not reach[ev]:
+                failures.append(f"mixed shard {name} must run on {ev}")
     if reach["push_tag_hq_core"]:
         failures.append(f"{name} must not run on an hq-core tag push")
     if reach["schedule_hq_core"]:
@@ -312,8 +389,13 @@ for name, job in jobs.items():
     else:
         if name not in linux:
             failures.append(f"non-required job {name} must run on Linux")
-        if reach["schedule"]:
-            failures.append(f"non-required job {name} must not run on the schedule")
+        staging_job = reach["pr_ready"] or name in DEFERRED
+        if name in self_hosted and staging_job and not reach["schedule"]:
+            failures.append(f"self-hosted job {name} must run on the staging schedule (the nightly runs the full set)")
+        if name not in self_hosted and reach["schedule"]:
+            failures.append(f"GitHub-hosted job {name} must not run on the schedule")
+        if not staging_job and reach["schedule"]:
+            failures.append(f"hq-core-only job {name} must not run on the schedule")
 
 if failures:
     for message in failures:

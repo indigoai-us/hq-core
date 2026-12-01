@@ -1,10 +1,10 @@
 ---
-name: ship
+name: hq-ship
 description: "Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \"ship this\", \"take this to prod\"."
 allowed-tools: Bash, Read, Grep, Glob, Write, Edit, Agent, AskUserQuestion, TaskCreate, TaskUpdate, Monitor, CronCreate, CronList
 ---
 
-# Ship
+# HQ Ship
 
 **REVIEW → LAND → DEPLOY → SMOKE → HEAL (on any failure) → MONITOR → DOCUMENT.**
 
@@ -205,7 +205,7 @@ discipline:
 
 1. Scope-lock to the failure; form ranked hypotheses; test one variable at a
    time; 3-strike rule before widening scope.
-2. Fix at root cause, with a regression test (`hq-bugfix-requires-tests`).
+2. Fix at root cause with risk-matched verification (`hq-bugfix-requires-tests`).
 3. Re-enter the pipeline at the earliest affected step: fix → review the fix →
    land it → watch its deploy → re-smoke. Never re-verify less than what the
    fix could have affected.
@@ -292,8 +292,8 @@ Then journal the ship per session-journal discipline.
 ## Rules
 
 - Done criteria are written in Step 0 and never loosened mid-run.
-- Never skip CI, never fake or loosen a test, every bugfix ships a regression
-  test (`hq-no-test-shortcuts`, `hq-bugfix-requires-tests`).
+- Never skip CI, never fake or loosen a test, and match bugfix verification
+  to risk (`hq-no-test-shortcuts`, `hq-bugfix-requires-tests`).
 - Additive-first / defensive-consumer ordering is a hard rule for multi-repo
   ships — both for merge order and deploy order.
 - Merged ≠ deployed ≠ working. Only a live smoke plus healthy KPIs closes the

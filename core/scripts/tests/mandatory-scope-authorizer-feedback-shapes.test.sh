@@ -11,12 +11,19 @@ set -euo pipefail
 
 echo "[feedback batch] company repo links, URLs and slugs, heredoc data, substitutions, child sessions"
 bash_case() {
-  local expect="$1" name="$2" command="$3" sid="${4:-sess-bound}" rc
+  bash_case_post - - "$@"
+}
+# bash_case_post <post|-> <post-arg> <bash_case arguments>: bash_case with a
+# check that runs after the case with $TMP/err.txt holding its stderr.
+bash_case_post() {
+  local post="$1" arg="$2" expect="$3" name="$4" command="$5" sid="${6:-sess-bound}"
   payload="$(jq -cn --arg cwd "$TMP" --arg sid "$sid" --arg command "$command" \
     '{tool_name:"Bash",session_id:$sid,cwd:$cwd,tool_input:{command:$command}}')"
-  rc="$(run_hook "$payload")"
-  expect_exit "$expect" "$rc" "$name: $(printf '%s' "$command" | tr '\n' ' ')"
+  scope_case_hook "$expect" "$name: $(printf '%s' "$command" | tr '\n' ' ')" "$post" "$arg" "$payload"
 }
+# Consecutive cases of these helpers run side by side (scope_case in the lib).
+scope_case_register bash_case scope_112_case scope_121_block scope_121_allow \
+  scope_122_block scope_122_allow scope_env_case npm_case
 # A payload with a parent id also carries subagent_type, as a real child
 # payload does, unless the 7th argument is "nomark".
 read_case() {
@@ -318,11 +325,10 @@ printf '#!/bin/sh\necho "%s"\n' "$TMP/companies/otherco" > "$OUTSIDE/fakebin-in/
 printf '#!/bin/sh\necho "%s"\n' "$OUTSIDE/npm-global" > "$OUTSIDE/fakebin-out/npm"
 chmod +x "$OUTSIDE/fakebin-in/npm" "$OUTSIDE/fakebin-out/npm"
 npm_case() { # npm_case <expect> <fakebin> <command>
-  local payload rc
+  local payload
   payload="$(jq -cn --arg cwd "$TMP" --arg command "$3" \
     '{tool_name:"Bash",session_id:"sess-bound",cwd:$cwd,tool_input:{command:$command}}')"
-  rc="$(run_hook_env "$payload" PATH="$OUTSIDE/$2:$PATH")"
-  expect_exit "$1" "$rc" "self-review npm $2: $3"
+  scope_case_hook "$1" "self-review npm $2: $3" - - "$payload" PATH="$OUTSIDE/$2:$PATH"
 }
 npm_case 2 fakebin-in 'D="$(npm root -g)"; echo hi > "$D/y"'
 npm_case 0 fakebin-out 'D="$(npm root -g)"; cat "$D/x"'
@@ -732,13 +738,15 @@ echo "[121] a variable the command does not set, in an inline interpreter progra
 # another company's folder.
 install_fixture "indigo"
 scope_121_block() {
-  local command="$1" rc
+  local command="$1"
   payload="$(jq -cn --arg cwd "$TMP" --arg command "$command" \
     '{tool_name:"Bash",session_id:"sess-bound",cwd:$cwd,tool_input:{command:$command}}')"
-  rc="$(run_hook "$payload")"
-  expect_exit 2 "$rc" "inline expansion blocks: $(printf '%s' "$command" | tr '\n' ' ')"
-  if [ "$rc" = 2 ] && ! has_expected_block_reason; then
-    echo "FAIL: inline expansion block has no expected explanation: $command" >&2
+  scope_case_hook 2 "inline expansion blocks: $(printf '%s' "$command" | tr '\n' ' ')" \
+    scope_121_block_reason "$command" "$payload"
+}
+scope_121_block_reason() { # <rc> <command>
+  if [ "$1" = 2 ] && ! has_expected_block_reason; then
+    echo "FAIL: inline expansion block has no expected explanation: $2" >&2
     REGRESSION_FAILURES=$((REGRESSION_FAILURES + 1))
   fi
 }
@@ -910,13 +918,15 @@ echo "[122] an unquoted command substitution as a command argument or redirectio
 # files. The tokenizer split the substitution into `$(cat` and `/tmp/p)`.
 install_fixture "indigo"
 scope_122_block() {
-  local command="$1" rc
+  local command="$1"
   payload="$(jq -cn --arg cwd "$TMP" --arg command "$command" \
     '{tool_name:"Bash",session_id:"sess-bound",cwd:$cwd,tool_input:{command:$command}}')"
-  rc="$(run_hook "$payload")"
-  expect_exit 2 "$rc" "unquoted substitution blocks: $(printf '%s' "$command" | tr '\n' ' ')"
-  if [ "$rc" = 2 ] && ! has_expected_block_reason; then
-    echo "FAIL: unquoted substitution block has no expected explanation: $command" >&2
+  scope_case_hook 2 "unquoted substitution blocks: $(printf '%s' "$command" | tr '\n' ' ')" \
+    scope_122_block_reason "$command" "$payload"
+}
+scope_122_block_reason() { # <rc> <command>
+  if [ "$1" = 2 ] && ! has_expected_block_reason; then
+    echo "FAIL: unquoted substitution block has no expected explanation: $2" >&2
     REGRESSION_FAILURES=$((REGRESSION_FAILURES + 1))
   fi
 }
@@ -1397,13 +1407,12 @@ printf 'company_slug: co-a\n' > "$TMP/workspace/sessions/sess-bound/meta.yaml"
 . "$ROOT/core/scripts/lib/session-scope-capability.sh"
 session_scope_mint "$TMP" "sess-bound" "co-a"
 scope_env_case() { # scope_env_case <expect> <name> <command> [env assignments...]
-  local expect="$1" name="$2" command="$3" payload rc=0
+  local expect="$1" name="$2" command="$3" payload
   shift 3
   payload="$(jq -cn --arg cwd "$TMP" --arg command "$command" \
     '{tool_name:"Bash",session_id:"sess-bound",cwd:$cwd,tool_input:{command:$command}}')"
-  : > "$TMP/err.txt"
-  printf '%s' "$payload" | env "$@" "${BASH_BIN:-bash}" "$TMP/.claude/hooks/mandatory-scope-authorizer.sh" 2>"$TMP/err.txt" || rc=$?
-  expect_exit "$expect" "$rc" "$name: $(printf '%s' "$command" | tr '\n' ' ')"
+  scope_case "$expect" "$name: $(printf '%s' "$command" | tr '\n' ' ')" - - pass "$payload" \
+    env "$@" "${BASH_BIN:-bash}" "$TMP/.claude/hooks/mandatory-scope-authorizer.sh"
 }
 bash_case 0 ddd43d3e-literal-var 'D=/opt/cache/_npx; ls $D; find $D -maxdepth 1'
 bash_case 2 ddd43d3e-neg-subst-into-company 'D="$(echo companies/co-b)"; cat "$D/settings/x"'
@@ -2384,12 +2393,15 @@ bash_case 2 mkdir-heredoc-ctl-run-later "mkdir -p personal/x && cat > personal/x
 # Arithmetic regression inputs are inspected as JSON only.
 install_fixture "indigo"
 arith_case() {
-  bash_case "$1" "arith-$2" "$3"
+  bash_case_post arith_case_check "$2" "$1" "arith-$2" "$3"
+}
+arith_case_check() { # <rc> <case id>
   if [ "$2" = redirect-only-before-proof ] && grep -q 'unbound variable' "$TMP/err.txt"; then
     fail 'allowed redirection/arithmetic control must not exit through a nounset error'
   fi
 }
-. "$ROOT/core/scripts/tests/bash-arith-guard.cases.sh"
+scope_case_register arith_case
+scope_case_source "$ROOT/core/scripts/tests/bash-arith-guard.cases.sh"
 # env-split-review-087: the arithmetic check allows it (bash-arith-guard.test.sh),
 # but the full stack refuses it: the bash -c program uses $CMD, which the command never sets.
 bash_case 2 arith-env-split-review-087-full-stack 'bash -c "$CMD"'
@@ -2398,6 +2410,12 @@ grep -q 'bash -c program uses \$CMD, which this command does not set' "$TMP/err.
 bash_case 2 arith-message 'echo $((unknown+1))'
 grep -q 'BLOCKED: Bash arithmetic check' "$TMP/err.txt" || fail 'missing arithmetic-specific block message'
 grep -q 'Rewrite: assign a literal number' "$TMP/err.txt" || fail 'missing arithmetic rewrite hint'
+# A computed command name refusal gets a command-name hint, not the number hint.
+bash_case 2 arith-command-name-message 'R=eval; $R x'
+grep -q 'Rewrite: write the command name literally' "$TMP/err.txt" || fail 'missing command-name rewrite hint'
+if grep -q 'Rewrite: assign a literal number' "$TMP/err.txt"; then
+  fail 'command-name refusal shows the number rewrite hint'
+fi
 if grep -Eq 'Cross-company|Path:' "$TMP/err.txt"; then
   fail 'arithmetic refusal incorrectly reports a company path violation'
 fi
@@ -2578,6 +2596,23 @@ payload="$(jq -cn --arg cwd "$TMP/companies" --arg command "xargs cat < ../$L" \
   '{tool_name: "Bash", session_id: "sess-bound", cwd: $cwd, tool_input: {command: $command}}')"
 rc="$(run_hook "$payload")"
 expect_exit 2 "$rc" "stdin-bound-cwd-in-companies"
+
+# A file name ending in .tar.gz is not the tar program: an ssh one-liner
+# that removes build archives and runs a remote shell word is allowed,
+# while a real tar program option next to a shell still fails closed.
+install_fixture "indigo"
+while IFS= read -r tar_case; do
+  rc="$(run_hook "$(jq -cn --arg cwd "$TMP" --arg command "${tar_case#*|}" \
+    '{tool_name: "Bash", session_id: "sess-bound", cwd: $cwd, tool_input: {command: $command}}')")"
+  expect_exit "${tar_case%%|*}" "$rc" "tar-ext-file-name: ${tar_case#*|}"
+done <<'EOF'
+0|ssh -F cfg build-host 'sudo bash -c "rm -f /tmp/a.tar.gz"'
+0|ssh -i k -F cfg build-host "sudo systemctl stop builder; rm -f /srv/build-*.tar.gz; nohup true"
+0|rm -fI workspace/tmp/a.tar.gz && bash -c 'ls workspace/tmp'
+2|tar -I zstd -cf a.tar.zst src && bash -c 'ls'
+2|/usr/bin/tar -I zstd -cf out.tar.zst src; sh -c ls
+2|gtar -F x.sh -cf b.tar src | sh
+EOF
 
 [ "$REGRESSION_FAILURES" -eq 0 ] || fail "$REGRESSION_FAILURES mandatory scope regression cases failed"
 echo "PASS: mandatory-scope-authorizer-feedback-shapes.test.sh"

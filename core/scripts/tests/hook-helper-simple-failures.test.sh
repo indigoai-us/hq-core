@@ -223,6 +223,10 @@ exit 0
 EOF
   chmod +x "$root/core/scripts/session-title.sh"
   printf 'mode: auto\n' > "$root/core/settings/session-title.yaml"
+  # Publish the empty "no project resolved" marker that auto-session-project
+  # writes before this hook under the master dispatcher, so the hook takes its
+  # dispatched path instead of polling 2 s of real time for the marker.
+  : > "$root/.claude/state/auto-session-project-contract-config"
   if [ "$with_config" = 1 ]; then
     cat > "$root/core/scripts/session-title-config.sh" <<EOF
 #!/usr/bin/env bash

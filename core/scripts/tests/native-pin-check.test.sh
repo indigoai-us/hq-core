@@ -24,13 +24,16 @@ not_ok() { failures=$((failures + 1)); printf 'not ok - %s\n' "$1"; }
 
 repo="$tmp/repo"
 pins="$tmp/hq-cli"
-mkdir -p "$repo/.claude/hooks" "$repo/core/scripts" "$repo/docs" "$pins/crates/hq-hook/src"
+mkdir -p "$repo/.claude/hooks" "$repo/core/scripts/lib" "$repo/docs" \
+  "$pins/crates/hq-hook/src" "$pins/src/lib/hook-engine"
 g() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
 g init -q -b main
 
 printf '#!/bin/bash\necho guard v1\n' > "$repo/.claude/hooks/pinned-guard.sh"
 printf '#!/bin/bash\necho lib v1\n' > "$repo/core/scripts/pinned-lib.sh"
 printf '#!/bin/bash\necho unpinned\n' > "$repo/.claude/hooks/other.sh"
+printf '#!/bin/bash\necho registered v1\n' > "$repo/.claude/hooks/registered.sh"
+printf '#!/bin/bash\necho adapter v1\n' > "$repo/core/scripts/lib/hook-adapter-core.sh"
 printf 'notes\n' > "$repo/docs/readme.md"
 : > "$repo/docs/empty.txt"
 g add -A
@@ -39,15 +42,27 @@ base="$(g rev-parse HEAD)"
 
 guard_v1="$(sha "$repo/.claude/hooks/pinned-guard.sh")"
 lib_v1="$(sha "$repo/core/scripts/pinned-lib.sh")"
+registered_v1="$(sha "$repo/.claude/hooks/registered.sh")"
+adapter_v1="$(sha "$repo/core/scripts/lib/hook-adapter-core.sh")"
 empty="$(sha "$repo/docs/empty.txt")"
 
-# The guard is pinned in core-pins.json, the library only in a Rust table,
-# and the empty file's hash appears in the source (it must never count).
-cat > "$pins/crates/hq-hook/core-pins.json" <<EOF
-{"schema":1,"releases":{"1.0.0":{"files":{".claude/hooks/pinned-guard.sh":{"sha256":"$guard_v1"}}}}}
+# The stand-in hq-cli tree has the pin sources hq-cli keeps since it dropped
+# crates/hq-hook/core-pins.json. Each file is pinned in one source only: the
+# guard in the Stop compatibility JSON, the library in a Rust table,
+# registered.sh in a coverage.ts list and the adapter core in
+# adapter-core-pin.ts. The empty file's hash appears in a source and must
+# never count.
+cat > "$pins/src/lib/hook-engine/native-stop-compatibility.json" <<EOF
+{"registry":{"guard":30},"generations":{"guard":{".claude/hooks/pinned-guard.sh":["$guard_v1"]}}}
 EOF
 cat > "$pins/crates/hq-hook/src/ports.rs" <<EOF
 const PINS: &[(&str, &[&str])] = &[("core/scripts/pinned-lib.sh", &["$lib_v1"]), ("x", &["$empty"])];
+EOF
+cat > "$pins/src/lib/hook-engine/coverage.ts" <<EOF
+export const REGISTERED_PINS = { '.claude/hooks/registered.sh': ['$registered_v1'] };
+EOF
+cat > "$pins/src/lib/hook-engine/adapter-core-pin.ts" <<EOF
+export const CLASSIFYING_ADAPTER_CORE_SHA256 = '$adapter_v1';
 EOF
 
 # branch NAME MESSAGE CHANGE...: a branch off base with one commit.
@@ -89,7 +104,7 @@ expect() {
 
 h_guard="$(branch guard 'change the guard' edit_guard)"
 expect 1 "changing a pinned hook script without an acknowledgement fails" "$h_guard"
-if grep -qF ".claude/hooks/pinned-guard.sh" "$tmp/out.txt" && grep -qF "crates/hq-hook/core-pins.json" "$tmp/out.txt"; then
+if grep -qF ".claude/hooks/pinned-guard.sh" "$tmp/out.txt" && grep -qF "src/lib/hook-engine/native-stop-compatibility.json" "$tmp/out.txt"; then
   ok "the failure names the file and where hq-cli pins it"
 else
   not_ok "the failure names the file and where hq-cli pins it"; sed 's/^/    /' "$tmp/out.txt"
@@ -111,6 +126,31 @@ expect 0 "a commit message trailer acknowledges it" "$h_trailer"
 
 h_lib="$(branch lib 'change the library' edit_lib)"
 expect 1 "a file pinned only in a Rust pin table fails too" "$h_lib"
+
+edit_registered() { printf '#!/bin/bash\necho registered v2\n' > "$repo/.claude/hooks/registered.sh"; }
+edit_adapter() { printf '#!/bin/bash\necho adapter v2\n' > "$repo/core/scripts/lib/hook-adapter-core.sh"; }
+h_registered="$(branch registered 'change a registered hook' edit_registered)"
+expect 1 "a file pinned only in coverage.ts fails" "$h_registered"
+if grep -qF "src/lib/hook-engine/coverage.ts" "$tmp/out.txt"; then
+  ok "the failure names coverage.ts as where hq-cli pins it"
+else
+  not_ok "the failure names coverage.ts as where hq-cli pins it"; sed 's/^/    /' "$tmp/out.txt"
+fi
+h_adapter="$(branch adapter 'change the adapter core' edit_adapter)"
+expect 1 "a file pinned only in adapter-core-pin.ts fails" "$h_adapter"
+if grep -qF "src/lib/hook-engine/adapter-core-pin.ts" "$tmp/out.txt"; then
+  ok "the failure names adapter-core-pin.ts as where hq-cli pins it"
+else
+  not_ok "the failure names adapter-core-pin.ts as where hq-cli pins it"; sed 's/^/    /' "$tmp/out.txt"
+fi
+
+# core-pins.json is gone from hq-cli; a stray copy is not a pin source.
+h_unpinned_guard="$(branch unpinned-guard 'change the unpinned hook' edit_other)"
+pins_stray="$tmp/hq-cli-stray"
+cp -R "$pins" "$pins_stray"
+other_v1="$(git -C "$repo" show "$base:.claude/hooks/other.sh" | { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; } | awk '{print $1}')"
+printf '{"releases":{"1":{"files":{".claude/hooks/other.sh":{"sha256":"%s"}}}}}\n' "$other_v1" > "$pins_stray/crates/hq-hook/core-pins.json"
+expect 0 "a hash only in a leftover crates/hq-hook/core-pins.json is not read" "$h_unpinned_guard" "" "$pins_stray"
 
 h_other="$(branch other 'unrelated change' edit_other)"
 expect 0 "an unrelated change passes" "$h_other"
@@ -274,9 +314,59 @@ mv "$tmp/repo-moved" "$repo"
 empty_pins="$tmp/no-pins"
 mkdir -p "$empty_pins"
 expect 2 "a missing hq-cli pin tree is an input error, not a pass" "$h_other" "" "$empty_pins"
-mkdir -p "$empty_pins/crates/hq-hook/src"
-printf '{}\n' > "$empty_pins/crates/hq-hook/core-pins.json"
-expect 2 "a pin tree that names no hash is an input error" "$h_other" "" "$empty_pins"
+
+# The layout hq-cli had before it dropped core-pins.json no longer passes.
+old_layout="$tmp/old-layout"
+mkdir -p "$old_layout/crates/hq-hook/src"
+cp "$pins/crates/hq-hook/src/ports.rs" "$old_layout/crates/hq-hook/src/"
+printf '{"releases":{"1":{"files":{"x":{"sha256":"%s"}}}}}\n' "$guard_v1" > "$old_layout/crates/hq-hook/core-pins.json"
+expect 2 "the old core-pins.json layout alone is an input error" "$h_other" "" "$old_layout"
+
+# pins_without PATH: a copy of the stand-in tree with PATH removed.
+pins_without() {
+  local dir="$tmp/without-${1//\//_}"
+  rm -rf "$dir"
+  cp -R "$pins" "$dir"
+  rm -rf "${dir:?}/$1"
+  printf '%s' "$dir"
+}
+for source in crates/hq-hook/src src/lib/hook-engine/native-stop-compatibility.json \
+  src/lib/hook-engine/coverage.ts src/lib/hook-engine/adapter-core-pin.ts; do
+  expect 2 "a missing $source is an input error, not a pass" "$h_guard" "Native-pin: pending hq-cli#5" "$(pins_without "$source")"
+  if grep -qF "no $source under" "$tmp/out.txt"; then
+    ok "the error names the missing $source"
+  else
+    not_ok "the error names the missing $source"; sed 's/^/    /' "$tmp/out.txt"
+  fi
+done
+
+bad_json="$tmp/bad-json"
+cp -R "$pins" "$bad_json"
+printf '{"generations": ["%s"' "$guard_v1" > "$bad_json/src/lib/hook-engine/native-stop-compatibility.json"
+expect 2 "malformed native-stop-compatibility.json is an input error" "$h_other" "" "$bad_json"
+if grep -qF "native-stop-compatibility.json under" "$tmp/out.txt" && grep -qF "is not JSON" "$tmp/out.txt"; then
+  ok "the error says the JSON source does not parse"
+else
+  not_ok "the error says the JSON source does not parse"; sed 's/^/    /' "$tmp/out.txt"
+fi
+
+# A source that names no hash, or only the empty file's hash, has changed
+# format; the other sources alone would under-report pins.
+for source in src/lib/hook-engine/coverage.ts src/lib/hook-engine/adapter-core-pin.ts; do
+  no_hash="$tmp/no-hash-${source//\//_}"
+  rm -rf "$no_hash"
+  cp -R "$pins" "$no_hash"
+  printf 'export const NOTHING = %s;\n' "'$empty'" > "$no_hash/$source"
+  expect 2 "$source naming no SHA-256 is an input error" "$h_other" "" "$no_hash"
+done
+no_hash_json="$tmp/no-hash-json"
+cp -R "$pins" "$no_hash_json"
+printf '{"registry":{}}\n' > "$no_hash_json/src/lib/hook-engine/native-stop-compatibility.json"
+expect 2 "native-stop-compatibility.json naming no SHA-256 is an input error" "$h_other" "" "$no_hash_json"
+no_hash_rust="$tmp/no-hash-rust"
+cp -R "$pins" "$no_hash_rust"
+printf 'const NONE: &[&str] = &[];\n' > "$no_hash_rust/crates/hq-hook/src/ports.rs"
+expect 2 "a Rust source tree naming no SHA-256 is an input error" "$h_other" "" "$no_hash_rust"
 
 got=0
 env -u GITHUB_ACTIONS bash "$CHECK" --repo "$repo" --base "$base" > /dev/null 2>&1 || got=$?

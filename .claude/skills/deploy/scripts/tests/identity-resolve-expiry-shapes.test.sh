@@ -64,11 +64,20 @@ run_resolver() { # <home> <path>
 }
 
 # Minimal PATH: no hq-auth-refresh / npx / hq, so the refresh and login paths
-# no-op and only a true cache hit can return ok.
+# no-op and only a true cache hit can return ok. Use exec wrappers rather than
+# `ln -sf` because Windows Git Bash copies binaries instead of symlinking,
+# which breaks Chocolatey shims (e.g. jq.exe) that resolve relative paths.
 mkbin() { # <dir> <tools...>
   local d=$1; shift; mkdir -p "$d"
   local t p
-  for t in "$@"; do p=$(command -v "$t" 2>/dev/null) && ln -sf "$p" "$d/$t"; done
+  for t in "$@"; do
+    p=$(command -v "$t" 2>/dev/null) || continue
+    cat > "$d/$t" <<WRAP
+#!/bin/sh
+exec "$p" "\$@"
+WRAP
+    chmod +x "$d/$t"
+  done
 }
 mkbin "$TMP/bin-jq"   jq node date mktemp find
 mkbin "$TMP/bin-node" node date mktemp find
@@ -120,5 +129,24 @@ raw_case malformed-sibling served '"expiresAt":4102444800000,"tokens":"x","sessi
 raw_case conflict-expired-first refused '"expiresAt":4102444800000,"expires_at":1000000000000'
 raw_case conflict-expired-last  refused '"expiresAt":1000000000000,"expires_at":4102444800000'
 raw_case conflict-both-valid    served  '"expiresAt":4102444800000,"expires_at":4102444900000'
+
+# Regression: Windows jq.exe emits CRLF (\r\n); token_expiry_ms must strip \r
+# before validating digits so valid tokens are served from cache on Windows.
+REAL_JQ="$(command -v jq)"
+mkbin "$TMP/bin-jq-crlf" node date mktemp find
+cat > "$TMP/bin-jq-crlf/jq" <<STUB
+#!/bin/bash
+out=\$("$REAL_JQ" "\$@") || exit \$?
+printf '%s\r\n' "\$out"
+STUB
+chmod +x "$TMP/bin-jq-crlf/jq"
+H="$TMP/h-jq-crlf-valid"
+write_token "$H" epoch-ms 3600
+OUT=$(run_resolver "$H" "$TMP/bin-jq-crlf")
+if printf '%s\n' "$OUT" | jq -e '.status == "ok" and .source == "cache" and .jwt == "a.jwt"' >/dev/null 2>&1; then
+  pass "[jq-crlf] epoch-ms valid -> cache hit"
+else
+  fail "[jq-crlf] epoch-ms valid should be a cache hit (got: $(printf '%s' "$OUT" | head -c 120))"
+fi
 
 if [ "$FAIL" = "0" ]; then echo "ALL PASS"; exit 0; else echo "FAILURES"; exit 1; fi

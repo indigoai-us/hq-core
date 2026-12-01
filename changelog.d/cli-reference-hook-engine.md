@@ -1,0 +1,1 @@
+- Updated the "Native hook engine (`hq-hook`)" section of `core/knowledge/public/hq-core/hq-cli-reference.md` with the current `hq reindex`, `hq doctor`, `hq core`, and `hq-hook` reference tables and replaced the removed kill-switch entries with the supported per-port flag override and npm reinstall rollback paths.

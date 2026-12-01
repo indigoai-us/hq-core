@@ -98,7 +98,44 @@ SAVED_REL="workspace/executive/meetings/$CO/bot-a.final.md"
 printf '%s' "$CO" > "$SANDBOX/session/company_slug"
 printf '%s' "$SID" > "$SANDBOX/session/.current"
 
-MT=(bash "$SANDBOX/root/core/scripts/meeting-tail.sh")
+# Injected clock, loaded into meeting-tail.mjs only (other node processes are
+# untouched). Each timer fires MT_CLOCK_SCALE times sooner in real time, and
+# when it fires Date.now() and new Date() move forward by the full delay, so
+# the script sees the same timeline as in production: a 5s poll is 5s on its
+# clock and 50ms on the wall. The script itself is not changed. With
+# MT_CLOCK_LOG set, the script's elapsed time on its own clock is appended to
+# that file at exit.
+cat > "$SANDBOX/clock.cjs" <<'CLOCK'
+'use strict';
+if (/meeting-tail\.mjs$/.test(process.argv[1] || '')) {
+  const SCALE = Number(process.env.MT_CLOCK_SCALE) || 100;
+  const RealDate = Date; const realNow = RealDate.now.bind(RealDate); const realSetTimeout = setTimeout;
+  let offset = 0;
+  const vnow = () => realNow() + offset;
+  const start = vnow();
+  globalThis.Date = class extends RealDate {
+    constructor(...a) { if (a.length) super(...a); else super(vnow()); }
+    static now() { return vnow(); }
+  };
+  globalThis.setTimeout = (fn, ms = 0, ...args) => {
+    const d = Math.max(0, Number(ms) || 0); const real = d / SCALE;
+    return realSetTimeout(() => { offset += d - real; fn(...args); }, real);
+  };
+  if (process.env.MT_CLOCK_LOG) {
+    process.on('exit', () => require('fs').appendFileSync(process.env.MT_CLOCK_LOG, `${Math.round(vnow() - start)}\n`));
+  }
+}
+CLOCK
+MT=(env "NODE_OPTIONS=${NODE_OPTIONS:+$NODE_OPTIONS }--require $SANDBOX/clock.cjs" bash "$SANDBOX/root/core/scripts/meeting-tail.sh")
+wait_for() { # wait_for <file> <pattern>: up to 30s
+  for _ in $(seq 1 600); do grep -q -- "$2" "$1" 2>/dev/null && return 0; sleep 0.05; done; return 1
+}
+reads_of() { # reads_of <id>: per-bot transcript reads the hq stub has served
+  grep -c -- "^meetings live $1 --company" "$SANDBOX/fx/calls.log" 2>/dev/null || true
+}
+wait_reads() { # wait_reads <id> <n>: up to 30s for at least n reads of <id>
+  for _ in $(seq 1 600); do [ "$(reads_of "$1")" -ge "$2" ] && return 0; sleep 0.05; done; return 1
+}
 # jq-free JSON reader: j '<js expression over o>' <<< json
 j() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const o=JSON.parse(s);const v=eval(process.argv[1]);console.log(v!==null&&typeof v==="object"?JSON.stringify(v):String(v))})' "$1"; }
 row() { printf '%s\t%s\t%s\t%s\t%s\n' "$@"; }
@@ -218,11 +255,11 @@ row bot-cap "Cap call" joining "2026-10-15T11:30:00Z" "- lines" > "$SANDBOX/fx/i
 out="$("${MT[@]}" invite https://meet.google.com/cap-capc-cap --timeout 99999)"
 [ "$(j o.timeout_s <<<"$out")" = 1800 ] || fail "invite --timeout is capped at 1800s: $out"
 : > "$SANDBOX/fx/invite.tsv"
-start=$(date +%s)
-out="$("${MT[@]}" step bot-b --wait 2 --interval 0)"
-elapsed=$(( $(date +%s) - start ))
+: > "$SANDBOX/clock.log"
+out="$(MT_CLOCK_LOG="$SANDBOX/clock.log" "${MT[@]}" step bot-b --wait 2 --interval 0)"
+elapsed_ms="$(cat "$SANDBOX/clock.log")"
 [ "$(j o.new <<<"$out")" = 0 ] || fail "bounded wait with nothing new returns no lines: $out"
-[ "$elapsed" -ge 2 ] && [ "$elapsed" -le 8 ] || fail "step --wait 2 should return after about 2s, took ${elapsed}s"
+[ "$elapsed_ms" -ge 2000 ] && [ "$elapsed_ms" -le 8000 ] || fail "step --wait 2 should return after about 2s on its clock, took ${elapsed_ms}ms"
 echo "PASS: invalid numbers rejected, interval floor 5s, step wait capped at 900s, invite timeout capped at 1800s"
 
 # --- Lifecycle: bind, tail advances this session's cursor, executive untouched
@@ -435,10 +472,10 @@ case "$err" in *"not bound to bot-wt"*) ;; *) fail "watch names the missing bind
 "${MT[@]}" bind bot-wt >/dev/null
 "${MT[@]}" watch bot-wt --interval 5 --from-start > "$SANDBOX/watch.out" 2>&1 &
 wpid=$!
-sleep 2
+wait_for "$SANDBOX/watch.out" 'Bo: "second"' || { kill "$wpid"; fail "watch prints the existing lines: $(cat "$SANDBOX/watch.out")"; }
 printf '[00:09] Ada: third\n' >> "$SANDBOX/fx/live-bot-wt.txt"
 set_status bot-wt completed
-for _ in $(seq 1 40); do kill -0 "$wpid" 2>/dev/null || break; sleep 0.5; done
+for _ in $(seq 1 400); do kill -0 "$wpid" 2>/dev/null || break; sleep 0.05; done
 if kill -0 "$wpid" 2>/dev/null; then kill "$wpid"; fail "watch must stop by itself once the meeting has ended"; fi
 wait "$wpid" || fail "watch exits 0 when the meeting ends and the transcript is saved"
 grep -q '^MEETING bot-wt: watching every 5s' "$SANDBOX/watch.out" || fail "watch announces itself: $(cat "$SANDBOX/watch.out")"
@@ -455,9 +492,9 @@ printf '[00:01] Ada: hello\n' > "$SANDBOX/fx/live-bot-lv.txt"
 "${MT[@]}" bind bot-lv >/dev/null
 "${MT[@]}" watch bot-lv --interval 5 > "$SANDBOX/watch-lv.out" 2>&1 &
 wpid=$!
-for _ in $(seq 1 40); do grep -q 'watching every' "$SANDBOX/watch-lv.out" 2>/dev/null && break; sleep 0.25; done
+wait_for "$SANDBOX/watch-lv.out" 'watching every' || { kill "$wpid"; fail "watch starts: $(cat "$SANDBOX/watch-lv.out")"; }
 "${MT[@]}" unbind >/dev/null
-for _ in $(seq 1 30); do kill -0 "$wpid" 2>/dev/null || break; sleep 0.5; done
+for _ in $(seq 1 300); do kill -0 "$wpid" 2>/dev/null || break; sleep 0.05; done
 if kill -0 "$wpid" 2>/dev/null; then kill "$wpid"; fail "watch must stop after the session leaves the meeting"; fi
 wait "$wpid" || true
 grep -q '^MEETING bot-lv: this session left the meeting; watcher stopped.$' "$SANDBOX/watch-lv.out" || fail "watch says why it stopped: $(cat "$SANDBOX/watch-lv.out")"
@@ -495,9 +532,6 @@ drop_row bot-sch
 echo "PASS: a scheduled meeting is described by when it starts"
 
 # --- Review of watch: join read failure, status outage, one watcher, chars ---
-wait_for() { # wait_for <file> <pattern>: up to 30s
-  for _ in $(seq 1 120); do grep -q -- "$2" "$1" 2>/dev/null && return 0; sleep 0.25; done; return 1
-}
 # A first read that fails on join still ends in one summary, never a replay.
 row bot-jf "Join fail" recording "2026-10-15T18:40:00Z" "- lines" >> "$SANDBOX/fx/list.tsv"
 printf '[00:01] Ada: a\n[00:02] Bo: b\n[00:03] Cy: c\n' > "$SANDBOX/fx/live-bot-jf.txt"
@@ -561,7 +595,7 @@ row bot-ns "Not yet speaking" recording "2026-10-15T19:10:00Z" "- lines" >> "$SA
 "${MT[@]}" watch bot-ns --interval 5 > "$SANDBOX/watch-ns.out" 2>&1 &
 wpid=$!
 wait_for "$SANDBOX/watch-ns.out" 'watching every' || { kill "$wpid"; fail "watch starts before anyone speaks"; }
-sleep 1
+wait_reads bot-ns 2 || { kill "$wpid"; fail "watch keeps polling while there is no snapshot: $(cat "$SANDBOX/watch-ns.out")"; }
 rm -f "$SANDBOX/fx/live-bot-ns.404"
 printf '[00:05] Ada: first words\n[00:07] Bo: reply\n' > "$SANDBOX/fx/live-bot-ns.txt"
 wait_for "$SANDBOX/watch-ns.out" 'Bo: "reply"' || { kill "$wpid"; fail "lines spoken after the watcher started are delivered: $(cat "$SANDBOX/watch-ns.out")"; }
@@ -603,7 +637,8 @@ node -e 'const fs=require("fs"),f=process.argv[1];const s=JSON.parse(fs.readFile
 "${MT[@]}" watch bot-cap3 --interval 5 --max-hours 1 > "$SANDBOX/watch-cap3.out" 2>&1 &
 wpid=$!
 wait_for "$SANDBOX/watch-cap3.out" 'watching every' || { kill "$wpid"; fail "watch starts after a re-bind"; }
-sleep 1
+# Two reads mean the first poll passed the ride-cap check and the loop went on.
+wait_reads bot-cap3 2 || { kill "$wpid"; fail "watch keeps polling after a re-bind: $(cat "$SANDBOX/watch-cap3.out")"; }
 kill -0 "$wpid" 2>/dev/null || fail "after a re-bind the old ride clock must not stop the watcher: $(cat "$SANDBOX/watch-cap3.out")"
 kill "$wpid"; wait "$wpid" 2>/dev/null || true
 grep -q 'ride stopped' "$SANDBOX/watch-cap3.out" && fail "a re-bind restarts the ride clock: $(cat "$SANDBOX/watch-cap3.out")"
