@@ -50,6 +50,26 @@ VOL_JQ='def vol_cp:
   else [.] end;'
 jq -rn "$VOL_JQ"' '"$CPS"' | map((vol_cp[]), 124) | implode' > "$TMP/vol.txt"
 
+# The same text as lines of 256 code points, for the bash functions. They are
+# meant for path strings: one 900 KB string costs seconds per table entry in
+# bash (${text%%lit*} scans from every start). Each line ends after a "|", so
+# no character is split, and the fold of the whole text is the lines' folds
+# put together. The lines must join back to all.txt exactly.
+jq -rn "$CPS"' | range(0; length; 256) as $i | .[$i:$i + 256] | map(., 124) | implode' > "$TMP/lines.txt"
+if [ "$(tr -d '\n' < "$TMP/lines.txt")" = "$(cat "$TMP/all.txt")" ] && [ "$(wc -l < "$TMP/lines.txt")" -gt 700 ]; then
+  echo "PASS: the 256-code-point lines join back to the full text"
+else
+  echo "FAIL: the 256-code-point lines do not join back to the full text" >&2
+  exit 1
+fi
+
+# The code points near the table, one per line, and the reference folds of
+# "x<ch>y" for each, by the full table and by the volume subset.
+NEAR='[range(128; 1024), range(7680; 7936), range(8448; 8576), range(64224; 64336), range(65280; 65520)][]'
+jq -rn "$NEAR"' | [.] | implode' > "$TMP/near.txt"
+jq -rn "$REF_JQ"' '"$NEAR"' | [120] + fold_cp + [121] | implode' > "$TMP/near-ref.txt"
+jq -rn "$VOL_JQ"' '"$NEAR"' | [120] + vol_cp + [121] | implode' > "$TMP/near-vol.txt"
+
 FAILURES=0
 # The helper's jq programs give the same folds on a JSON payload, values only.
 # shellcheck source=../../../.claude/hooks/path-fold-lib.sh
@@ -70,10 +90,11 @@ want="$(jq -cn --rawfile s "$TMP/vol.txt" --rawfile k "$TMP/all.txt" '{tool_inpu
 for loc in C en_US.UTF-8; do
   out="$(LC_ALL="$loc" "${BASH_BIN:-bash}" -c '
     . "$1"
-    text="$(cat "$2")"
-    hq_path_fold_volume "$text"
-    printf "%s" "$HQ_PATH_FOLD_OUT"
-  ' _ "$LIB" "$TMP/all.txt")"
+    while IFS= read -r text; do
+      hq_path_fold_volume "$text"
+      printf "%s" "$HQ_PATH_FOLD_OUT"
+    done < "$2"
+  ' _ "$LIB" "$TMP/lines.txt")"
   if [ "$out" = "$(cat "$TMP/vol.txt")" ]; then
     echo "PASS: volume subset [$loc]"
   else
@@ -82,10 +103,11 @@ for loc in C en_US.UTF-8; do
   fi
   out="$(LC_ALL="$loc" "${BASH_BIN:-bash}" -c '
     . "$1"
-    text="$(cat "$2")"
-    hq_path_fold "$text"
-    printf "%s" "$HQ_PATH_FOLD_OUT"
-  ' _ "$LIB" "$TMP/all.txt")"
+    while IFS= read -r text; do
+      hq_path_fold "$text"
+      printf "%s" "$HQ_PATH_FOLD_OUT"
+    done < "$2"
+  ' _ "$LIB" "$TMP/lines.txt")"
   if [ "$out" = "$(cat "$TMP/ref.txt")" ]; then
     echo "PASS: full table [$loc]"
   else
@@ -94,23 +116,35 @@ for loc in C en_US.UTF-8; do
   fi
   # Per code point: hq_path_fold_needed agrees with "the fold changes it".
   # Checked over the code points near the table (every 3-byte lead used).
+  # Each code point is folded alone, so the fold of "x<ch>y" must match the
+  # reference too: a line of the full text holds other folded code points, and
+  # those open the needed-bytes gate for a code point the gate itself misses.
   bad="$(LC_ALL="$loc" "${BASH_BIN:-bash}" -c '
     . "$1"
+    exec 3> "$2" 4> "$3"
     while IFS= read -r ch; do
       hq_path_fold "x${ch}y"
+      printf "%s\n" "$HQ_PATH_FOLD_OUT" >&3
       if [ "$HQ_PATH_FOLD_OUT" != "x${ch}y" ]; then changed=1; else changed=0; fi
       if hq_path_fold_needed "x${ch}y"; then needed=1; else needed=0; fi
       [ "$changed" = "$needed" ] || printf "%s " "$ch"
       hq_path_fold_volume "x${ch}y"
+      printf "%s\n" "$HQ_PATH_FOLD_OUT" >&4
       if [ "$HQ_PATH_FOLD_OUT" != "x${ch}y" ]; then changed=1; else changed=0; fi
       if hq_path_fold_volume_needed "x${ch}y"; then needed=1; else needed=0; fi
       [ "$changed" = "$needed" ] || printf "vol:%s " "$ch"
     done
-  ' _ "$LIB" < <(jq -rn '[range(128; 1024), range(7680; 7936), range(8448; 8576), range(64224; 64336), range(65280; 65520)][] | [.] | implode'))"
+  ' _ "$LIB" "$TMP/near-out.txt" "$TMP/near-vol-out.txt" < "$TMP/near.txt")"
   if [ -z "$bad" ]; then
     echo "PASS: hq_path_fold_needed agrees with the fold [$loc]"
   else
     echo "FAIL: hq_path_fold_needed disagrees [$loc]: $bad" >&2
+    FAILURES=$((FAILURES + 1))
+  fi
+  if cmp -s "$TMP/near-out.txt" "$TMP/near-ref.txt" && cmp -s "$TMP/near-vol-out.txt" "$TMP/near-vol.txt"; then
+    echo "PASS: each code point near the table folds alone as the reference [$loc]"
+  else
+    echo "FAIL: a code point near the table folds alone unlike the reference [$loc]" >&2
     FAILURES=$((FAILURES + 1))
   fi
 done

@@ -55,6 +55,23 @@
       }
     },
     {
+      "name": "archive-finished",
+      "description": "Hand off and archive every finished child session of this session. Checks each child the session started (report done, every PR merged or closed, no open ask, idle, owner not active), sends the finished ones /handoff-and-archive, logs one line per closed session, and reports the skipped ones with reasons. Use from a conductor or parent session. Triggers: \\\"archive finished sessions\\\", \\\"close the done children\\\", \\\"hand off and archive finished one-offs\\\".",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/archive-finished",
+      "skillUid": null,
+      "group": "session state",
+      "source": ".claude/skills/archive-finished/SKILL.md",
+      "hash": "sha256:98f0fb5c61664fa5421705e01ca710675451ad83bdb6152f543978ac1cadc003",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      }
+    },
+    {
       "name": "ascii-graphic",
       "description": "Generate dark ASCII banner graphics for HQ and social launch assets.",
       "scope": "core",
@@ -421,7 +438,7 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/diagnose/SKILL.md",
-      "hash": "sha256:d588237134d1c89f36c8f1cf0268464c4c70c1515d69608c584bd2da8d84fbf1",
+      "hash": "sha256:01e69c9cf8eba11e21340cfc0539bbfc88362f75cb8ccfbb194c0a5c63515c28",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -727,7 +744,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-bug/SKILL.md",
-      "hash": "sha256:6954d1cfdf620e0d9bd1b6ed5217139f476e0b50d5f01d28deeb8aad29b32e47",
+      "hash": "sha256:a7d331bde088ec9e8a52863e958ffbeec8034975e235a4560db448c5bdaa58e5",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -907,6 +924,23 @@
             "score": 0.667
           }
         ]
+      }
+    },
+    {
+      "name": "hq-ship",
+      "description": "Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \\\"ship this\\\", \\\"take this to prod\\\".",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/hq-ship",
+      "skillUid": null,
+      "group": "ship",
+      "source": ".claude/skills/hq-ship/SKILL.md",
+      "hash": "sha256:cca8ecfa16d279a116b20e7747c9bc84b29df896fea20886a2b35fdd21e37db3",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
       }
     },
     {
@@ -1439,7 +1473,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/publish-docs/SKILL.md",
-      "hash": "sha256:3e31563579ae56ea91ea788587e07ebabe1a8c810b7c041c8320fa73efee3274",
+      "hash": "sha256:49005f3513989f1a451f61cee56a5a5db277a0d505fd2c8fcb4ed8b481e52873",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1592,7 +1626,7 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/review/SKILL.md",
-      "hash": "sha256:abb993eca1870912ab19907a4dee1cfd6681bbb7b69b7416af7d49d30d5cbfa7",
+      "hash": "sha256:70018b448383725d8c43dbdb3e1bcfb2eea0919543d160ab79427480190feaf0",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1729,23 +1763,6 @@
       "group": "other",
       "source": ".claude/skills/setup/SKILL.md",
       "hash": "sha256:2c65992f6e7d04686f255e3b4e91b79a46f8a8af403a9c5d976444e26b0227c9",
-      "duplicates": {
-        "exact": [],
-        "drifted": [],
-        "near": []
-      }
-    },
-    {
-      "name": "ship",
-      "description": "Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \\\"ship this\\\", \\\"take this to prod\\\".",
-      "scope": "core",
-      "tags": [],
-      "searchTerms": [],
-      "invoke": "/ship",
-      "skillUid": null,
-      "group": "ship",
-      "source": ".claude/skills/ship/SKILL.md",
-      "hash": "sha256:3170c2bbbf14eca727afa5c692ecc80b1b6b50d5ac25e16d52977f50411a2af7",
       "duplicates": {
         "exact": [],
         "drifted": [],

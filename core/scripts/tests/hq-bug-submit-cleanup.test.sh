@@ -52,33 +52,33 @@ bash "$WRAP" hq feedback bug --title t --body-file "$TMP/hq-feedback-body.link" 
 set +e; bash "$WRAP" touch "$TMP/should-not-exist"; rc=$?; set -e
 [ "$rc" = 2 ] && [ ! -e "$TMP/should-not-exist" ] || fail "ran a non hq-feedback command"
 
-# Step 2 of the skill resolves the wrapper by absolute path from any cwd, and
-# fails before creating a body file when the wrapper is missing.
-python3 - "$ROOT/.claude/skills/hq-bug/SKILL.md" "$TMP/step2.sh" <<'PY'
-import re, sys
-text = open(sys.argv[1]).read()
-sec = text.split("### 2. Resolve the submit wrapper and allocate the body file", 1)[1].split("### 3.", 1)[0]
-open(sys.argv[2], "w").write(re.search(r"```bash\n(.*?)\n```", sec, re.S).group(1) + "\n")
-PY
+# Step 2 of the skill runs this script with a literal path. The script
+# resolves the wrapper by absolute path from any cwd, and fails before
+# creating a body file when the wrapper is missing.
+RESOLVE="$ROOT/core/scripts/hq-bug-resolve-root.sh"
 mkdir -p "$TMP/hq/core/scripts" "$TMP/hq/repos/x/sub" "$TMP/home" "$TMP/elsewhere" "$TMP/tmpdir"
 : > "$TMP/hq/core/core.yaml"; : > "$TMP/hq/core/scripts/hq-bug-submit.sh"
-out="$(cd "$TMP/hq/repos/x/sub" && env -u HQ_ROOT HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$TMP/step2.sh")" || fail "step 2 failed from a nested cwd"
+out="$(cd "$TMP/hq/repos/x/sub" && env -u HQ_ROOT HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$RESOLVE")" || fail "step 2 failed from a nested cwd"
 case "$out" in *"SUBMIT_PATH=$TMP/hq/core/scripts/hq-bug-submit.sh"*) ;; *) fail "step 2 printed no absolute wrapper path: $out" ;; esac
 body="$(printf '%s\n' "$out" | sed -n 's/^BODY_PATH=//p')"
 [ -f "$body" ] || fail "step 2 created no body file"
 perm="$(ls -l "$body" | cut -c1-10)"
 [ "$perm" = "-rw-------" ] || fail "body file mode is $perm"
-out="$(cd "$TMP/elsewhere" && env HQ_ROOT="$TMP/hq" HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$TMP/step2.sh")" || fail "step 2 ignored HQ_ROOT"
+out="$(cd "$TMP/elsewhere" && env HQ_ROOT="$TMP/hq" HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$RESOLVE")" || fail "step 2 ignored HQ_ROOT"
 case "$out" in *"SUBMIT_PATH=$TMP/hq/core/scripts/hq-bug-submit.sh"*) ;; *) fail "HQ_ROOT not used" ;; esac
-out="$(cd "$TMP/hq/repos/x" && env HQ_ROOT="$TMP/elsewhere" HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$TMP/step2.sh")" || fail "bad HQ_ROOT blocked the walk-up"
+out="$(cd "$TMP/hq/repos/x" && env HQ_ROOT="$TMP/elsewhere" HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$RESOLVE")" || fail "bad HQ_ROOT blocked the walk-up"
 case "$out" in *"SUBMIT_PATH=$TMP/hq/core/scripts/hq-bug-submit.sh"*) ;; *) fail "bad HQ_ROOT not skipped" ;; esac
 mkdir -p "$TMP/home2/.hq" "$TMP/sp ace/core/scripts"
 : > "$TMP/sp ace/core/core.yaml"; : > "$TMP/sp ace/core/scripts/hq-bug-submit.sh"
 printf '%s \r\n' "$TMP/sp ace" > "$TMP/home2/.hq/root"
-out="$(cd "$TMP/elsewhere" && env -u HQ_ROOT HOME="$TMP/home2" TMPDIR="$TMP/tmpdir" bash "$TMP/step2.sh")" || fail "CRLF ~/.hq/root with a space in the path was not used"
+out="$(cd "$TMP/elsewhere" && env -u HQ_ROOT HOME="$TMP/home2" TMPDIR="$TMP/tmpdir" bash "$RESOLVE")" || fail "CRLF ~/.hq/root with a space in the path was not used"
 case "$out" in *"SUBMIT_PATH=$TMP/sp ace/core/scripts/hq-bug-submit.sh"*) ;; *) fail "~/.hq/root not used: $out" ;; esac
 rm -f "$TMP"/tmpdir/hq-feedback-body.*
-set +e; (cd "$TMP/elsewhere" && env -u HQ_ROOT HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$TMP/step2.sh" 2>"$TMP/err"); rc=$?; set -e
+# Copy the resolver into a tree that is not an HQ root so BASH_SOURCE cannot
+# fall back to the real repo when cwd, HQ_ROOT, and ~/.hq/root all miss.
+mkdir -p "$TMP/orphan/core/scripts"
+cp "$RESOLVE" "$TMP/orphan/core/scripts/hq-bug-resolve-root.sh"
+set +e; (cd "$TMP/elsewhere" && env -u HQ_ROOT HOME="$TMP/home" TMPDIR="$TMP/tmpdir" bash "$TMP/orphan/core/scripts/hq-bug-resolve-root.sh" 2>"$TMP/err"); rc=$?; set -e
 [ "$rc" = 1 ] || fail "step 2 outside HQ rc=$rc"
 grep -q "cannot find core/scripts/hq-bug-submit.sh" "$TMP/err" || fail "step 2 error is unclear"
 [ -z "$(ls "$TMP/tmpdir")" ] || fail "step 2 created a body file after failing"

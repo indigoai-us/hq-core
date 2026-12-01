@@ -5927,7 +5927,17 @@ scope_check_tar_program_options() {
     SCOPE_TAR_PLAIN_SRC="$plain"
     SCOPE_TAR_PLAIN="$SCOPE_DROPPED"
     SCOPE_TAR_HAS_WORD=0
-    if [[ "$SCOPE_DROPPED" =~ $tar_word_re ]]; then SCOPE_TAR_HAS_WORD=1; fi
+    # A file name that ends in .tar, .tar.gz, .tgz.tar and the like
+    # (`rm -f /tmp/build-1.tar.gz`) is not the tar program: drop every
+    # "<name char>.tar" before looking for the word, so a file name alone
+    # does not turn on the tar checks. A bare `tar`, a path to it
+    # (`/usr/bin/tar`) and a word that starts with `.tar` are still read.
+    local word_text="$SCOPE_DROPPED"
+    local tar_ext_re='([A-Za-z0-9_*?}-])\.((g|gnu|bsd)?tar)'
+    while [[ "$word_text" =~ $tar_ext_re ]]; do
+      word_text="${word_text//"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}_ext"}"
+    done
+    if [[ "$word_text" =~ $tar_word_re ]]; then SCOPE_TAR_HAS_WORD=1; fi
     SCOPE_TAR_PLAIN_READY=1
   fi
   plain="${SCOPE_TAR_PLAIN-}"
@@ -17094,6 +17104,26 @@ case "$TOOL" in
         while IFS= read -r scope_interp_rec; do
           [ -n "$scope_interp_rec" ] || continue
           IFS=$'\037' read -r -a scope_interp_w <<< "$scope_interp_rec"
+          # jq: every whole-quoted argument (the filter, a --arg value) is
+          # literal text to zsh, so `select(.name==1) | .id` in a filter is
+          # not a glob qualifier. Each is replaced by X, with the words
+          # before it as the tokenizer printed them.
+          if [ "${scope_interp_w[0]}" = jq ]; then
+            scope_jq_done="jq"
+            for ((scope_jq_i = 1; scope_jq_i < ${#scope_interp_w[@]}; scope_jq_i++)); do
+              scope_jq_word="${scope_interp_w[$scope_jq_i]}"
+              if [[ "$scope_jq_word" =~ $scope_interp_word_re ]]; then
+                case "$scope_interp_strip" in
+                  *"$scope_jq_done $scope_jq_word"*)
+                    scope_interp_strip="${scope_interp_strip/"$scope_jq_done $scope_jq_word"/$scope_jq_done X}"
+                    scope_jq_word=X
+                    ;;
+                esac
+              fi
+              scope_jq_done="$scope_jq_done $scope_jq_word"
+            done
+            continue
+          fi
           [ "${#scope_interp_w[@]}" -ge 3 ] || continue
           [[ "${scope_interp_w[0]}" =~ ^(py[a-z]*[0-9.]*|node)$ ]] || continue
           case "${scope_interp_w[1]}" in -c|-e) ;; *) continue ;; esac

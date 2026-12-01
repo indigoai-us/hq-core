@@ -134,8 +134,9 @@ fi
 
 # Read a top-level string/number field from a token JSON file via hook-lib engine order.
 token_field() {
-  local file=$1 key=$2
-  hq_json_get "$key" < "$file"
+  local file=$1 key=$2 val
+  val=$(hq_json_get "$key" < "$file")
+  printf '%s' "${val%$'\r'}"
 }
 
 # Token expiry as epoch-ms, whatever shape the CLI wrote. Shapes seen:
@@ -195,6 +196,7 @@ token_expiry_ms() {
       }
       if (best !== null) process.stdout.write(String(best));' "$file" 2>/dev/null) || out=""
   fi
+  out=${out%$'\r'}
   case "$out" in ''|*[!0-9]*) out="" ;; esac
   printf '%s' "$out"
 }
@@ -427,7 +429,12 @@ login_browser_available() {
       [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ] && return 0
       return 1
       ;;
-    MINGW*|MSYS*|CYGWIN*) return 0 ;;
+    MINGW*|MSYS*|CYGWIN*)
+      # A local Windows desktop session can open a browser; an SSH session or
+      # non-interactive Session 0 service cannot.
+      [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ] && [ "${SESSIONNAME:-}" != "Services" ] && return 0
+      return 1
+      ;;
   esac
   [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && return 0
   return 1

@@ -1,0 +1,1 @@
+- Updated `requiresHqCli` in `core/core.yaml` to `>=5.345.276` to match the paired HQ CLI native hook engine flip release.

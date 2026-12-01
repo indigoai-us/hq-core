@@ -62,7 +62,8 @@ and companies.
   its configured services, profiles, DNS zones, and credentials.
 - Sensitive paths: do not read deny-listed rc, SSH, AWS, GPG, env, netrc, or
   shell profile files. Mutate rc files only by append or pattern delete.
-- Tests: never skip, loosen, or fake tests. Bug fixes need regression coverage.
+- Tests: never skip, loosen, or fake tests. Match bug-fix verification to risk;
+  high-impact invariants and repeat regressions need new behavioral tests.
 - E2E: deployable product work is incomplete until the user-facing path is
   verified.
 - User corrections: apply factual corrections exactly, or quote back and ask.

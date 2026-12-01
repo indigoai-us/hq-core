@@ -136,6 +136,10 @@ run_case 'single-line python -c with the same call passes' Bash "python3 -c \"de
 run_case 'multi-line node -e passes' Bash "node -e \"const f=(v,e)=>v.map(k=>
   e+k+'/');
 console.log(f(['a'],'x'))\"" 0
+run_case 'a jq select() filter piped from a command passes' Bash "hq lanes list | jq '.[] | select(.name==1) | .id'" 0
+run_case 'a jq select() filter on a file passes' Bash "jq -r '.[] | select(.e==1) | .id' x.json" 0
+run_case 'a jq select() filter with a --arg value passes' Bash "jq --arg n 1 '.[] | select(.name==\$n) | .id' x.json" 0
+run_case 'a qualifier after a jq select() filter is still refused' Bash "jq '.[]|select(.e==1) | .id' x.json; ls workspace/*(+fn)" 2
 run_case 'a real zsh code qualifier is still refused' Bash 'ls workspace/*(e:REPLY=companies/otherco:)' 2
 run_case 'a qualifier on the line after a python -c is still refused' Bash "python3 -c 'print(1)'
 ls workspace/*(e:REPLY=companies/otherco:)" 2

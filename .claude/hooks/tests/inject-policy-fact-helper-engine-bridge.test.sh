@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hq-core: public
 # The policy injector runs its fact helper through the hq-hook engine when
-# master-hook exported a bridge plan that names derive-trigger-facts
+# the Codex or Grok adapter exported a bridge plan that names derive-trigger-facts
 # (windows-hook-parity US-008, flag hook-engine-port-derive-trigger-facts), and
 # runs the shell helper exactly as before otherwise.
 #

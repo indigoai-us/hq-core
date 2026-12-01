@@ -800,3 +800,40 @@ arith_case 2 gfind-second-exec-env-split "gfind . -exec true ';' -exec env -S 'b
 arith_case 0 var-plain-command "C=git; \$C status"
 arith_case 0 resolved-var-plain-command "P=\$(command -v git); \$P status"
 arith_case 0 env-assignment-then-command "env FOO=bar git status"
+
+# A command substitution elsewhere in the command runs in a subshell; with no
+# `=` in its body it cannot reassign a command variable proved by a literal
+# assignment in this shell. Numeric proofs stay unknown after it.
+arith_case 0 var-command-after-unrelated-subst 'R=node; P=$(date); $R x'
+arith_case 0 var-command-before-unrelated-subst 'R=node; $R x; P=$(date)'
+arith_case 0 var-command-inside-subst 'R=node; P=$($R render-prefs a); echo $P'
+arith_case 0 var-command-after-backtick 'R=git; X=`date`; $R status'
+arith_case 2 subst-assigns-command-var 'R=node; P=$(R=bash; echo); $R x'
+arith_case 2 subst-number-still-unproved 'R=node; P=$(date); $R x; n=$(wc -l f); echo $((n))'
+arith_case 2 subst-evaluating-var-command 'R=eval; P=$(date); $R x'
+arith_case 2 subst-evaluating-var-inside 'R=eval; P=$($R x)'
+arith_case 2 subst-unset-var-command 'P=$(date); $R x'
+arith_case 2 subst-computed-var-command 'R=$(cat f); P=$(date); $R x'
+arith_case 2 subst-with-function-definition 'X=$(date); f(){ :; }; R=node; $R x'
+arith_case 2 subst-with-background-group 'R=node; { R=eval; } & P=$(date); $R x'
+arith_case 2 subst-with-case-assignment 'case a in a) R=node;; esac; P=$(date); $R x'
+arith_case 2 subst-with-eval-assignment 'R=node; eval "R=let"; P=$(date); $R x'
+arith_case 2 var-command-after-skippable-assignment $'cd /tmp && R="node s.mjs" && set -e\n$R a'
+
+# Unquoted, a literal command variable with blanks splits at the default IFS
+# into a command and its arguments, as if typed. Every field is checked.
+arith_case 0 split-literal-command-and-script 'R="node s.mjs"; $R add a b'
+arith_case 0 split-literal-command-with-subst $'R="node s.mjs" && set -e\n$R remove a\nP=$($R render a); echo $P'
+arith_case 0 split-literal-git-subcommand 'R="git log"; $R -1'
+arith_case 2 split-evaluating-first-field 'R="declare -i"; $R n'
+arith_case 2 split-leading-blank-evaluating 'R=" declare -i"; $R n'
+arith_case 2 split-command-builtin-field 'R="command declare"; $R -i n'
+arith_case 2 split-builtin-let-field 'R="builtin let"; $R x'
+arith_case 2 split-runner-first-field 'R="env bash"; $R -c x'
+arith_case 2 split-runner-xargs-field 'R="xargs declare"; $R -i'
+arith_case 2 split-shell-first-field 'R="bash -c"; $R x'
+arith_case 2 split-later-evaluating-field 'R="node eval"; $R x'
+arith_case 2 split-only-blanks 'R="   "; $R declare -i n'
+arith_case 2 split-ifs-changed-before 'IFS=x; R="node x.mjs"; $R a'
+arith_case 2 split-in-prefix-slot $'C="5 node"; timeout $C \'echo $((unknown+1))\''
+arith_case 2 split-after-prefix 'C="node s.mjs"; nice $C a'

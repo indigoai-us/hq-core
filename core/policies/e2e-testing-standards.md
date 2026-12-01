@@ -29,4 +29,4 @@ The Ralph orchestrator's passes-detection (`core/scripts/run-project.sh`) needs 
 
 ## Related
 
-- Core Principles #4–8 in `.claude/CLAUDE.md` (Test before ship, E2E proves it, Never skip failing tests, Bugfixes require tests)
+- Core Principles #4–8 in `.claude/CLAUDE.md` (Test before ship, E2E proves it, Never skip failing tests, Risk-rated bugfix verification)

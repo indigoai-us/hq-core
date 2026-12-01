@@ -22,6 +22,7 @@ contributes:
     - hq-access
     - hq-login
     - hq-logout
+    - hq-ship
     - hq-whoami
     - idea
     - import-claude
@@ -37,7 +38,6 @@ contributes:
     - recover-session
     - restart-sessions
     - review-plan
-    - ship
     - strategize
     - sync-registry
     - tdd

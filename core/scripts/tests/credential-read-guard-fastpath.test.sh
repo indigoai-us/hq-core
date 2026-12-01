@@ -9,6 +9,11 @@
 #       (HQ_CRED_GUARD_FASTPATH=0). Any exit-code difference fails. Set
 #       CRED_GUARD_REF_HOOK to compare against another hook file instead,
 #       for example the pre-fast-path version from origin/main.
+#       The corpus runs as parallel shards (CRED_GUARD_SHARD in that test;
+#       count from CRED_GUARD_FASTPATH_JOBS, default the CPU count, 2..8).
+#       Each shard replays every fixture step in order and checks only its
+#       own cases; the shards together must check case 1..total exactly
+#       once, with one verdict line per case. [2] and [3] run meanwhile.
 #   [2] bypass attempts aimed at the fast path: case, quote and backslash
 #       splits, variables, globs, braces, links, and JSON-level tricks
 #       (\u escapes, duplicate keys, two documents, NUL bytes, non-string
@@ -41,22 +46,75 @@ trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 
 echo "[1] differential over the credential-read-guard corpus (hook bash: $HOOK_BASH)"
-rc=0
-CRED_GUARD_HOOK_BASH="$HOOK_BASH" CRED_GUARD_REF_HOOK="$REF_HOOK" CRED_GUARD_VERDICT_LOG="$TMP/verdicts" \
-  bash "$MAIN_TEST" >"$TMP/main.log" 2>&1 || rc=$?
-total=0
-diffs=0
-if [ -f "$TMP/verdicts" ]; then
+# The corpus runs as JOBS shards in parallel (CRED_GUARD_SHARD=i/JOBS in the
+# main test). Each shard runs every fixture step in order and only its own
+# cases, so each case sees the same files and environment as in one serial
+# run. Every case number 1..total must be checked by exactly one shard.
+# CRED_GUARD_FASTPATH_JOBS overrides the shard count (1 = one serial run).
+JOBS="${CRED_GUARD_FASTPATH_JOBS:-}"
+if [ -z "$JOBS" ]; then
+  # nproc honors CPU affinity; macOS has no nproc, so fall back to getconf.
+  JOBS=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
+  case "$JOBS" in ''|*[!0-9]*) JOBS=2 ;; esac
+  [ "$JOBS" -ge 2 ] || JOBS=2
+  [ "$JOBS" -le 8 ] || JOBS=8
+fi
+case "$JOBS" in ''|0|*[!0-9]*) echo "FAIL: bad CRED_GUARD_FASTPATH_JOBS '$JOBS'" >&2; exit 1 ;; esac
+pids=""
+i=0
+while [ "$i" -lt "$JOBS" ]; do
+  (
+    s0=$(date +%s)
+    src=0
+    CRED_GUARD_HOOK_BASH="$HOOK_BASH" CRED_GUARD_REF_HOOK="$REF_HOOK" \
+      CRED_GUARD_VERDICT_LOG="$TMP/verdicts.$i" CRED_GUARD_CASE_LOG="$TMP/cases.$i" \
+      CRED_GUARD_SHARD="$i/$JOBS" bash "$MAIN_TEST" >"$TMP/main.$i.log" 2>&1 || src=$?
+    printf '%s %s\n' "$src" "$(($(date +%s) - s0))" >"$TMP/shard.$i"
+  ) &
+  pids="$pids $!"
+  i=$((i + 1))
+done
+# Sections [2] and [3] run here while the shards work; [1] is scored after
+# they finish (see corpus_result below).
+corpus_result() {
+  local p rc=0 i=0 src secs total=0 diffs=0 blocked=0 want_total="" t lines times=""
+  for p in $pids; do wait "$p" || true; done
+  : >"$TMP/verdicts"
+  : >"$TMP/cases"
+  while [ "$i" -lt "$JOBS" ]; do
+    src=1; secs=?
+    [ -f "$TMP/shard.$i" ] && read -r src secs <"$TMP/shard.$i"
+    times="$times ${secs}s"
+    if [ "$src" != 0 ]; then
+      rc=1
+      echo "shard $i/$JOBS: rc=$src"
+      grep '^FAIL' "$TMP/main.$i.log" | head -20
+      tail -3 "$TMP/main.$i.log"
+    fi
+    [ -f "$TMP/verdicts.$i" ] && cat "$TMP/verdicts.$i" >>"$TMP/verdicts"
+    # Every shard walks the whole corpus, so each reports the same total.
+    t=$(sed -n 's/^total //p' "$TMP/cases.$i" 2>/dev/null)
+    if [ -z "$t" ]; then rc=1; echo "shard $i/$JOBS: no case total"
+    elif [ -z "$want_total" ]; then want_total=$t
+    elif [ "$t" != "$want_total" ]; then rc=1; echo "shard $i/$JOBS: case total $t, shard 0 had $want_total"
+    fi
+    grep -v '^total ' "$TMP/cases.$i" 2>/dev/null >>"$TMP/cases"
+    i=$((i + 1))
+  done
   total=$(wc -l <"$TMP/verdicts" | tr -d ' ')
   diffs=$(awk '$1 != $2' "$TMP/verdicts" | wc -l | tr -d ' ')
-fi
-blocked=$(awk '$2 == 2' "$TMP/verdicts" 2>/dev/null | wc -l | tr -d ' ')
-if [ "$rc" -eq 0 ] && [ "$total" -gt 400 ] && [ "$diffs" -eq 0 ]; then
-  ok "corpus: $total payloads ($blocked blocked by the reference), 0 verdict differences"
-else
-  bad "corpus: rc=$rc payloads=$total diffs=$diffs"
-  grep '^FAIL' "$TMP/main.log" | head -20
-fi
+  blocked=$(awk '$2 == 2' "$TMP/verdicts" | wc -l | tr -d ' ')
+  # Case numbers checked across shards must be exactly 1..want_total, once each.
+  lines=$(sort -n "$TMP/cases" | awk -v n="${want_total:-0}" '$1 != NR { bad = 1 } END { print (bad || NR != n) ? "gap" : NR }')
+  if [ "$lines" = gap ]; then rc=1; echo "case numbers across shards are not exactly 1..${want_total:-?} once each"; fi
+  if [ -n "$want_total" ] && [ "$total" != "$want_total" ]; then rc=1; echo "verdict lines $total != cases $want_total"; fi
+  if [ "$rc" -eq 0 ] && [ "$total" -gt 400 ] && [ "$diffs" -eq 0 ]; then
+    ok "corpus: $total payloads ($blocked blocked by the reference), 0 verdict differences ($JOBS shards:$times)"
+  else
+    bad "corpus: rc=$rc payloads=$total diffs=$diffs"
+    awk '$1 != $2' "$TMP/verdicts" | head -20
+  fi
+}
 
 # ---------------------------------------------------------------- fixtures
 FH="$TMP/home"
@@ -234,6 +292,9 @@ HQ_CRED_GUARD_FASTPATH=0 payload_bash 'git status' "$PROJ" >"$TMP/p$n"
 rm -f "$TMP/jq-ran"
 HOME="$FH" PATH="$TMP/shim:$PATH" HQ_CRED_GUARD_FASTPATH=0 "$HOOK_BASH" "$HOOK" <"$TMP/p$n" >/dev/null 2>&1
 [ -e "$TMP/jq-ran" ] && ok "HQ_CRED_GUARD_FASTPATH=0 runs the full check" || bad "HQ_CRED_GUARD_FASTPATH=0 still took the fast path"
+
+echo "[1] result (corpus shards)"
+corpus_result
 
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS: credential-read-guard-fastpath ($pass)"

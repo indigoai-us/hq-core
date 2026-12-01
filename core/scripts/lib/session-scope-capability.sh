@@ -148,31 +148,93 @@ session_scope_clear() {
   rm -f "$cap"
 }
 
+# __session_scope_is_subset_of_parent <root> <session_id> <agent_id> <parent_companies_csv>
+#   Returns 0 iff the caller's existing regular capability file holds a valid,
+#   non-empty lock set whose every recorded slug (including every member of
+#   company_slugs, regardless of feature-flag state) resolves cleanly and
+#   appears in <parent_companies_csv>.
+__session_scope_is_subset_of_parent() {
+  local root="${1:-}" sid="${2:-}" aid="${3:-}" parent_csv="${4:-}" cap result slug
+  local -a slugs
+  [ -n "$parent_csv" ] || return 1
+  cap="$(session_scope_capability_path "$root" "$sid" "$aid")" || return 1
+  [ -f "$cap" ] && [ ! -L "$cap" ] || return 1
+  result="$(jq -ser --arg sid "$sid" --arg aid "$aid" '
+      if length == 1 and (.[0] | type) == "object" then .[0]
+      else error("capability must contain one object") end
+      | select(.session_id == $sid and (.agent_id // "") == $aid)
+      | if (.company_slug | type) != "string" or (.company_slug | test("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$") | not) then error("invalid primary")
+        elif has("company_slugs") then
+          if (.company_slugs | type) == "array" and all(.company_slugs[]; type == "string" and test("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"))
+            and (.company_slugs | length) > 0 and .company_slugs[0] == .company_slug
+            and ((.company_slugs | unique | length) == (.company_slugs | length))
+            and ((.company_slug == "personal" and (.company_slugs | length) == 1)
+              or (.company_slugs | all(. != "personal"))) then
+            (.company_slugs | join(","))
+          else error("invalid company_slugs") end
+        else .company_slug end
+    ' "$cap" 2>/dev/null)" || return 1
+  [ -n "$result" ] || return 1
+  IFS=, read -r -a slugs <<< "$result"
+  [ "${#slugs[@]}" -gt 0 ] || return 1
+  for slug in "${slugs[@]}"; do
+    case "$slug" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+    if [ "$slug" != personal ]; then
+      [ -d "$root/companies/$slug" ] && [ ! -L "$root/companies/$slug" ] || return 1
+    fi
+    case ",$parent_csv," in
+      *",$slug,"*) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
 # session_scope_inherit_parent <root> <session_id> <agent_id>
 #   Pin a Task subagent's tuple to its parent's main-thread capability. Claude
 #   Code fires no SessionStart for a Task subagent, so without this the tuple is
 #   never minted and every company path is denied. The only source is the
 #   parent's validated scope-capability.json: never meta.yaml or a resolver, so a
-#   parent with no capability leaves the child unbound. An existing tuple file,
-#   valid or not, is never overwritten; the first mint pins the child, and a
-#   later parent rebind does not move it. Returns 0 only when it minted.
+#   parent with no capability leaves the child unbound. Outside SubagentStart
+#   (for example PreToolUse lazy inheritance in mandatory-scope-authorizer.sh),
+#   any existing tuple file — valid or malformed — is left untouched so
+#   malformed tuples fail closed. On SubagentStart (EVENT=SubagentStart or via
+#   session_scope_inherit_parent_subagent_start), an existing regular tuple whose
+#   lock set is a valid subset of the parent's stays untouched, while a missing,
+#   wider, other-company, or stale/malformed regular tuple is overwritten with
+#   the parent's lock set so the child never widens past its parent. Symlinks
+#   and directories are never overwritten. Returns 0 only when it minted.
 session_scope_inherit_parent() {
   local root="${1:-}" sid="${2:-}" aid="${3:-}"
   session_scope_identity_is_valid "$aid" || return 1
   session_scope_inherit_parent_session "$root" "$sid" "$aid" "$sid"
 }
 
-# session_scope_inherit_parent_session <root> <session_id> <agent_id> <parent_session_id>
+# session_scope_inherit_parent_subagent_start <root> <session_id> <agent_id>
+#   Explicit SubagentStart entry point for option (a) overwrite: overwrites a
+#   non-subset or stale regular child tuple with the parent's lock set.
+session_scope_inherit_parent_subagent_start() {
+  local root="${1:-}" sid="${2:-}" aid="${3:-}"
+  session_scope_identity_is_valid "$aid" || return 1
+  session_scope_inherit_parent_session "$root" "$sid" "$aid" "$sid" 1
+}
+
+# session_scope_inherit_parent_session <root> <session_id> <agent_id> <parent_session_id> [overwrite_non_subset]
 #   Same rule for a child the host runs under its own session id and reports
 #   with a parent session id (Grok, Codex threads): the child's tuple, with
 #   <agent_id> empty for its main thread, is minted from the parent session's
 #   main-thread capability only. A parent with no capability leaves the child
 #   unbound, and the child never gains a company the parent does not hold.
-#   The parent is proven before anything is created: a valid id, a real
-#   session folder and capability file (no symlinks), and a non-empty lock
-#   set. A parent that fails any check leaves no child folder behind.
+#   When overwrite_non_subset=1 (or EVENT=SubagentStart), an existing regular
+#   file whose validated lock set is a non-empty subset of the parent's stays
+#   untouched, and any other regular file is overwritten with the parent's lock
+#   set. Otherwise (PreToolUse and direct callers), an existing path is never
+#   overwritten. Symlinks and directories are always refused.
 session_scope_inherit_parent_session() {
-  local root="${1:-}" sid="${2:-}" aid="${3:-}" psid="${4:-}" cap parent lock companies rc=1
+  local root="${1:-}" sid="${2:-}" aid="${3:-}" psid="${4:-}" overwrite="${5:-0}" cap parent lock companies rc=1
+  if [ "$overwrite" != "1" ] && [ "${EVENT:-}" = "SubagentStart" ]; then
+    overwrite=1
+  fi
   [ -n "$root" ] && session_scope_identity_is_valid "$sid" && session_scope_identity_is_valid "$psid" || return 1
   if [ -n "$aid" ]; then
     session_scope_identity_is_valid "$aid" || return 1
@@ -182,7 +244,14 @@ session_scope_inherit_parent_session() {
   fi
   cap="$(session_scope_capability_path "$root" "$sid" "$aid")" || return 1
   parent="$(session_scope_capability_path "$root" "$psid" "")" || return 1
-  [ ! -e "$cap" ] && [ ! -L "$cap" ] || return 1
+  if [ "$overwrite" = "1" ]; then
+    [ ! -L "$cap" ] && [ ! -d "$cap" ] || return 1
+    if [ -e "$cap" ] && [ ! -f "$cap" ]; then
+      return 1
+    fi
+  else
+    [ ! -e "$cap" ] && [ ! -L "$cap" ] || return 1
+  fi
   [ -d "$root/workspace/sessions/$psid" ] && [ ! -L "$root/workspace/sessions/$psid" ] \
     && [ -f "$parent" ] && [ ! -L "$parent" ] || return 1
   [ ! -L "$root/workspace/sessions/$sid" ] || return 1
@@ -191,18 +260,25 @@ session_scope_inherit_parent_session() {
   fi
   companies="$(session_scope_read_companies "$root" "$psid" "" 2>/dev/null | awk 'NF' | paste -sd, - || true)"
   [ -n "$companies" ] || return 1
+  if [ "$overwrite" = "1" ] && [ -f "$cap" ] && __session_scope_is_subset_of_parent "$root" "$sid" "$aid" "$companies"; then
+    return 1
+  fi
   mkdir -p "$root/workspace/sessions/$sid" 2>/dev/null || return 1
   lock="$root/workspace/sessions/$sid/.company-lock-set.lock"
   __session_scope_lock_acquire "$lock" || return 1
   # Repeat the link checks under the lock, after mkdir, so a folder swapped
   # for a symlink in between is still refused.
-  if [ ! -e "$cap" ] && [ ! -L "$cap" ] && [ ! -L "$root/workspace/sessions/$sid" ] \
+  if [ ! -L "$cap" ] && [ ! -d "$cap" ] \
+    && { [ "$overwrite" = "1" ] && { [ ! -e "$cap" ] || [ -f "$cap" ]; } || [ ! -e "$cap" ]; } \
+    && [ ! -L "$root/workspace/sessions/$sid" ] \
     && [ ! -L "$root/workspace/sessions/$psid" ] && [ ! -L "$parent" ] \
     && { [ -z "$aid" ] || { [ ! -L "$root/workspace/sessions/$sid/agents" ] \
       && [ ! -L "$root/workspace/sessions/$sid/agents/$aid" ]; }; }; then
     # Re-read under the lock: the parent may have changed since the check.
     companies="$(session_scope_read_companies "$root" "$psid" "" 2>/dev/null | awk 'NF' | paste -sd, - || true)"
-    if [ -n "$companies" ] && session_scope_mint_set "$root" "$sid" "$companies" "$aid"; then
+    if [ -n "$companies" ] \
+      && { [ ! -e "$cap" ] || { [ "$overwrite" = "1" ] && ! __session_scope_is_subset_of_parent "$root" "$sid" "$aid" "$companies"; }; } \
+      && session_scope_mint_set "$root" "$sid" "$companies" "$aid"; then
       rc=0
     fi
   fi

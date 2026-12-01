@@ -35,10 +35,10 @@ payload() {
     '{tool_name: "Write", cwd: $cwd, tool_input: {file_path: ".ENV.local", content: .}}'
 }
 
+# One awk pass. Appending to a bash string in a loop is quadratic: 20000
+# lines took about 15 s under bash 3.2, most of this test's run time.
 clean_lines() {
-  local n="$1" i out=""
-  for ((i = 1; i <= n; i++)); do out="${out}CLEAN_KEY_$i=\"value\""$'\n'; done
-  printf '%s' "$out"
+  awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "CLEAN_KEY_%d=\"value\"\n", i }'
 }
 
 CLEAN="$(clean_lines 20000)"

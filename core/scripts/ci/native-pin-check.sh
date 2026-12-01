@@ -3,10 +3,28 @@
 # engine answers natively without saying what happens to that pin.
 #
 # The Rust hook engine (hq-cli crates/hq-hook) answers a hook natively only
-# when the installed script's SHA-256 is one it pins, in
-# crates/hq-hook/core-pins.json or in a pin table in crates/hq-hook/src.
-# When this repository changes a pinned file, every install on the new core
-# falls back to bash for that hook until hq-cli pins the new bytes.
+# when the installed script's SHA-256 is one it pins. When this repository
+# changes a pinned file, every install on the new core falls back to bash for
+# that hook until hq-cli pins the new bytes.
+#
+# hq-cli keeps those pins in these paths (PIN_SOURCES below), relative to the
+# hq-cli root:
+#
+#   crates/hq-hook/src/                    the engine's Rust pin tables and
+#                                          stop/precompact/native-precompact-
+#                                          compatibility.json
+#   src/lib/hook-engine/native-stop-compatibility.json
+#                                          the Stop pins, compiled into the
+#                                          engine (stop/compat.rs include_str!)
+#   src/lib/hook-engine/coverage.ts        the CLI's native-registration pin
+#                                          lists, also read by the engine build
+#   src/lib/hook-engine/adapter-core-pin.ts
+#                                          the hook-adapter-core.sh pins,
+#                                          compiled into the engine
+#                                          (adapter_core_pin.rs include_str!)
+#
+# Every source must be present and name at least one SHA-256, and the JSON
+# source must parse; otherwise the check is an input error.
 #
 # The check compares two trees: --base, the branch the pull request merges
 # into as it is now, and --head, the result of the merge (in Actions, the
@@ -37,8 +55,8 @@
 # Run locally on a branch that is up to date with main:
 #   native-pin-check.sh --repo . --base origin/main --head HEAD --pins <hq-cli>
 #
-# --pins needs crates/hq-hook/core-pins.json and crates/hq-hook/src from
-# hq-cli; a sparse checkout of those two paths is enough.
+# --pins needs the PIN_SOURCES paths from hq-cli; a sparse checkout of those
+# paths is enough.
 #
 # Exit 0: no pinned file changed, or every such change is acknowledged.
 # Exit 1: a pinned file changed with no acknowledgement.
@@ -79,8 +97,23 @@ fail_input() {
   exit 2
 }
 
-[ -f "$PINS/crates/hq-hook/core-pins.json" ] || fail_input "no crates/hq-hook/core-pins.json under $PINS; cannot read the hq-cli pin list"
-[ -d "$PINS/crates/hq-hook/src" ] || fail_input "no crates/hq-hook/src under $PINS; cannot read the hq-cli pin tables"
+# The hq-cli paths that hold the pins (see the header). The directory comes
+# first; the rest are files. The workflow fetches the same list.
+PIN_DIR="crates/hq-hook/src"
+PIN_JSON="src/lib/hook-engine/native-stop-compatibility.json"
+PIN_FILES=(
+  "$PIN_JSON"
+  "src/lib/hook-engine/coverage.ts"
+  "src/lib/hook-engine/adapter-core-pin.ts"
+)
+PIN_PATHS=("$PINS/$PIN_DIR")
+[ -d "$PINS/$PIN_DIR" ] || fail_input "no $PIN_DIR under $PINS; cannot read the hq-cli pin tables"
+for f in "${PIN_FILES[@]}"; do
+  [ -f "$PINS/$f" ] || fail_input "no $f under $PINS; cannot read the hq-cli pin list"
+  PIN_PATHS+=("$PINS/$f")
+done
+command -v jq >/dev/null 2>&1 || fail_input "jq is not installed; cannot read $PIN_JSON"
+jq -e . "$PINS/$PIN_JSON" > /dev/null 2>&1 || fail_input "$PIN_JSON under $PINS is not JSON"
 if [ -n "$BODY_FILE" ] && [ ! -r "$BODY_FILE" ]; then
   fail_input "cannot read the pull request body file $BODY_FILE"
 fi
@@ -101,18 +134,25 @@ trap 'rm -rf "$work"' EXIT
 
 # Every SHA-256 hq-cli names. The empty file's hash is never a pin.
 EMPTY_SHA256="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-if ! grep -rhoE '[0-9a-f]{64}' "$PINS/crates/hq-hook/core-pins.json" "$PINS/crates/hq-hook/src" > "$work/all-hashes"; then
-  : > "$work/all-hashes"
-fi
-grep -vxF "$EMPTY_SHA256" "$work/all-hashes" | sort -u > "$work/pins" || true
-[ -s "$work/pins" ] || fail_input "hq-cli under $PINS names no SHA-256; the pin list format may have changed"
+# Each source must name a hash of its own: one that names none means its
+# format changed, and reading the others alone would under-report pins.
+: > "$work/pins-all"
+for p in "${PIN_PATHS[@]}"; do
+  if ! grep -rhoE '[0-9a-f]{64}' "$p" > "$work/source-hashes"; then
+    : > "$work/source-hashes"
+  fi
+  grep -vxF "$EMPTY_SHA256" "$work/source-hashes" > "$work/source-pins" || true
+  [ -s "$work/source-pins" ] || fail_input "${p#"$PINS"/} under $PINS names no SHA-256; the pin list format may have changed"
+  cat "$work/source-pins" >> "$work/pins-all"
+done
+sort -u "$work/pins-all" > "$work/pins"
 
 is_pinned() { grep -qxF "$1" "$work/pins"; }
 
 # Where hq-cli names a hash, for the failure message.
 pinned_in() {
   local found line out=""
-  found="$(grep -rlF "$1" "$PINS/crates/hq-hook/core-pins.json" "$PINS/crates/hq-hook/src" 2>/dev/null || true)"
+  found="$(grep -rlF "$1" "${PIN_PATHS[@]}" 2>/dev/null || true)"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     line="${line#"$PINS"/}"

@@ -14,7 +14,7 @@
 maxTurns: 40
 
 # Spend cap in US dollars for the extract step in one run. 0 or more.
-maxBudgetUsd: 2.00
+maxBudgetUsd: 10.00
 
 # Local hour after which a scheduled (--trigger job) run does the garden step
 # only and is recorded partial with partialReason late-start. Whole hour 1-24;

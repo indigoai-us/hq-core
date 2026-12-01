@@ -4,20 +4,22 @@
 # per-child completion marker (<invocation>.<n>.done) in
 # workspace/.hook-timeout-completions once a dispatch finishes.
 #
-# The leak: a registry hook that runs through the hq-hook engine bridge gets
-# a marker for the bridge run. When the engine gave no verdict (any exit but
-# 0 or 2, for example 75 when the script hash is not pinned), the sequential
-# path took a second marker for the bash fallback and never queued the first
-# for removal, so every such event left one zero-byte file. The age-based
-# sweep only removes markers older than an hour, so until then each leaked
-# file adds to the directory that every event globs.
+# The original leak came from the hq-hook engine bridge: a bridged hook that
+# got no verdict took a second marker for the bash fallback and never queued
+# the first for removal. master-hook no longer calls the engine for registry
+# hooks (hq-cli removed `hq-hook bridge` and `bridge-plan`), so this test also
+# checks that an installed engine with a port flag on is never started and
+# that every hook runs on bash. The age-based sweep only removes markers older
+# than an hour, so until then each leaked file adds to the directory that
+# every event globs.
 #
 # Sections:
 #   [a] sequential, no engine: no marker left
-#   [b] sequential, engine gives a verdict: no marker left
-#   [c] sequential, engine exits 75 (no verdict): the bash hook runs and no
-#       marker is left, also after ten more events
-#   [d] parallel (bash 5.1 or later), engine exits 75: no marker left
+#   [b] sequential, engine installed, port flag on and a plan present: the
+#       engine is never started, both bash hooks run, no marker left, also
+#       after ten more events
+#   [c] parallel (bash 5.1 or later), same setup: same result
+#   [d] a bridge plan inherited from the parent process does not reach hooks
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
@@ -75,6 +77,7 @@ for id in "$HOOK_ID" "$PLAIN_ID"; do
 cat >/dev/null
 here="\$(cd "\$(dirname "\$0")" && pwd)"
 printf '$id\n' >> "\$here/ran.log"
+printf '$id plan=%s bin=%s\n' "\${HQ_HOOK_BRIDGE_PLAN-unset}" "\${HQ_HOOK_BRIDGE_BIN-unset}" >> "\$here/env.log"
 exit 0
 HOOK
   chmod +x "$FIX/.claude/hooks/$id.sh"
@@ -86,21 +89,20 @@ jq -nc --arg id "$HOOK_ID" --arg s ".claude/hooks/$HOOK_ID.sh" \
     {id: $pid, script: $ps, timeout: 7, gated: false, runner: "exec", args: ["PreToolUse"]}
   ]}]}}' > "$FIX/.claude/hooks/hook-registry.json"
 
-# Stub hq-hook: bridge-plan prints plan.txt; bridge exits with the code in
-# bridge-rc when that file exists (no verdict), else prints a verdict.
+# Stub hq-hook as an older engine would answer: every start is logged;
+# bridge-plan prints plan.txt and bridge prints a verdict. master-hook must
+# start it for none of them.
 cat > "$STUB" <<'STUB'
 #!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd)"
-cmd="${1:-}"
-case "$cmd" in
+printf '%s\n' "${1:-}" >> "$here/calls.log"
+case "${1:-}" in
   bridge-plan)
     [ ! -f "$here/plan.txt" ] || cat "$here/plan.txt"
     exit 0
     ;;
   bridge)
     cat >/dev/null
-    printf 'bridge\n' >> "$here/calls.log"
-    [ ! -f "$here/bridge-rc" ] || exit "$(cat "$here/bridge-rc")"
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"bridged"}}\n'
     exit 0
     ;;
@@ -121,17 +123,19 @@ run() {
   printf '%s' "$PAYLOAD" | (cd "$FIX" && env HOME="$FAKE_HOME" XDG_CACHE_HOME="$CACHE" \
     HQ_HOOK_PROFILE=standard CLAUDE_PROJECT_DIR="$FIX" HQ_ROOT="$FIX" \
     HQ_HOOK_DEDUPE=0 HQ_HOOK_TIMEOUT_SENTRY=0 HQ_FLAGS_API_URL= HQ_COMPANY_UID= \
-    "$@" "$RUN_BASH" "$FIX/.claude/hooks/master-hook.sh" PreToolUse) \
+    HQ_REPLAY_RECORDER=off "$@" "$RUN_BASH" "$FIX/.claude/hooks/master-hook.sh" PreToolUse) \
     >"$TMP/out" 2>"$TMP/err" || RC=$?
 }
-reset_logs() { rm -f "$ENGINE/calls.log" "$ENGINE/bridge-rc" "$FIX/.claude/hooks/ran.log"; }
+reset_logs() { rm -f "$ENGINE/calls.log" "$FIX/.claude/hooks/ran.log" "$FIX/.claude/hooks/env.log"; }
 ran() { # <id>: times the bash hook ran
   [ -f "$FIX/.claude/hooks/ran.log" ] || { echo 0; return; }
   grep -c "^$1\$" "$FIX/.claude/hooks/ran.log" || true
 }
-bridge_calls() {
+# Times the stub was started for bridge-plan or bridge. The replay recorder
+# (`hq-hook record`, off in run above) is a separate engine use.
+engine_starts() {
   [ -f "$ENGINE/calls.log" ] || { echo 0; return; }
-  grep -c '^bridge$' "$ENGINE/calls.log" || true
+  grep -cE '^bridge(-plan)?$' "$ENGINE/calls.log" || true
 }
 # Markers and parallel result files in the completions directory.
 left_names() {
@@ -159,40 +163,44 @@ run
   || bad "no completions directory: this host has no timeout runner, so the fixture is not exercising markers"
 no_markers "[a]"
 
-echo "[b] sequential, engine gives a verdict"
+echo "[b] sequential, engine installed with a port flag on and a plan"
 reset_logs
 run HQ_HOOK_ENGINE_BIN="$STUB"
-[ "$RC" = "0" ] && [ "$(bridge_calls)" = "1" ] && [ "$(ran "$HOOK_ID")" = "0" ] \
-  && ok "engine ran instead of the bash hook" \
-  || bad "rc=$RC bridge=$(bridge_calls) bash=$(ran "$HOOK_ID") err=$(head -c 300 "$TMP/err")"
+[ "$RC" = "0" ] && [ "$(engine_starts)" = "0" ] && [ "$(ran "$HOOK_ID")" = "1" ] && [ "$(ran "$PLAIN_ID")" = "1" ] \
+  && ok "engine never started; both bash hooks ran" \
+  || bad "rc=$RC engine=$(engine_starts) bash=$(ran "$HOOK_ID")/$(ran "$PLAIN_ID") err=$(head -c 300 "$TMP/err")"
 no_markers "[b]"
-
-echo "[c] sequential, engine exits 75 without a verdict"
-reset_logs
-echo 75 > "$ENGINE/bridge-rc"
-run HQ_HOOK_ENGINE_BIN="$STUB"
-[ "$RC" = "0" ] && [ "$(bridge_calls)" = "1" ] && [ "$(ran "$HOOK_ID")" = "1" ] \
-  && ok "engine was tried, then the bash hook ran" \
-  || bad "rc=$RC bridge=$(bridge_calls) bash=$(ran "$HOOK_ID") err=$(head -c 300 "$TMP/err")"
-no_markers "[c]"
-# Ten such events in a row, as on a machine whose engine pins lag its core.
+# Ten such events in a row, as on a machine with an older engine installed.
 for _ in 1 2 3 4 5 6 7 8 9 10; do run HQ_HOOK_ENGINE_BIN="$STUB"; done
-no_markers "[c] after ten more events"
+[ "$(engine_starts)" = "0" ] && ok "[b] engine never started in ten more events" \
+  || bad "[b] engine started $(engine_starts) time(s): $(tr '\n' ' ' < "$ENGINE/calls.log")"
+no_markers "[b] after ten more events"
 
-echo "[d] parallel, engine exits 75 without a verdict"
+echo "[c] parallel, engine installed with a port flag on and a plan"
 if [ -n "$BASH51" ]; then
   reset_logs
-  echo 75 > "$ENGINE/bridge-rc"
   RUN_BASH="$BASH51"
   run HQ_HOOK_ENGINE_BIN="$STUB" HQ_HOOK_PARALLEL=1
   RUN_BASH="$TEST_BASH"
-  [ "$RC" = "0" ] && [ "$(bridge_calls)" = "1" ] && [ "$(ran "$HOOK_ID")" = "1" ] && [ "$(ran "$PLAIN_ID")" = "1" ] \
-    && ok "engine was tried, then the bash hook ran ($BASH51)" \
-    || bad "rc=$RC bridge=$(bridge_calls) bash=$(ran "$HOOK_ID")/$(ran "$PLAIN_ID") err=$(head -c 300 "$TMP/err")"
-  no_markers "[d]"
+  [ "$RC" = "0" ] && [ "$(engine_starts)" = "0" ] && [ "$(ran "$HOOK_ID")" = "1" ] && [ "$(ran "$PLAIN_ID")" = "1" ] \
+    && ok "engine never started; both bash hooks ran ($BASH51)" \
+    || bad "rc=$RC engine=$(engine_starts) bash=$(ran "$HOOK_ID")/$(ran "$PLAIN_ID") err=$(head -c 300 "$TMP/err")"
+  no_markers "[c]"
 else
-  echo "note: no bash 5.1 or later on this host; parallel dispatch stays sequential there, covered by [c]"
+  echo "note: no bash 5.1 or later on this host; parallel dispatch stays sequential there, covered by [b]"
 fi
+
+echo "[d] a bridge plan inherited from the parent process does not reach hooks"
+reset_logs
+run HQ_HOOK_ENGINE_BIN="$STUB" HQ_HOOK_BRIDGE_PLAN="$(printf '%s\t%s' derive-trigger-facts on)" HQ_HOOK_BRIDGE_BIN="$STUB"
+if [ "$RC" = "0" ] && [ "$(ran "$PLAIN_ID")" = "1" ] \
+  && grep -qx "$PLAIN_ID plan=unset bin=unset" "$FIX/.claude/hooks/env.log" 2>/dev/null; then
+  ok "hooks see neither HQ_HOOK_BRIDGE_PLAN nor HQ_HOOK_BRIDGE_BIN"
+else
+  bad "rc=$RC env=$(tr '\n' ' ' < "$FIX/.claude/hooks/env.log" 2>/dev/null) err=$(head -c 300 "$TMP/err")"
+fi
+[ "$(engine_starts)" = "0" ] && ok "[d] engine never started" || bad "[d] engine started $(engine_starts) time(s)"
+no_markers "[d]"
 
 echo
 echo "passed: $pass  failed: $fail"

@@ -105,7 +105,7 @@ import tempfile
 import time
 from pathlib import Path
 
-DEFAULTS = {'maxTurns': 40, 'maxBudgetUsd': 2.0, 'lateStartHour': 22, 'briefWaitMinutes': 20}
+DEFAULTS = {'maxTurns': 40, 'maxBudgetUsd': 10.0, 'lateStartHour': 22, 'briefWaitMinutes': 20}
 # briefWaitMinutes is kept inside these bounds: 0 would fail every wait at once, and a wait
 # longer than the lock's stale age (LOCK_STALE_HOURS) can never be reached.
 WAIT_MINUTES_MIN, WAIT_MINUTES_MAX = 1, 180

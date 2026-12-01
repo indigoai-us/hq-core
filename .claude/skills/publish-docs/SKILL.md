@@ -26,7 +26,7 @@ There are two distinct documentation layers, and this command owns exactly one:
 | **Published docs site** | **this skill** | the standalone docs-site repo that builds and deploys to a public URL |
 
 `document-release` never reaches into a separate docs-site repo. This command is
-that missing half. `/ship` runs both, in order, as its final foreground step.
+that missing half. `/hq-ship` runs both, in order, as its final foreground step.
 
 ## When NOT to run
 
@@ -74,7 +74,7 @@ order and use the first that matches:
     docs_site.sync_skill entry in companies/manifest.yaml.)
    ```
    Exit 0. This is the expected path for companies without a public docs site,
-   and it is why `/ship` can call this unconditionally without going red.
+   and it is why `/hq-ship` can call this unconditionally without going red.
 
 Do NOT fabricate or hardcode any specific company's skill name. The only
 company-specific knowledge lives in that company's own skill/manifest.
@@ -105,7 +105,7 @@ Docs site: {published — <url> | no material change, nothing to publish | skipp
 ```
 
 If the company skill failed, surface the failure plainly — do NOT swallow it.
-When called from `/ship`, a docs-site failure is reported but does not retroact
+When called from `/hq-ship`, a docs-site failure is reported but does not retroact
 the ship's merged/deployed/smoked status (docs are not in ship's done-criteria);
 the caller decides whether to heal or hand off the docs failure.
 
@@ -118,7 +118,7 @@ the caller decides whether to heal or hand off the docs failure.
 - **Dispatcher, not implementer** — all site-specific build/publish/verify logic
   lives in the company's own skill. Keep this command generic.
 - **Clean no-op for unconfigured companies** — absence of a docs site is a
-  success, not an error, so callers (like `/ship`) stay green.
+  success, not an error, so callers (like `/hq-ship`) stay green.
 - **Anchor builds** — if you ever run a build directly, anchor it with an
   explicit absolute `cd /abs/repo && ...` (policy `hq-anchor-repo-build-cwd`);
   a green build is not proof you built the right repo.

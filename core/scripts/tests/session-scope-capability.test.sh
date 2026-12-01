@@ -146,18 +146,66 @@ session_scope_mint_set "$TMP" "sess-a" "indigo,otherco"
 assert_eq "$(PATH="$TMP/false-bin:$PATH" session_scope_read_companies "$TMP" sess-a)" "indigo" "explicit false keeps singleton lock"
 
 # Task subagents get no SessionStart, so their tuple is pinned from the parent's
-# main-thread capability on first use (feedback_284bc210).
+# main-thread capability on SubagentStart / first use (feedback_284bc210, US-024).
+# Option (a): missing, wider, other-company, or stale/corrupt regular tuples are
+# overwritten with the parent's lock set; a valid subset tuple stays untouched.
 mkdir -p "$TMP/workspace/sessions/sess-inherit"
 session_scope_mint "$TMP" "sess-inherit" "indigo"
-session_scope_inherit_parent "$TMP" "sess-inherit" "agent-C" || fail "inherit from parent capability should mint"
+session_scope_inherit_parent "$TMP" "sess-inherit" "agent-C" || fail "missing tuple should be created from parent set"
 assert_eq "$(session_scope_read "$TMP" "sess-inherit" "agent-C")" "indigo" "child inherits parent company"
 assert_eq "$(jq -r '.agent_id' "$TMP/workspace/sessions/sess-inherit/agents/agent-C/scope-capability.json")" \
   "agent-C" "inherited tuple names the child"
+# Same-company subset stays untouched.
+if session_scope_inherit_parent "$TMP" "sess-inherit" "agent-C"; then
+  fail "subset tuple matching parent must not be overwritten"
+fi
+assert_eq "$(session_scope_read "$TMP" "sess-inherit" "agent-C")" "indigo" "matching subset tuple stays"
+# Outside SubagentStart (PreToolUse lazy inherit), an existing tuple (valid or
+# malformed) is never overwritten so malformed tuples stay fail-closed.
 session_scope_mint "$TMP" "sess-inherit" "otherco"
 if session_scope_inherit_parent "$TMP" "sess-inherit" "agent-C"; then
-  fail "inherit must not overwrite an existing tuple"
+  fail "PreToolUse inherit must not overwrite an existing tuple"
 fi
-assert_eq "$(session_scope_read "$TMP" "sess-inherit" "agent-C")" "indigo" "parent rebind does not move a pinned child"
+assert_eq "$(session_scope_read "$TMP" "sess-inherit" "agent-C")" "indigo" "non-SubagentStart inherit keeps existing tuple"
+# On SubagentStart (option (a)), a tuple naming another company never survives.
+EVENT=SubagentStart session_scope_inherit_parent "$TMP" "sess-inherit" "agent-C" \
+  || fail "SubagentStart other-company tuple must be overwritten with parent lock set"
+assert_eq "$(session_scope_read "$TMP" "sess-inherit" "agent-C")" "otherco" "other-company tuple overwritten to parent company"
+assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-inherit/agents/agent-C/scope-capability.json")" \
+  '["otherco"]' "other-company tuple lock set replaced by parent"
+# Strict subset stays untouched on SubagentStart when parent holds a multi-company lock set.
+session_scope_mint "$TMP" "sess-inherit" "indigo"
+session_scope_mint_set "$TMP" "sess-inherit" "indigo,otherco"
+session_scope_mint "$TMP" "sess-inherit" "indigo" "agent-sub"
+if PATH="$TMP/true-bin:$PATH" EVENT=SubagentStart session_scope_inherit_parent "$TMP" "sess-inherit" "agent-sub"; then
+  fail "strict subset tuple must stay untouched on SubagentStart"
+fi
+assert_eq "$(PATH="$TMP/true-bin:$PATH" session_scope_read_companies "$TMP" "sess-inherit" "agent-sub" | paste -sd, -)" \
+  "indigo" "strict subset tuple keeps its narrower lock set"
+# A planted wider tuple gets overwritten on SubagentStart even when multi-company flag is off.
+session_scope_mint "$TMP" "sess-inherit" "indigo"
+session_scope_mint_set "$TMP" "sess-inherit" "indigo,otherco" "agent-wider"
+PATH="$TMP/false-bin:$PATH" session_scope_inherit_parent_subagent_start "$TMP" "sess-inherit" "agent-wider" \
+  || fail "planted wider tuple must be overwritten even with multi-company flag off"
+assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-inherit/agents/agent-wider/scope-capability.json")" \
+  '["indigo"]' "planted wider tuple overwritten to parent lock set"
+# A planted wider tuple gets overwritten when multi-company flag is on too.
+session_scope_mint_set "$TMP" "sess-inherit" "indigo,otherco" "agent-wider2"
+PATH="$TMP/true-bin:$PATH" session_scope_inherit_parent_subagent_start "$TMP" "sess-inherit" "agent-wider2" \
+  || fail "planted wider tuple must be overwritten with multi-company flag on"
+assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-inherit/agents/agent-wider2/scope-capability.json")" \
+  '["indigo"]' "planted wider tuple overwritten to parent lock set (multi on)"
+# Symlink or directory at agent capability path is still refused (never overwritten).
+mkdir -p "$TMP/workspace/sessions/sess-inherit/agents/agent-dir/scope-capability.json"
+if EVENT=SubagentStart session_scope_inherit_parent "$TMP" "sess-inherit" "agent-dir"; then
+  fail "directory at capability path must not be overwritten"
+fi
+mkdir -p "$TMP/workspace/sessions/sess-inherit/agents/agent-sym"
+ln -s "$TMP/workspace/sessions/sess-inherit/scope-capability.json" \
+  "$TMP/workspace/sessions/sess-inherit/agents/agent-sym/scope-capability.json"
+if EVENT=SubagentStart session_scope_inherit_parent "$TMP" "sess-inherit" "agent-sym"; then
+  fail "symlink at capability path must not be overwritten"
+fi
 mkdir -p "$TMP/workspace/sessions/sess-metaonly"
 printf 'company_slug: indigo\n' >"$TMP/workspace/sessions/sess-metaonly/meta.yaml"
 if session_scope_inherit_parent "$TMP" "sess-metaonly" "agent-D"; then

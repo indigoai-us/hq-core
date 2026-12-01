@@ -6,6 +6,8 @@
 set -euo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/mandatory-scope-authorizer-lib.sh"
+# Consecutive cases of these helpers run side by side (scope_case in the lib).
+scope_case_register scope_112_case scope_110_case
 
 echo "[1] bound indigo blocks cross-company Read"
 install_fixture "indigo"
@@ -1732,11 +1734,10 @@ touch "$TMP/companies/indigo/policies/a.md" "$TMP/companies/indigo/policies/b.md
   "$TMP/workspace/reports/r1.md" "$TMP/workspace/reports/r2.md" \
   "$TMP/companies/otherco/settings/x"
 scope_110_case() {
-  local expect="$1" command="$2" rc
+  local expect="$1" command="$2"
   payload="$(jq -cn --arg cwd "$TMP" --arg command "$command" \
     '{tool_name:"Bash",session_id:"sess-bound",cwd:$cwd,tool_input:{command:$command}}')"
-  rc="$(run_hook "$payload")"
-  expect_exit "$expect" "$rc" "reported shape: $(printf '%s' "$command" | tr '\n' ' ')"
+  scope_case_hook "$expect" "reported shape: $(printf '%s' "$command" | tr '\n' ' ')" - - "$payload"
 }
 # Allowed: loops over literal words, quoted heredoc text, $HOME, URLs,
 # substitutions inside echo text, globs and braces under the locked company.

@@ -97,10 +97,18 @@ done
 emit_check_json() {
   jq --arg engine "$stub_engine" '.engine = $engine'
 }
+# Hanging modes sleep in a detached child with its own stdio and wait on it.
+# A TERM from the gate's runner then ends this stub at once. A foreground sleep
+# would outlive the stub and hold the gate's command-substitution pipe open
+# for its full length, which made every timeout case wait far past its deadline.
+stub_hang() {
+  sleep "$1" </dev/null >/dev/null 2>&1 &
+  wait "$!"
+}
 if [ "${3:-}" = "--reminder" ]; then
   case "$mode" in
     reminder-timeout)
-    sleep 12
+    stub_hang 12
     printf '%s\n' 'late reminder output must not escape'
     exit 0
     ;;
@@ -142,14 +150,14 @@ case "$mode" in
     exit 3
     ;;
   hang)
-    sleep 3
+    stub_hang 3
     echo 'stub hq: hang completed unexpectedly' >&2
     exit 3
     ;;
   slow-first-then-pass)
     call_count="$(awk 'END { print NR + 0 }' "$TEST_STUB_LOG")"
     if [ "$call_count" -eq 1 ]; then
-      sleep 3
+      stub_hang 3
       echo 'stub hq: first call timed out' >&2
       exit 3
     fi
@@ -157,7 +165,7 @@ case "$mode" in
     exit 0
     ;;
   double-hang)
-    sleep 3
+    stub_hang 3
     echo 'stub hq: call timed out' >&2
     exit 3
     ;;
@@ -532,6 +540,12 @@ install_resolver "$MUTANT_FIX" "$TMP/no-hq"
 cp "$WRAP_SS" "$MUTANT_FIX/core/hooks/SessionStart/45-lanes-senior-monitor.sh"
 sed -i '/# MONITOR_TIMEOUT_MUST_STAY_QUIET/{n;s/exit 0/: # mutant removes the quiet timeout return/;}' \
   "$MUTANT_FIX/core/scripts/lib/lanes-senior-monitor.sh"
+# The real 2000ms SessionStart ceiling is timed in [2a]; the mutant only needs
+# a timeout, so it runs with a 500ms one.
+sed -i 's/session_auto_bind_run_with_timeout --capture-stderr /session_auto_bind_run_with_timeout --timeout-ms 500 --capture-stderr /' \
+  "$MUTANT_FIX/core/scripts/lib/lanes-senior-monitor.sh"
+grep -q -- '--timeout-ms 500 --capture-stderr' "$MUTANT_FIX/core/scripts/lib/lanes-senior-monitor.sh" \
+  || fail "sessionstart_timeout_quiet mutant could not shorten the SessionStart ceiling"
 rm -rf "$TMP/mutant-cache"
 reset_stub hang
 run_reminder "$MUTANT_FIX/core/hooks/SessionStart/45-lanes-senior-monitor.sh" SessionStart claude \
@@ -545,24 +559,38 @@ fi
 reset_stub active-a
 
 echo "[2ab] UserPromptSubmit reminder timeout is quiet and does not cache"
+# The prompt path's real ceiling is 8000ms. Waiting it out twice cost 16s, so
+# these cases run a fixture copy whose only change is a 1000ms ceiling. The
+# quiet-timeout branch does not depend on the ceiling's value.
+make_fast_ups_fixture() {
+  local root="$1"
+  make_gate_fixture "$root" "$TMP/no-hq"
+  mkdir -p "$root/core/hooks/UserPromptSubmit"
+  cp "$WRAP_UPS" "$root/core/hooks/UserPromptSubmit/45-lanes-senior-monitor.sh"
+  sed 's/session_auto_bind_run_with_timeout --timeout-ms 8000 /session_auto_bind_run_with_timeout --timeout-ms 1000 /' \
+    "$REMINDER_SRC" > "$root/core/scripts/lib/lanes-senior-monitor.sh"
+  grep -q -- '--timeout-ms 1000 ' "$root/core/scripts/lib/lanes-senior-monitor.sh" \
+    || { echo "make_fast_ups_fixture: could not shorten the prompt ceiling" >&2; exit 1; }
+}
+REMINDER_FAST_FIX="$TMP/reminder-timeout-fast"
+make_fast_ups_fixture "$REMINDER_FAST_FIX"
 REMINDER_TIMEOUT_CACHE="$TMP/reminder-timeout-cache"
 rm -rf "$REMINDER_TIMEOUT_CACHE"
 reset_stub reminder-timeout
-run_reminder "$WRAP_UPS" UserPromptSubmit claude "$REMINDER_TIMEOUT_CACHE"
+run_reminder "$REMINDER_FAST_FIX/core/hooks/UserPromptSubmit/45-lanes-senior-monitor.sh" \
+  UserPromptSubmit claude "$REMINDER_TIMEOUT_CACHE" "$REMINDER_FAST_FIX"
 [ "$RRC" = "0" ] && pass "UserPromptSubmit reminder timeout exits 0" \
   || fail "UserPromptSubmit reminder timeout rc=$RRC stderr=$RERR"
 assert_empty "$ROUT" "UserPromptSubmit reminder timeout output"
 assert_empty "$RERR" "UserPromptSubmit reminder timeout stderr"
+contains "$(cat "$STUB_LOG")" 'runners monitor-check --reminder' \
+  && pass "UserPromptSubmit reminder timeout came from the reminder call" \
+  || fail "UserPromptSubmit reminder timeout never reached the reminder call"
 [ -z "$(monitor_cache_file "$REMINDER_TIMEOUT_CACHE")" ] && pass "UserPromptSubmit reminder timeout does not write monitor cache" \
   || fail "UserPromptSubmit reminder timeout wrote monitor cache"
 
-REMINDER_TIMEOUT_MUTANT_FIX="$TMP/reminder-timeout-mutant"
-mkdir -p "$REMINDER_TIMEOUT_MUTANT_FIX"
-cp -R "$FIX/." "$REMINDER_TIMEOUT_MUTANT_FIX/"
-mkdir -p "$REMINDER_TIMEOUT_MUTANT_FIX/core/hooks/UserPromptSubmit"
-cp "$WRAP_UPS" "$REMINDER_TIMEOUT_MUTANT_FIX/core/hooks/UserPromptSubmit/45-lanes-senior-monitor.sh"
-cp "$REMINDER_SRC" "$REMINDER_TIMEOUT_MUTANT_FIX/core/scripts/lib/lanes-senior-monitor.sh"
-install_resolver "$REMINDER_TIMEOUT_MUTANT_FIX" "$TMP/no-hq"
+REMINDER_TIMEOUT_MUTANT_FIX="$TMP/reminder-timeout-quiet-mutant"
+make_fast_ups_fixture "$REMINDER_TIMEOUT_MUTANT_FIX"
 sed -i '/# REMINDER_TIMEOUT_MUST_STAY_QUIET/{n;s/exit 0/: # mutant removes the quiet reminder timeout return/;}' \
   "$REMINDER_TIMEOUT_MUTANT_FIX/core/scripts/lib/lanes-senior-monitor.sh"
 rm -rf "$TMP/reminder-timeout-mutant-cache"
@@ -1112,9 +1140,53 @@ if contains "$(cat "$STUB_LOG")" '--engine codex'; then fail "mutation engine_fo
 TIMEOUT_TEST="$TMP/timeout-test.sh"
 cp "$STOP_SRC" "$TIMEOUT_TEST"
 sed -i 's/LANES_MONITOR_CHECK_TIMEOUT_SECONDS=12/LANES_MONITOR_CHECK_TIMEOUT_SECONDS=1/' "$TIMEOUT_TEST"
-echo "[3] every exit path is classified on Perl and POSIX-watchdog paths"
-for path_label in perl watchdog; do
-  if [ "$path_label" = perl ]; then gate_path="$PATH_WITH_PERL"; else gate_path="$PATH_WITH_WATCHDOG"; fi
+
+# The timeout cases below spend their time waiting out real deadlines, so they
+# run as parallel groups. Each group gets its own stub mode, call log and env
+# log, and its own copies of any PATH fixture it writes; the gate under test
+# keeps no other shared state. A group's output and failure count are joined
+# in a fixed order, and a group that dies before reporting fails the suite.
+PAR_GROUPS=()
+start_group() {
+  local name="$1" dir="$TMP/par-$1"
+  shift
+  mkdir -p "$dir"
+  (
+    STUB_MODE_FILE="$dir/stub-mode"
+    STUB_LOG="$dir/stub-args.log"
+    STUB_ENV_LOG="$dir/stub-env.log"
+    export TEST_STUB_MODE_FILE="$STUB_MODE_FILE" TEST_STUB_LOG="$STUB_LOG" TEST_STUB_ENV_LOG="$STUB_ENV_LOG"
+    : > "$STUB_LOG"
+    : > "$STUB_ENV_LOG"
+    FAIL=0
+    "$@"
+    printf '%s\n' "$FAIL" > "$dir/fail-count"
+  ) > "$dir/out" 2>&1 &
+  PAR_GROUPS+=("$name:$!")
+}
+join_groups() {
+  local entry name pid count
+  for entry in "${PAR_GROUPS[@]}"; do
+    name="${entry%%:*}"
+    pid="${entry#*:}"
+    wait "$pid" || fail "parallel group $name exited non-zero"
+    cat "$TMP/par-$name/out"
+    count="$(cat "$TMP/par-$name/fail-count" 2>/dev/null || true)"
+    case "$count" in
+      ''|*[!0-9]*) fail "parallel group $name did not report a result" ;;
+      *) FAIL=$((FAIL + count)) ;;
+    esac
+  done
+  PAR_GROUPS=()
+}
+
+gate_path_for() {
+  if [ "$1" = perl ]; then printf '%s' "$PATH_WITH_PERL"; else printf '%s' "$PATH_WITH_WATCHDOG"; fi
+}
+
+timeout_exit_classification() {
+  local path_label="$1" gate_path exit_code
+  gate_path="$(gate_path_for "$path_label")"
 
   reset_stub pass
   run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$gate_path" claude
@@ -1145,6 +1217,11 @@ for path_label in perl watchdog; do
     assert_not_contains "$DERR" 'timed out' "$path_label exit $exit_code is not a timeout"
     [ "$(stub_call_count)" = "1" ] && pass "$path_label exit $exit_code calls hq once" || fail "$path_label exit $exit_code call count=$(stub_call_count)"
   done
+}
+
+timeout_deadlines() {
+  local path_label="$1" gate_path program real
+  gate_path="$(gate_path_for "$path_label")"
 
   reset_stub slow-first-then-pass
   run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$gate_path" claude
@@ -1159,38 +1236,38 @@ for path_label in perl watchdog; do
   assert_not_contains "$DOUT$DERR" 'Repair or update hq-cli' "$path_label timeout repair wording"
   [ "$(stub_call_count)" = "2" ] && pass "$path_label double timeout calls hq twice" || fail "$path_label double timeout call count=$(stub_call_count)"
 
-  TIMEOUT_LOG="$TMP/timeout-invoked.log"
-  cat > "$TMP/timeout" <<'SH'
+  TIMEOUT_LOG="$TMP/timeout-invoked-$path_label.log"
+  cat > "$TMP/timeout-$path_label" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' invoked >> "$TIMEOUT_LOG"
 exit 99
 SH
-  chmod +x "$TMP/timeout"
-  WITH_TIMEOUT="$TMP/with-timeout-bin"
+  chmod +x "$TMP/timeout-$path_label"
+  WITH_TIMEOUT="$TMP/with-timeout-bin-$path_label"
   mkdir -p "$WITH_TIMEOUT"
   for program in awk bash cat date env grep head jq mktemp rm sleep tr; do
     real="$(command -v "$program" 2>/dev/null || true)"
     [ -n "$real" ] && ln -sf "$real" "$WITH_TIMEOUT/$program"
   done
   ln -sf "$BIN/hq" "$WITH_TIMEOUT/hq"
-  ln -sf "$TMP/timeout" "$WITH_TIMEOUT/timeout"
+  ln -sf "$TMP/timeout-$path_label" "$WITH_TIMEOUT/timeout"
   if [ "$path_label" = perl ]; then ln -sf "$(command -v perl)" "$WITH_TIMEOUT/perl"; fi
   export TIMEOUT_LOG
   : > "$TIMEOUT_LOG"
   reset_stub pass
   run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$WITH_TIMEOUT" claude
   [ "$DRC" = "0" ] && [ ! -s "$TIMEOUT_LOG" ] && pass "$path_label ignores timeout binary on PATH"     || fail "$path_label invoked timeout binary or failed (rc=$DRC log=$(cat "$TIMEOUT_LOG"))"
-done
+}
 
-for engine in codex grok; do
+timeout_engine_double_hang() {
+  local engine="$1"
   reset_stub double-hang
   run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$PATH_WITH_PERL" "$engine"
   [ "$DRC" = "3" ] && pass "$engine double timeout keeps non-blocking exit 3" || fail "$engine timeout rc=$DRC"
   assert_empty "$DOUT" "$engine double timeout stdout"
   assert_contains "$DERR" 'timed out twice (1s each)' "$engine double timeout warning"
-done
+}
 
-echo "[3aa] Perl TERM-ignore child is killed after the grace period"
 TERM_IGNORE_HQ="$TMP/hq-term-ignore"
 cat > "$TERM_IGNORE_HQ" <<'SH'
 #!/usr/bin/perl
@@ -1202,7 +1279,9 @@ open my $calls_file, '<', $ENV{TEST_STUB_LOG} or die $!;
 my @calls = <$calls_file>;
 close $calls_file;
 if (@calls == 1) {
-  sleep 10;
+  # Outlives the 1s deadline + 0.5s grace, and the perl_wnohang mutation's
+  # 2500ms red threshold, so that mutation cannot finish early.
+  sleep 3;
   exit 0;
 }
 print qq({"ok":true,"action":"monitor-check","session_id":"senior-1","engine":"claude","active_lane_ids":[],"covered_lane_ids":[],"uncovered_lane_ids":[]}\n);
@@ -1216,22 +1295,15 @@ for program in awk bash cat date env grep head jq mktemp perl rm sleep tr; do
   [ -n "$real" ] && ln -s "$real" "$TERM_IGNORE_BIN/$program"
 done
 ln -s "$TERM_IGNORE_HQ" "$TERM_IGNORE_BIN/hq"
-reset_stub term-ignore
-TIME_START="$(test_now_ms)"
-run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$TERM_IGNORE_BIN" claude
-TIME_END="$(test_now_ms)"
-TIME_ELAPSED=$((TIME_END - TIME_START))
-[ "$DRC" = "0" ] && assert_empty "$DERR" "TERM-ignore first call retry warning"
-[ "$(stub_call_count)" = "2" ] && pass "TERM-ignore first call is retried once" || fail "TERM-ignore call count=$(stub_call_count)"
-[ "$TIME_ELAPSED" -lt 2500 ] && pass "TERM-ignore child is killed within deadline + grace + 1s (${TIME_ELAPSED}ms)"   || fail "TERM-ignore child exceeded deadline + grace + 1s (${TIME_ELAPSED}ms)"
 
-echo "[3aa2] POSIX watchdog KILLs a TERM-ignoring child, retries, then fails open"
 WATCHDOG_TERM_IGNORE_HQ="$TMP/hq-watchdog-term-ignore"
 cat > "$WATCHDOG_TERM_IGNORE_HQ" <<'SH'
 #!/usr/bin/env bash
 trap '' TERM
 printf '%s\n' "$*" >> "$TEST_STUB_LOG"
-exec sleep 10
+# Outlives the 1s deadline + 1s grace per attempt. Two unkilled attempts take
+# 7s, past the watchdog_kill mutation's 6500ms red threshold.
+exec sleep 3.5
 SH
 chmod +x "$WATCHDOG_TERM_IGNORE_HQ"
 WATCHDOG_TERM_IGNORE_BIN="$TMP/watchdog-term-ignore-bin"
@@ -1241,89 +1313,129 @@ for program in awk bash cat date env grep head jq mktemp rm sleep tr; do
   [ -n "$real" ] && ln -s "$real" "$WATCHDOG_TERM_IGNORE_BIN/$program"
 done
 ln -s "$WATCHDOG_TERM_IGNORE_HQ" "$WATCHDOG_TERM_IGNORE_BIN/hq"
-reset_stub term-ignore
-TIME_START="$(test_now_ms)"
-run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$WATCHDOG_TERM_IGNORE_BIN" claude
-TIME_END="$(test_now_ms)"
-TIME_ELAPSED=$((TIME_END - TIME_START))
-[ "$DRC" = "0" ] && pass "POSIX TERM-ignore double timeout fails open" || fail "POSIX TERM-ignore rc=$DRC stderr=$DERR"
-assert_contains "$DERR" 'timed out twice (1s each)' "POSIX TERM-ignore double timeout warning"
-[ "$(stub_call_count)" = "2" ] && pass "POSIX TERM-ignore timeout retries exactly once" || fail "POSIX TERM-ignore call count=$(stub_call_count)"
-[ "$TIME_ELAPSED" -lt 6500 ] && pass "POSIX TERM-ignore child is killed within deadline + grace + scheduler margin (${TIME_ELAPSED}ms)" \
-  || fail "POSIX TERM-ignore child exceeded deadline + grace + 1s per attempt (${TIME_ELAPSED}ms)"
 
-WATCHDOG_KILL_MUT="$TMP/mutation-watchdog-kill.sh"
-cp "$TIMEOUT_TEST" "$WATCHDOG_KILL_MUT"
-sed -i 's/kill -KILL "\$child"/:/' "$WATCHDOG_KILL_MUT"
-reset_stub term-ignore
-TIME_START="$(test_now_ms)"
-run_direct "$WATCHDOG_KILL_MUT" "$PAYLOAD_PASS" "$WATCHDOG_TERM_IGNORE_BIN" claude
-TIME_END="$(test_now_ms)"
-TIME_ELAPSED=$((TIME_END - TIME_START))
-if [ "$TIME_ELAPSED" -ge 6500 ] && [ "$DRC" = "0" ] \
-  && contains "$DERR" 'timed out twice (1s each)' && [ "$(stub_call_count)" = "2" ]; then
-  echo "MUTATION_RED: watchdog_kill / TERM-ignore child exceeded deadline + grace + 1s per attempt ($TIME_ELAPSED ms)"
-  pass "watchdog_kill escalation mutation"
-else
-  fail "mutation watchdog_kill did not turn the timeout bound red ($TIME_ELAPSED ms)"
-fi
+perl_term_ignore() {
+  echo "[3aa] Perl TERM-ignore child is killed after the grace period"
+  reset_stub term-ignore
+  TIME_START="$(test_now_ms)"
+  run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$TERM_IGNORE_BIN" claude
+  TIME_END="$(test_now_ms)"
+  TIME_ELAPSED=$((TIME_END - TIME_START))
+  [ "$DRC" = "0" ] && pass "TERM-ignore retry passes" || fail "TERM-ignore rc=$DRC stderr=$DERR"
+  assert_empty "$DERR" "TERM-ignore first call retry warning"
+  [ "$(stub_call_count)" = "2" ] && pass "TERM-ignore first call is retried once" || fail "TERM-ignore call count=$(stub_call_count)"
+  [ "$TIME_ELAPSED" -lt 2500 ] && pass "TERM-ignore child is killed within deadline + grace + 1s (${TIME_ELAPSED}ms)"   || fail "TERM-ignore child exceeded deadline + grace + 1s (${TIME_ELAPSED}ms)"
+}
 
-reset_stub blocked
-run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$PATH_WITH_HQ" claude
-assert_contains "$DOUT" '"decision":"block"' "exit 2 still blocks"
-[ "$(stub_call_count)" = "1" ] && pass "exit 2 does not retry" || fail "exit-2 call count=$(stub_call_count)"
+posix_term_ignore() {
+  echo "[3aa2] POSIX watchdog KILLs a TERM-ignoring child, retries, then fails open"
+  reset_stub term-ignore
+  TIME_START="$(test_now_ms)"
+  run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$WATCHDOG_TERM_IGNORE_BIN" claude
+  TIME_END="$(test_now_ms)"
+  TIME_ELAPSED=$((TIME_END - TIME_START))
+  [ "$DRC" = "0" ] && pass "POSIX TERM-ignore double timeout fails open" || fail "POSIX TERM-ignore rc=$DRC stderr=$DERR"
+  assert_contains "$DERR" 'timed out twice (1s each)' "POSIX TERM-ignore double timeout warning"
+  [ "$(stub_call_count)" = "2" ] && pass "POSIX TERM-ignore timeout retries exactly once" || fail "POSIX TERM-ignore call count=$(stub_call_count)"
+  [ "$TIME_ELAPSED" -lt 6500 ] && pass "POSIX TERM-ignore child is killed within deadline + grace + scheduler margin (${TIME_ELAPSED}ms)" \
+    || fail "POSIX TERM-ignore child exceeded deadline + grace + 1s per attempt (${TIME_ELAPSED}ms)"
 
-echo "[3ab] required timeout mutations are detected"
-MARKER_MUT="$TMP/mutation-perl-marker.sh"
-cp "$TIMEOUT_TEST" "$MARKER_MUT"
-sed -i '/if (open my \$marker_file/,/^[[:space:]]*}/d' "$MARKER_MUT"
-reset_stub double-hang
-run_direct "$MARKER_MUT" "$PAYLOAD_PASS" "$PATH_WITH_PERL" claude
-if [ "$(stub_call_count)" = "1" ] && contains "$DERR" 'exited 124'; then
-  echo "MUTATION_RED: perl_deadline_marker / deadline marker write removed"
-  pass "perl_deadline_marker"
-else
-  fail "mutation perl_deadline_marker did not turn the suite red (calls=$(stub_call_count) stderr=$DERR)"
-fi
+  reset_stub blocked
+  run_direct "$TIMEOUT_TEST" "$PAYLOAD_PASS" "$PATH_WITH_HQ" claude
+  assert_contains "$DOUT" '"decision":"block"' "exit 2 still blocks"
+  [ "$(stub_call_count)" = "1" ] && pass "exit 2 does not retry" || fail "exit-2 call count=$(stub_call_count)"
+}
 
-WNOHANG_MUT="$TMP/mutation-perl-wnohang.sh"
-cp "$TIMEOUT_TEST" "$WNOHANG_MUT"
-sed -i 's/POSIX::WNOHANG()/0/' "$WNOHANG_MUT"
-reset_stub term-ignore
-TIME_START="$(test_now_ms)"
-run_direct "$WNOHANG_MUT" "$PAYLOAD_PASS" "$TERM_IGNORE_BIN" claude
-TIME_END="$(test_now_ms)"
-TIME_ELAPSED=$((TIME_END - TIME_START))
-if [ "$TIME_ELAPSED" -ge 2500 ]; then
-  echo "MUTATION_RED: perl_wnohang / blocking wait exceeded the timeout bound ($TIME_ELAPSED ms)"
-  pass "perl_wnohang"
-else
-  fail "mutation perl_wnohang did not violate the timeout bound ($TIME_ELAPSED ms)"
-fi
+mutation_watchdog_kill() {
+  echo "[3ab] required timeout mutations are detected"
+  local mut="$TMP/mutation-watchdog-kill.sh"
+  cp "$TIMEOUT_TEST" "$mut"
+  sed -i 's/kill -KILL "\$child"/:/' "$mut"
+  reset_stub term-ignore
+  TIME_START="$(test_now_ms)"
+  run_direct "$mut" "$PAYLOAD_PASS" "$WATCHDOG_TERM_IGNORE_BIN" claude
+  TIME_END="$(test_now_ms)"
+  TIME_ELAPSED=$((TIME_END - TIME_START))
+  if [ "$TIME_ELAPSED" -ge 6500 ] && [ "$DRC" = "0" ] \
+    && contains "$DERR" 'timed out twice (1s each)' && [ "$(stub_call_count)" = "2" ]; then
+    echo "MUTATION_RED: watchdog_kill / TERM-ignore child exceeded deadline + grace + 1s per attempt ($TIME_ELAPSED ms)"
+    pass "watchdog_kill escalation mutation"
+  else
+    fail "mutation watchdog_kill did not turn the timeout bound red ($TIME_ELAPSED ms)"
+  fi
+}
 
-EXIT124_MUT="$TMP/mutation-perl-infers-124.sh"
-cp "$TIMEOUT_TEST" "$EXIT124_MUT"
-sed -i '/# PERL_CALL_RETURN/a\    case "$?" in 124) : > "$marker" 2>/dev/null || true ;; esac' "$EXIT124_MUT"
-reset_stub exit-124
-run_direct "$EXIT124_MUT" "$PAYLOAD_PASS" "$PATH_WITH_PERL" claude
-if [ "$(stub_call_count)" = "2" ] || contains "$DERR" 'timed out twice'; then
-  echo "MUTATION_RED: perl_exit_124_marker / child exit 124 must not write timeout marker"
-  pass "perl_exit_124_marker"
-else
-  fail "mutation perl_exit_124_marker did not turn the suite red"
-fi
+mutation_perl_marker_and_exit_124() {
+  local mut="$TMP/mutation-perl-marker.sh"
+  cp "$TIMEOUT_TEST" "$mut"
+  sed -i '/if (open my \$marker_file/,/^[[:space:]]*}/d' "$mut"
+  reset_stub double-hang
+  run_direct "$mut" "$PAYLOAD_PASS" "$PATH_WITH_PERL" claude
+  if [ "$(stub_call_count)" = "1" ] && contains "$DERR" 'exited 124'; then
+    echo "MUTATION_RED: perl_deadline_marker / deadline marker write removed"
+    pass "perl_deadline_marker"
+  else
+    fail "mutation perl_deadline_marker did not turn the suite red (calls=$(stub_call_count) stderr=$DERR)"
+  fi
 
-TIMEOUT_MUT="$TMP/mutation-double-timeout.sh"
-cp "$TIMEOUT_TEST" "$TIMEOUT_MUT"
-sed -i '/# INNER_TIMEOUT_MUST_NOT_BLOCK_RETURN/{n;s/exit 0/gate_error "$detail"; exit "$rc"/;}' "$TIMEOUT_MUT"
-reset_stub double-hang
-run_direct "$TIMEOUT_MUT" "$PAYLOAD_PASS" "$PATH_WITH_HQ" claude
-if contains "$DOUT" '"decision":"block"'; then
-  echo "MUTATION_RED: inner_timeout / double-timeout fail-open return"
-  pass "inner_timeout_guard"
-else
-  fail "mutation inner_timeout did not turn the double timeout into a block"
-fi
+  mut="$TMP/mutation-perl-infers-124.sh"
+  cp "$TIMEOUT_TEST" "$mut"
+  sed -i '/# PERL_CALL_RETURN/a\    case "$?" in 124) : > "$marker" 2>/dev/null || true ;; esac' "$mut"
+  reset_stub exit-124
+  run_direct "$mut" "$PAYLOAD_PASS" "$PATH_WITH_PERL" claude
+  if [ "$(stub_call_count)" = "2" ] || contains "$DERR" 'timed out twice'; then
+    echo "MUTATION_RED: perl_exit_124_marker / child exit 124 must not write timeout marker"
+    pass "perl_exit_124_marker"
+  else
+    fail "mutation perl_exit_124_marker did not turn the suite red"
+  fi
+}
+
+mutation_perl_wnohang() {
+  local mut="$TMP/mutation-perl-wnohang.sh"
+  cp "$TIMEOUT_TEST" "$mut"
+  sed -i 's/POSIX::WNOHANG()/0/' "$mut"
+  reset_stub term-ignore
+  TIME_START="$(test_now_ms)"
+  run_direct "$mut" "$PAYLOAD_PASS" "$TERM_IGNORE_BIN" claude
+  TIME_END="$(test_now_ms)"
+  TIME_ELAPSED=$((TIME_END - TIME_START))
+  if [ "$TIME_ELAPSED" -ge 2500 ]; then
+    echo "MUTATION_RED: perl_wnohang / blocking wait exceeded the timeout bound ($TIME_ELAPSED ms)"
+    pass "perl_wnohang"
+  else
+    fail "mutation perl_wnohang did not violate the timeout bound ($TIME_ELAPSED ms)"
+  fi
+}
+
+mutation_inner_timeout() {
+  local mut="$TMP/mutation-double-timeout.sh"
+  cp "$TIMEOUT_TEST" "$mut"
+  sed -i '/# INNER_TIMEOUT_MUST_NOT_BLOCK_RETURN/{n;s/exit 0/gate_error "$detail"; exit "$rc"/;}' "$mut"
+  reset_stub double-hang
+  run_direct "$mut" "$PAYLOAD_PASS" "$PATH_WITH_HQ" claude
+  if contains "$DOUT" '"decision":"block"'; then
+    echo "MUTATION_RED: inner_timeout / double-timeout fail-open return"
+    pass "inner_timeout_guard"
+  else
+    fail "mutation inner_timeout did not turn the double timeout into a block"
+  fi
+}
+
+echo "[3] every exit path is classified on Perl and POSIX-watchdog paths"
+start_group perl-exits timeout_exit_classification perl
+start_group perl-deadlines timeout_deadlines perl
+start_group watchdog-exits timeout_exit_classification watchdog
+start_group watchdog-deadlines timeout_deadlines watchdog
+start_group codex-double-hang timeout_engine_double_hang codex
+start_group grok-double-hang timeout_engine_double_hang grok
+start_group perl-term-ignore perl_term_ignore
+start_group posix-term-ignore posix_term_ignore
+start_group mutation-watchdog-kill mutation_watchdog_kill
+start_group mutation-perl-marker mutation_perl_marker_and_exit_124
+start_group mutation-perl-wnohang mutation_perl_wnohang
+start_group mutation-inner-timeout mutation_inner_timeout
+join_groups
 
 REM_MUT="$TMP/mutation-reminder.sh"
 cp "$REMINDER_SRC" "$REM_MUT"

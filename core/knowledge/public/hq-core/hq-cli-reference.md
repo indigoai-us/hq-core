@@ -6,6 +6,7 @@ tags: [hq-cli, commands, reference, generated]
 relates_to: [knowledge/public/hq-core/hq-sync-model.md, knowledge/public/hq-core/work-mesh-live.md, knowledge/public/hq-core/quick-reference.md]
 verified_against:
   - indigoai-us/hq-cli@dfe49a4872b94a82c84842e5272d3a859044a8a0 (2026-09-27)
+  - indigoai-us/hq-cli@5.345.273 (2026-12-01, Hook engine section only)
 ---
 
 # hq CLI command reference
@@ -543,16 +544,120 @@ These roots are registered with `hidden: true` and are not a stable public surfa
 | `hq daemon migrate` | List the older HQ background units the daemon would take over; --apply takes them over |
 ## Native hook engine (`hq-hook`)
 
-`hq-cli` ships the compiled `hq-hook` engine under `~/.hq/bin/hq-hook/<version>/` with a `stable` link. When `core.next` is enabled, `hq reindex` switches supported host events (`Claude Code`, `Codex`, `Grok Build`) per event to `hq-hook run --host <host> <Event> --hq-root <root>` once every required evaluator and `master-hook:<Event>` is claimed.
+Checked against `@indigoai-us/hq-cli` 5.345.273 (2026-12-01). The rest of this
+file is still the 5.247.0 listing.
 
-| Command or switch | Purpose |
+HQ hooks can be answered by a native executable, `hq-hook`, which the CLI
+installs at `~/.hq/bin/hq-hook/<version>/` with a `stable` link. There is no
+`hq hook` command: the CLI commands below install, register, check and repair
+the engine, and the hosts call `hq-hook` directly.
+
+### `hq reindex` and hook registration
+
+`hq reindex` reconciles HQ's hook entries for Claude Code, Codex and Grok
+Build each time it runs. In the user-scope Claude Code and Codex files, HQ's
+entry keeps its position, so the user's own entries keep theirs.
+
+| Flag state | What `hq reindex` registers |
 |---|---|
-| `hq reindex` | Reconcile host hook registrations for Claude Code, Codex, and Grok Build; switches covered events to `hq-hook` when `core.next` is enabled, or restores shell registrations when `core.next` is off |
-| `hq doctor` | Report, per host and per event, which core each registration calls and whether a kill switch is active |
-| `hq doctor --only hook-engine` | Verify the pinned `hq-hook` binary installation |
-| `hq core hook-engine-path [--repair]` | Print the resolved `hq-hook` executable path without network access, or rebuild a damaged pinned copy |
-| `HQ_CORE_NEXT=off` or `~/.hq/state/core-next.off` | Immediately route direct `core.next` hook registrations back to the shell dispatcher without reindexing |
-| `HQ_HOOK_ENGINE=off` or `~/.hq/hook-engine.off` | Immediately bypass `hq-hook` across both direct registrations and per-hook bridging |
+| `hook-engine-launcher` off, `core.next` off | The shell hooks, as before. |
+| `hook-engine-launcher` on, engine installed | The version-pinned `hq-hook` executable, which starts the shell dispatcher itself. Codex on Windows gets a `commandWindows` entry. |
+| `core.next` on | `~/.hq/bin/hq-hook/stable/<binary> run --host <claude\|codex\|grok> <Event> --hq-root <root>`, one event at a time. `stable` is a link to the pinned engine of the running CLI, so a release moves the link and leaves the registration text unchanged. An event that does not qualify keeps its shell entry. |
+
+With `core.next` on, an event moves only when all of these hold: the engine
+for this CLI is installed and runs; it lists every evaluator the event needs;
+it covers every hook the shell dispatcher runs for that event in this HQ root;
+each shell script it stands in for is a revision it accepts (SHA-256 of the
+file); and a passing host canary exists for this engine version and this
+root's policy gate. If the engine check fails, `hq reindex` prints one warning
+and keeps the shell entries.
+
+| Option | Description |
+|---|---|
+| `--repo-root <path>` | HQ root to operate on (defaults to the current directory). |
+| `--from-hook` | Called from a lifecycle hook: never wait on the per-root lock; skip this run if a sync holds it. Same as `--lock-timeout 0`. |
+| `--lock-timeout <seconds>` | Bound the wait for the per-root lock. `0` refuses at once; omitted waits. |
+| `--skip-host-canary-gate` | With `core.next` on, switch events without a current passing host canary. Prints a warning. Same as `HQ_SKIP_HOST_CANARY_GATE=1`. |
+
+### Rolling back
+
+Two rollback paths are supported:
+
+| Path | How it works |
+|---|---|
+| Per-port flag override (no reinstall) | An HQ administrator turns off a specific hook port (`hook-engine-port-<hook-id>`) for one person or workspace through the flag control plane (`hq-flag-admin`). The machine refreshes its flag snapshot within 30 seconds (or immediately on `hq whoami`), and the override takes effect on the next hook call. |
+| Reinstall the previous CLI version from npm (macOS and Windows) | Previous `@indigoai-us/hq-cli` releases remain published on npm. Reinstalling `@indigoai-us/hq-cli@<prev-version>` moves the `~/.hq/bin/hq-hook/stable` link back to that version during install (close active agent sessions first on Windows). Run `hq --version` and `hq doctor` afterward to confirm. |
+
+### `hq doctor` hook checks
+
+`hq doctor` writes nothing unless `--fix`, `--fix-jq` or `--sweep-temp-homes`
+is given.
+
+| Family (`--only <id>`) | What it checks |
+|---|---|
+| `hooks` | `.claude/settings.json` is present and valid and registers the required events; Codex and Grok Build hook wiring; stray, duplicate and unregistered hook entries; whether hooks ran in this session. |
+| `hook-engine` | The pinned `hq-hook` for this CLI version is installed and undamaged. |
+| `jq` | The `jq` the shell hooks need is on PATH. `hq doctor --fix-jq` installs it on Windows. |
+| `fixtures` | Hook test fixtures against the registered hooks, including fixtures whose hook is no longer registered. |
+| `replay-recorder` | Whether the hook replay recorder is on and what it holds. |
+| `machine-checks` | The last result of each scheduled machine check. |
+
+A run without `--only` adds a "Hook core per host" (`host-core`) section after
+`hooks`, reporting per host and per event which core each registration calls
+and why (including `fleet-hook-core:<profile>` for HQ Fleet profiles).
+
+### `hq core` hook and handoff commands
+
+`hq core` is hidden and is not a stable surface; HQ's own hooks and skills
+call these. `hq core --hq-root <path> <subcommand>` names the HQ root for the
+commands that need one.
+
+| Command | Description |
+|---|---|
+| `hq core hook-engine-path` | Print the version-pinned `hq-hook` path, pinning the copy if needed. No network access. On macOS the path ends in `hq-hook.app/Contents/MacOS/hq-hook`. |
+| `hq core hook-engine-path --repair` | Rebuild a damaged pinned copy. Close running HQ sessions first; Windows refuses while the executable is in use. |
+| `hq core hook-engine-path --for-registration` | Print the path only when the launcher flag is on; otherwise exit 1 with no output. |
+| `hq core hook-registration-plan --host <fleet-local\|agents-v2> [--json]` | Print the hook registration plan for an HQ Fleet profile without changing the installation: the native command for each event the engine covers, the shell adapter for every other event. |
+| `hq core machine-check-owner` | Report the offline owner of the scheduled machine checks. |
+| `hq core checkpoint` | Record an end-of-turn checkpoint and start HQ maintenance. |
+| `hq core checkpoint-stop-gate` | Stop-hook checkpoint and company-scope gate (reads the hook payload on stdin). |
+| `hq core checkpoint-gate-setting` | Refresh the local cache of a company's checkpoint gate setting (used by the Stop gate). |
+| `hq core stop-autosave` | Drain the typed Stop autosave job. |
+| `hq core timeout-guard` | PreToolUse guard: block over-ceiling foreground timeouts (reads hook JSON on stdin). |
+| `hq core derive-trigger-facts` | Build the open fact set for a hook trigger event. |
+| `hq core eval-trigger` | Evaluate policy trigger expressions. |
+| `hq core migrate-policy-triggers` | Backfill policy trigger frontmatter. |
+| `hq core policy frontmatter` | Extract policy frontmatter. |
+| `hq core share-suggestion-state` | Manage hook share suggestion state. |
+| `hq core hook-batch journal-due` | Resolve the journal path, increment the tool counter, and return its value. |
+| `hq core session-title` | Compute the current session title. |
+| `hq core sentry report` | Report one validated hook diagnostic from stdin. |
+| `hq core handoff run` | Run the mechanical handoff steps in one process. |
+| `hq core handoff finalize\|post\|open-steps\|pointer-company\|builder-route\|autofile\|archive-decision` | Individual handoff subcommands. |
+
+### The `hq-hook` executable
+
+Hosts call these directly; they are listed for diagnosis.
+
+| Command | Description |
+|---|---|
+| `hq-hook --version` (or `-V`) | Print `hq-hook <version>`. |
+| `hq-hook --self-check` | Print version, schema and port ids as one JSON line. Exit 3 when a requested minimum is unmet. |
+| `hq-hook capabilities --json` | Print the registered evaluators, the evaluators that run on each event, and the shell hooks the engine covers per event. `hq reindex` and `hq doctor` read this. |
+| `hq-hook run --list-evaluators` | One line per evaluator: id, events, tools, and whether it can refuse. |
+| `hq-hook run --list-rules` | The path, search and command rule ids and their actions. |
+| `hq-hook run --host <host> <Event>` | The host entry point. Reads the host's hook payload on stdin and writes the answer in that host's format. Hosts: `claude`, `codex`, `grok`, `fleet-local`, `agents-v2`. |
+| `hq-hook run <port-id> [args]` | Run one port directly. |
+| `hq-hook dispatch <Event> [--hq-root <root>]` | Do the shell dispatcher's work for one event in one process. |
+| `hq-hook index records\|vocab\|registry\|open\|probe\|bench` | Print or diagnose the compiled hook index. |
+| `hq-hook --custom-hooks <Event>` | Run only the directory hooks (core, personal, packages, bound company). For testing; not a complete host hook. |
+| `hq-hook --probe` | Read an event JSON object on stdin and print the offline family flag decisions, never event content. |
+| `hq-hook record --event <Event> --exit-code <n> [...]` | Append one redacted hook event to the replay recorder's local store. |
+| `hq-hook fleet-settings <SessionStart\|UserPromptSubmit> --hq-root <root>` | Run one Fleet session event for the daemon. Prints `{"context": ...}` or `{}`. |
+
+The engine appends one line per comparison, decline, fault and refusal to
+`~/.hq/logs/hook-engine.jsonl`. A line holds ids, statuses, exit codes, hashes
+and timings, never payload or output text.
 
 ## Sources
 
@@ -562,3 +667,11 @@ These roots are registered with `hidden: true` and are not a stable public surfa
   `src/commands/api-keys.ts`, `src/commands/bot.ts`,
   `src/commands/files-browse.ts`, `package.json` (version 5.247.0),
   `CHANGELOG.md`.
+- `indigoai-us/hq-cli@5.345.273` (Native hook engine section) — `src/commands/reindex.ts`,
+  `src/commands/doctor.ts`, `src/lib/doctor/checks/host-core.ts`,
+  `src/commands/core.ts`, `src/commands/core-handoff.ts`,
+  `src/commands/core-hook-registration-plan.ts`, `src/hook-engine-path.ts`,
+  `src/utils/host-registration.ts`, `crates/hq-hook/src/host/port_flags.rs`,
+  `crates/hq-hook/src/lib.rs`, `crates/hq-hook/src/index/cli.rs`,
+  `crates/hq-hook/src/recorder.rs`, `src/lib/hook-engine/coverage.ts`,
+  `crates/hq-hook/README.md`.

@@ -161,8 +161,8 @@
     },
     {
       "path": "core/policies/hq-bugfix-requires-tests.md",
-      "trigger_sha256": "0058f2074d6e01f7dd79abcdbbb353db394631afb367e00876ecc41f98ba09e1",
-      "when": "test",
+      "trigger_sha256": "1122970c74eac73133ec577ffd057a93c3cee8b0eff87f388792a17913197ee8",
+      "when": "test || (review && (pr || pull)) || /review || (bug && fix) || bugfix || regression || hotfix",
       "on": "[PreToolUse, UserPromptSubmit, AssistantIntent]"
     },
     {

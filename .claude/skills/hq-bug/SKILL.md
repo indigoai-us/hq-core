@@ -1,7 +1,7 @@
 ---
 name: hq-bug
 description: Submit HQ bug reports or feature requests with session context.
-allowed-tools: AskUserQuestion, Write, Bash(mktemp:*), Bash(cygpath:*), Bash(bash:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(pwd:*), Bash(ls:*)
+allowed-tools: AskUserQuestion, Write, Bash(mktemp:*), Bash(cygpath:*), Bash(bash:*), Bash(bash core/scripts/hq-bug-resolve-root.sh:*), Bash(core/scripts/hq-bug-resolve-root.sh:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(pwd:*), Bash(ls:*)
 ---
 
 # HQ Feedback
@@ -23,37 +23,15 @@ From `$ARGUMENTS`, extract:
 
 ### 2. Resolve the submit wrapper and allocate the body file
 
-Run this as a **single** Bash call (do not split it across tool calls):
+Run this as a **single** Bash call (do not split it across tool calls). The command must be this literal script path so the scope hook does not see a `$var/core/core.yaml` operand:
 
 ```bash
-hq_ok() { [ -n "$cand" ] && [ -f "$cand/core/core.yaml" ] && [ -f "$cand/core/scripts"/hq-bug-submit.sh ]; }
-HQ_DIR=""
-cand="${HQ_ROOT:-}"; if hq_ok; then HQ_DIR="$cand"; fi
-if [ -z "$HQ_DIR" ] && [ -f "$HOME/.hq/root" ]; then
-  p=$(head -n 1 "$HOME/.hq/root" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-  cand="$p"; case "$p" in /*|[A-Za-z]:/*) hq_ok && HQ_DIR="$p" ;; esac
-fi
-if [ -z "$HQ_DIR" ]; then
-  d=$(pwd)
-  while [ -n "$d" ] && [ "$d" != "/" ]; do
-    cand="$d"; if hq_ok; then HQ_DIR="$d"; break; fi
-    d=$(dirname "$d")
-  done
-fi
-SUBMIT_PATH="$HQ_DIR/core/scripts"/hq-bug-submit.sh
-if [ -z "$HQ_DIR" ]; then
-  echo "hq-bug: cannot find core/scripts/hq-bug-submit.sh under the HQ root (set HQ_ROOT or run from inside HQ)" >&2
-  exit 1
-fi
-umask 077
-BODY_PATH=$(mktemp -t hq-feedback-body.XXXXXX) || { echo "mktemp failed" >&2; exit 1; }
-if command -v cygpath >/dev/null 2>&1; then
-  BODY_PATH=$(cygpath -m -- "$BODY_PATH") || { echo "cygpath failed" >&2; exit 1; }
-fi
-printf 'SUBMIT_PATH=%s\nBODY_PATH=%s\n' "$SUBMIT_PATH" "$BODY_PATH"
+bash core/scripts/hq-bug-resolve-root.sh
 ```
 
-Capture both absolute paths printed to stdout. If the command fails, report its error to the user and stop; no body file was created. On Windows Git Bash, `cygpath -m` makes the path readable by the native `hq` binary. Use BODY_PATH in Steps 6 and 8 and SUBMIT_PATH in Step 8. `umask 077` keeps the file readable only by you. The Step 8 wrapper deletes it after the submit, whether the submit succeeds or fails.
+If the current directory is not the HQ root, rerun with the absolute path of that same script (example: `bash /Users/you/hq/core/scripts/hq-bug-resolve-root.sh`). Discover the install with `pwd` and `ls core/core.yaml` using only literal paths. Do not put `$HQ_ROOT`, `$cand`, or `$HOME` into a path operand.
+
+The script sets `umask 077`, runs `mktemp`, and on Windows Git Bash uses `cygpath -m` so it makes the path readable by the native `hq` binary. It prints `SUBMIT_PATH=` and `BODY_PATH=`. Capture both absolute paths. If the command fails, report its error to the user and stop; no body file was created. Use BODY_PATH in Steps 6 and 8 and SUBMIT_PATH in Step 8. The Step 8 wrapper deletes the body file after the submit, whether the submit succeeds or fails.
 
 ### 3. Capture CWD
 

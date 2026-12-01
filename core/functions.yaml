@@ -909,16 +909,16 @@ functions:
   - {"id": "sources schedule", "kind": "command", "owner": "src/commands/sources.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sources signals", "kind": "command", "owner": "src/commands/sources.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sources sync", "kind": "command", "owner": "src/commands/sources.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
-  - {"id": "staff", "kind": "command", "owner": "src/commands/staff/reset-test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
-  - {"id": "staff listings", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
-  - {"id": "staff listings approve", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
-  - {"id": "staff listings queue", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
-  - {"id": "staff listings reject", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
-  - {"id": "staff reset-test-account", "kind": "command", "owner": "src/commands/staff/reset-test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
-  - {"id": "staff test-account", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
-  - {"id": "staff test-account add", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
-  - {"id": "staff test-account list", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
-  - {"id": "staff test-account remove", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "retiring", "replaced_by": "the staff-only hq-staff script outside the public CLI"}
+  - {"id": "staff", "kind": "command", "owner": "src/commands/staff/reset-test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff listings", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff listings approve", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff listings queue", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff listings reject", "kind": "command", "owner": "src/commands/staff/listings.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff reset-test-account", "kind": "command", "owner": "src/commands/staff/reset-test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff test-account", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff test-account add", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff test-account list", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
+  - {"id": "staff test-account remove", "kind": "command", "owner": "src/commands/staff/test-account.ts", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "the staff-only hq-staff tool outside the public CLI (hq-core-rust US-053)"}
   - {"id": "storage", "kind": "command", "owner": "src/commands/storage.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "storage big-files", "kind": "command", "owner": "src/commands/storage.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "storage fetch", "kind": "command", "owner": "src/commands/storage.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
@@ -936,6 +936,7 @@ functions:
   - {"id": "sync push", "kind": "command", "owner": "src/commands/cloud.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sync release-held", "kind": "command", "owner": "src/commands/sync-held.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sync status", "kind": "command", "owner": "src/commands/cloud.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
+  - {"id": "sync telemetry", "kind": "command", "owner": "src/commands/sync-telemetry.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sync-core", "kind": "command", "owner": "src/commands/sync-core.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sync-core config", "kind": "command", "owner": "src/commands/sync-core.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "sync-core reconcile", "kind": "command", "owner": "src/commands/sync-core.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
@@ -1032,8 +1033,8 @@ functions:
   - {"id": "op mcp.call (native tools)", "kind": "daemon", "owner": "src/lib/daemon/ops/mcp.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "op mcp.call → hosted forward", "kind": "daemon", "owner": "src/lib/daemon/ops/mcp.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "op mcp.call → hq_run_worker", "kind": "daemon", "owner": "src/lib/daemon/ops/mcp.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
-  - {"id": "op memory.get / memory.put", "kind": "daemon", "owner": "src/lib/daemon/ops/memory.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
-  - {"id": "op mesh.presence", "kind": "daemon", "owner": "src/lib/daemon/ops/mesh.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
+  - {"id": "op memory.get / memory.put", "kind": "daemon", "owner": "src/lib/daemon/ops/memory.ts", "runtimes": ["all"], "hot_path": "background", "state": "removed", "replaced_by": "No replacement. Nothing called it; removed in hq-core-rust US-036."}
+  - {"id": "op mesh.presence", "kind": "daemon", "owner": "src/lib/daemon/ops/mesh.ts", "runtimes": ["all"], "hot_path": "background", "state": "removed", "replaced_by": "Hooks enqueue Work Mesh presence directly (hq mesh session ... --enqueue); removed in hq-core-rust US-036."}
   - {"id": "op ping", "kind": "daemon", "owner": "src/lib/daemon/server.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "op policy.check", "kind": "daemon", "owner": "src/lib/daemon/ops/policy.ts", "runtimes": ["all"], "hot_path": "tool-call", "state": "live"}
   - {"id": "op policy.index", "kind": "daemon", "owner": "src/lib/daemon/ops/policy.ts", "runtimes": ["all"], "hot_path": "background", "state": "retiring", "replaced_by": "No replacement. Nothing calls it."}
@@ -1053,7 +1054,7 @@ functions:
   - {"id": "service inbox", "kind": "daemon", "owner": "src/lib/daemon/catalog.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "service jobs-reconcile", "kind": "daemon", "owner": "src/lib/daemon/catalog.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "service lanes-reconcile (scheduled unit)", "kind": "daemon", "owner": "src/lib/daemon/catalog.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
-  - {"id": "service mesh", "kind": "daemon", "owner": "src/lib/daemon/ops/mesh.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
+  - {"id": "service mesh", "kind": "daemon", "owner": "src/lib/daemon/catalog.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "service remote-control", "kind": "daemon", "owner": "src/lib/daemon/remote-control.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "service search-index", "kind": "daemon", "owner": "src/lib/daemon/catalog.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
   - {"id": "service session-host", "kind": "daemon", "owner": "src/lib/daemon/catalog.ts", "runtimes": ["all"], "hot_path": "background", "state": "live"}
@@ -1277,6 +1278,7 @@ functions:
   - {"id": "core/scripts/ci/resolve-hook-perf-base.sh", "kind": "script", "owner": "core/scripts/ci/resolve-hook-perf-base.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/ci/rewrite-core-callers.mjs", "kind": "script", "owner": "core/scripts/ci/rewrite-core-callers.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/ci/run-shell-smoke-timeout-tests.sh", "kind": "script", "owner": "core/scripts/ci/run-shell-smoke-timeout-tests.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
+  - {"id": "core/scripts/ci/run-tests-parallel.sh", "kind": "script", "owner": "core/scripts/ci/run-tests-parallel.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/ci/should-run-macos-shell-smoke.sh", "kind": "script", "owner": "core/scripts/ci/should-run-macos-shell-smoke.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/ci/should-run-provider-adapter-contract.sh", "kind": "script", "owner": "core/scripts/ci/should-run-provider-adapter-contract.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/ci/should-run-resumework-timing.sh", "kind": "script", "owner": "core/scripts/ci/should-run-resumework-timing.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
@@ -1334,6 +1336,7 @@ functions:
   - {"id": "core/scripts/hq-adapter-contract-version.sh", "kind": "script", "owner": "core/scripts/hq-adapter-contract-version.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/hq-agent-session.sh", "kind": "script", "owner": "core/scripts/hq-agent-session.sh", "runtimes": ["fleet"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/hq-anywhere-runtime-flag.cjs", "kind": "script", "owner": "core/scripts/hq-anywhere-runtime-flag.cjs", "runtimes": ["all"], "hot_path": "hook-helper", "state": "live"}
+  - {"id": "core/scripts/hq-bug-resolve-root.sh", "kind": "script", "owner": "core/scripts/hq-bug-resolve-root.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/hq-bug-submit.sh", "kind": "script", "owner": "core/scripts/hq-bug-submit.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/hq-claude-plugin-launch.sh", "kind": "script", "owner": "core/scripts/hq-claude-plugin-launch.sh", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "Only the HQ Anywhere Claude plugin runs it; it moved to .github/release/hq-anywhere/ with the plugin builder.", "released_sha256": ["5d43cdfbd6be716938169e85bbc2d575fb0f90286f2b98a41fd6dbaad5b40641"], "allowed_refs": [".github/release/build-claude-plugin.sh", ".github/release/hq-anywhere/hq-claude-plugin-launch.sh", ".github/release/tooling-inventory.md"]}
   - {"id": "core/scripts/hq-delegate-bundle.sh", "kind": "script", "owner": "core/scripts/hq-delegate-bundle.sh", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "hq core delegate bundle (invoked by hq core delegate run)", "released_sha256": ["05057bf17e7cb41ec50445e87b681cae2f287cb593f2f3636285c0b06401c914", "9bee89c56ff619cfd74398dc25c0fdab459cea891e57bb9af8ee6974197e727d", "a16c9cc0a84ea203b470b8e5403bae340ccf08dac40dc8e4fd47a910798455cf", "ab644b39ea6101ae34c4ee9cb0cece71517fdfd9cc405c46868a869ac5c6faf0", "ba0700f4d6bd464181c0e6143ff2925db04157e0c1ab9a02ff24615be9491d20", "d65628ebbf0f5f80a3516859bd287692a3ee3e649fcf59bef043990422665df9"]}

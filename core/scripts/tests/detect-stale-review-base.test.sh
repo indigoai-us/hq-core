@@ -212,6 +212,122 @@ else
   bad "no-remote HQ root should report clean; rc=$rc got: $out"
 fi
 
+# --- 6b) many remote refs: one listing pass, mixed verdicts ------------------
+# HEAD carries 6 local commits past the seed, each touching its own file.
+# origin/near sits 1 commit behind HEAD (1 path), origin/far 6 behind (6
+# paths), origin/old 6 behind with a commit of its own (a diverged branch), and
+# origin/HEAD is a symbolic ref. With --max-paths 3 the path bound over all
+# candidates (6 paths) does not clear, so each ref is measured: far and old
+# are stale, near is not, and the symref is never reported.
+MANY="$FIX/many"
+make_hq_root "$MANY" 6
+git -C "$MANY" update-ref refs/remotes/origin/near "$(git -C "$MANY" rev-parse HEAD~1)"
+git -C "$MANY" update-ref refs/remotes/origin/far "$(git -C "$MANY" rev-parse HEAD~6)"
+git -C "$MANY" checkout -q -b side HEAD~6
+printf 'side\n' > "$MANY/side.txt"
+git_q "$MANY" add -A
+git_q "$MANY" commit -m "side"
+git -C "$MANY" update-ref refs/remotes/origin/old "$(git -C "$MANY" rev-parse HEAD)"
+git -C "$MANY" checkout -q main
+git -C "$MANY" branch -q -D side
+git -C "$MANY" update-ref -d refs/remotes/origin/main
+# Pointed at a stale ref on purpose: a symref read as a ref would be reported twice.
+git -C "$MANY" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/far
+
+json="$("$SCRIPT" --root "$MANY" --max-paths 3 --max-commits 100 --json 2>/dev/null)"
+expected='[{"ref":"refs/remotes/origin/far","commits_ahead":6,"changed_paths":6},{"ref":"refs/remotes/origin/old","commits_ahead":6,"changed_paths":6}]'
+[ "$json" = "$expected" ] \
+  && ok "--json flags far and old, not near or the symref" \
+  || bad "--json on mixed refs; got: $json"
+
+out="$("$SCRIPT" --root "$MANY" --max-paths 3 --max-commits 100 --check 2>&1)"; rc=$?
+[ $rc -eq 1 ] && [ "$out" = "detect-stale-review-base: 2 stale review base(s) in $(cd "$MANY" && pwd -P)" ] \
+  && ok "--check counts the same two stale refs when the path bound does not clear" \
+  || bad "--check on mixed refs; rc=$rc got: $out"
+
+out="$("$SCRIPT" --root "$MANY" --max-paths 100 --max-commits 3 --check 2>&1)"; rc=$?
+[ $rc -eq 1 ] && [ "$out" = "detect-stale-review-base: 2 stale review base(s) in $(cd "$MANY" && pwd -P)" ] \
+  && ok "--check flags by commit gap alone" \
+  || bad "--check by commit gap; rc=$rc got: $out"
+
+# near is flagged by path count, far and old by commit gap: the report still
+# lists them in refname order.
+order="$("$SCRIPT" --root "$MANY" --max-paths 0 --max-commits 5 2>/dev/null | sed -n 's/^  \(refs\/[^ ]*\) .*/\1/p' | tr '\n' ' ')"
+[ "$order" = "refs/remotes/origin/far refs/remotes/origin/near refs/remotes/origin/old " ] \
+  && ok "report lists stale refs in refname order whichever threshold flagged them" \
+  || bad "report order; got: $order"
+
+"$SCRIPT" --root "$MANY" --max-paths 6 --max-commits 100 --check >/dev/null 2>&1
+[ $? -eq 0 ] && ok "--check is clean when the path bound clears every candidate" \
+  || bad "--check should be clean at --max-paths 6"
+
+# A merge whose resolution adds paths of its own: those paths show up only
+# when merges are diffed against each parent, so the path bound must count
+# them. Three-dot from origin/base: m1, s1 and the merge's e1..e5 = 7 paths.
+MERGE="$FIX/merge"
+make_hq_root "$MERGE" 1
+git -C "$MERGE" update-ref refs/remotes/origin/base HEAD
+git -C "$MERGE" update-ref -d refs/remotes/origin/main
+git -C "$MERGE" checkout -q -b side
+printf 's\n' > "$MERGE/s1.txt"; git_q "$MERGE" add -A; git_q "$MERGE" commit -m side
+git -C "$MERGE" checkout -q main
+printf 'm\n' > "$MERGE/m1.txt"; git_q "$MERGE" add -A; git_q "$MERGE" commit -m main
+git_q "$MERGE" merge --no-ff --no-commit side
+for i in 1 2 3 4 5; do printf 'e\n' > "$MERGE/e$i.txt"; done
+git_q "$MERGE" add -A
+git_q "$MERGE" commit -m "merge side with extra files"
+"$SCRIPT" --root "$MERGE" --max-paths 4 --max-commits 100 --check >/dev/null 2>&1
+[ $? -eq 1 ] && ok "paths added by a merge resolution count toward the path threshold" \
+  || bad "a merge's own paths were missed by the path bound"
+
+# --- 6c) the listing costs a fixed number of git calls, not one per ref -------
+# A git shim counts every git process. 200 remote refs within both thresholds
+# must cost the same number of git calls as 2: the old loop ran symbolic-ref,
+# rev-list and diff once per ref (about two minutes on a CI checkout with
+# 1,800 remote branches).
+REAL_GIT="$(command -v git)"
+SHIM="$FIX/shim"
+mkdir -p "$SHIM"
+cat > "$SHIM/git" <<EOF
+#!/usr/bin/env bash
+printf 'x\n' >> "\$GIT_CALL_LOG"
+if [ -n "\${GIT_SHIM_NO_AHEAD_BEHIND:-}" ]; then
+  case "\$*" in *'%(ahead-behind'*) echo "fatal: unknown field name: ahead-behind:HEAD" >&2; exit 128 ;; esac
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$SHIM/git"
+
+WIDE="$FIX/wide"
+make_hq_root "$WIDE" 2
+calls_for() { # <ref-count> [env K=V] — git calls for one --check over that many refs
+  local n="$1" log="$FIX/calls.log" i; shift
+  git -C "$WIDE" for-each-ref --format='delete %(refname)' refs/remotes | git -C "$WIDE" update-ref --stdin
+  for i in $(seq 1 "$n"); do printf 'create refs/remotes/origin/b%s HEAD~1\n' "$i"; done | git -C "$WIDE" update-ref --stdin
+  : > "$log"
+  env "$@" GIT_CALL_LOG="$log" PATH="$SHIM:$PATH" "$SCRIPT" --root "$WIDE" --check >/dev/null 2>&1
+  printf '%s %s' "$?" "$(wc -l < "$log" | tr -d ' ')"
+}
+few="$(calls_for 2)"; many="$(calls_for 200)"
+[ "${few%% *}" = 0 ] && [ "${many%% *}" = 0 ] && [ "${few#* }" = "${many#* }" ] \
+  && ok "200 clean refs cost the same git calls as 2 (${many#* })" \
+  || bad "git calls grow with ref count: 2 refs -> '$few', 200 refs -> '$many' (rc calls)"
+
+# Older git (before 2.41) has no %(ahead-behind:...): the fallback counts each
+# ref's gap with rev-list and gives the same verdicts.
+fb="$(calls_for 3 GIT_SHIM_NO_AHEAD_BEHIND=1)"
+[ "${fb%% *}" = 0 ] && ok "fallback without ahead-behind: clean refs stay clean" \
+  || bad "fallback without ahead-behind: clean refs; got '$fb'"
+out="$(GIT_CALL_LOG=/dev/null GIT_SHIM_NO_AHEAD_BEHIND=1 PATH="$SHIM:$PATH" \
+  "$SCRIPT" --root "$MANY" --max-paths 3 --max-commits 100 --json 2>/dev/null)"
+[ "$out" = "$expected" ] && ok "fallback without ahead-behind: same --json verdicts" \
+  || bad "fallback without ahead-behind --json; got: $out"
+out="$(GIT_CALL_LOG=/dev/null GIT_SHIM_NO_AHEAD_BEHIND=1 PATH="$SHIM:$PATH" \
+  "$SCRIPT" --root "$MANY" --max-paths 100 --max-commits 3 --check 2>&1)"; rc=$?
+[ $rc -eq 1 ] && [ "$out" = "detect-stale-review-base: 2 stale review base(s) in $(cd "$MANY" && pwd -P)" ] \
+  && ok "fallback without ahead-behind: commit gap still flags" \
+  || bad "fallback without ahead-behind --check; rc=$rc got: $out"
+
 # --- 7) argument validation --------------------------------------------------
 "$SCRIPT" --root "$STALE" --max-paths abc >/dev/null 2>&1
 [ $? -eq 2 ] && ok "non-numeric --max-paths rejected" || bad "non-numeric --max-paths should exit 2"

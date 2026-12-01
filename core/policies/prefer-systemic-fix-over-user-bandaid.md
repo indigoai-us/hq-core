@@ -27,6 +27,6 @@ This policy compounds with `hq-fix-root-cause-not-symptoms`: that one bans maski
 ## Related
 
 - `hq-fix-root-cause-not-symptoms.md` — sibling policy: never mask errors at the UI layer.
-- `hq-bugfix-requires-tests.md` — every fix needs a regression test, including systemic ones.
+- `hq-bugfix-requires-tests.md` — risk-rated verification for fixes, including systemic ones.
 - HQ Core Directive #4: "Fix the root cause."
 - HQ Core Directive #5: "Be persistent, not clever."
