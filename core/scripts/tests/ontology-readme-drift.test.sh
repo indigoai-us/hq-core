@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-SCRIPT="$ROOT/core/scripts/ontology-readme-drift.sh"
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/ontology-readme-drift-test.XXXXXX")"
 PASS=0
 FAIL=0
@@ -86,7 +86,7 @@ EOF
 run_detector() {
   local root="$1"
   set +e
-  RUN_OUT="$(bash "$SCRIPT" acme --root "$root" 2>&1)"
+  RUN_OUT="$(hq core --hq-root "$root" ontology-readme-drift acme --root "$root" 2>&1)"
   RUN_STATUS=$?
   set -e
 }

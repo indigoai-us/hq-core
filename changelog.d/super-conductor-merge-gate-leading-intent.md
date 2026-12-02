@@ -1,0 +1,1 @@
+- super-conductor merge gate: an answer is a merge go only when it has a go word and no hold, wait, no, not, don't, skip, stop or later word in any clause. "Yes. Hold." and "Yes, merge it, not urgent" are holds. Curly apostrophes are normalized.

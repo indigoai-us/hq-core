@@ -269,7 +269,7 @@ On a company brief, read connected apps through `brief-data.json.synced_signals`
     --hq-root "$PWD" --today <today> --companies <slug,slug>
   ```
 
-  It prints `itemsIn`, `signalsOut`, `catchUp`, `estimatedSpendUsd`, `maxBudgetUsd`, `byAdapter`, `freshness[]` (one stored cursor per adapter from `workspace/signals/watermarks/{company}/`) and `status` for yesterday's run folder. Render one line: "Yesterday's run read <itemsIn> items and found <signalsOut> signals. Spend $<estimatedSpendUsd> of the $<maxBudgetUsd> cap.", add "It ran as a catch-up." when `catchUp` is true, and cite the run folder (`source`). When `found` is false, write "No signals run yesterday." only.
+  It prints `itemsIn`, `signalsOut`, `catchUp`, `estimatedSpendUsd`, `spendEstimated`, `byAdapter`, `freshness[]` (one stored cursor per adapter from `workspace/signals/watermarks/{company}/`) and `status` for yesterday's run folder. Render one line: "Yesterday's run read <itemsIn> items and found <signalsOut> signals." After it, write "Spend $<estimatedSpendUsd>." with two decimals (a spend of 0.3 is written as 0.30), write "Estimated spend $<estimatedSpendUsd>." instead when `spendEstimated` is true, and leave the spend sentence out when `estimatedSpendUsd` is zero. Add "It ran as a catch-up." when `catchUp` is true, and cite the run folder (`source`). When `found` is false, write "No signals run yesterday." only.
 - When `synced_signals.meetings_without_signals` is set, write its `line` once in the meetings part ("Signals not yet generated for 2 meetings."). Never show those meetings as having no decisions.
 
 Write status `step: "Sweeping your day"`, from `progress: 0.25` up to `0.7`. Include the per-source `sources` map so far.

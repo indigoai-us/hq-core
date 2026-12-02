@@ -27,7 +27,7 @@ cp "$SRC_ROOT/core/schemas/"*.json "$FIXTURE/core/schemas/"
 cp "$SRC_ROOT/core/scripts/hq-agent-session.sh" "$FIXTURE/core/scripts/"
 cp -R "$SRC_ROOT/core/scripts/lib" "$FIXTURE/core/scripts/lib"
 cp "$SRC_ROOT/core/scripts/hq-session.sh" "$FIXTURE/core/scripts/" 2>/dev/null || true
-cp "$SRC_ROOT/.claude/hooks/master-hook.sh" "$FIXTURE/.claude/hooks/" 2>/dev/null || true
+cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$FIXTURE/.claude/hooks/" 2>/dev/null || true
 cp "$SRC_ROOT/.claude/hooks/hook-timeout-probe.sh" "$FIXTURE/.claude/hooks/"
 cp "$SRC_ROOT/.claude/hooks/inject-policy-on-trigger.sh" "$FIXTURE/.claude/hooks/"
 # helpers for the hook
@@ -59,6 +59,7 @@ chmod +x "$FIXTURE/core/scripts/"*.sh "$FIXTURE/core/scripts/lib/"*.sh \
 export HOME="$TMP/home"
 mkdir -p "$HOME"
 export HQ_AGENT_WORKDIR="$FIXTURE"
+export HQ_HOOK_BIN="$FIXTURE/.claude/hooks/master-hook.sh"
 export HQ_AGENT_SESSION_SKIP_PROVIDER=1
 
 write_pol() {

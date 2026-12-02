@@ -11,7 +11,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRIPT="$ROOT/core/scripts/rebuild-orchestrator-index.sh"
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
 
 ASSERTIONS=0
 
@@ -76,7 +76,7 @@ write_state "$ROOT_A" "_archive" \
 write_state "$ROOT_A" "_pipeline" \
   '{"project":"pipeline-proj","prd_path":"companies/indigo/projects/pipeline-proj/prd.json","status":"in_progress","progress":{"completed":1,"total":3},"updated_at":"2026-07-26T05:00:00Z"}'
 
-HQ_ROOT="$ROOT_A" bash "$SCRIPT" 2>/dev/null
+hq core --hq-root "$ROOT_A" rebuild-index orchestrator 2>/dev/null
 INDEX_A="$ROOT_A/workspace/orchestrator/INDEX.md"
 [ -f "$INDEX_A" ] || fail "scenario A: INDEX.md not written"
 
@@ -104,7 +104,7 @@ assert_absent "$INDEX_A" 'pipeline-proj' "_pipeline entry was not excluded"
 # --------------------------------------------------------------------------
 ROOT_B="$(mktemp -d)"
 mkdir -p "$ROOT_B/workspace/orchestrator"
-HQ_ROOT="$ROOT_B" bash "$SCRIPT" 2>/dev/null
+hq core --hq-root "$ROOT_B" rebuild-index orchestrator 2>/dev/null
 INDEX_B="$ROOT_B/workspace/orchestrator/INDEX.md"
 [ -f "$INDEX_B" ] || fail "scenario B: INDEX.md not written for empty dir"
 assert_contains "$INDEX_B" '# Orchestrator Projects' "header missing from empty index"
@@ -123,7 +123,7 @@ write_state "$ROOT_C" "good-proj" \
 mkdir -p "$ROOT_C/workspace/orchestrator/broken-proj"
 printf '%s\n' 'this is not { valid json' > "$ROOT_C/workspace/orchestrator/broken-proj/state.json"
 
-STDERR_C=$(HQ_ROOT="$ROOT_C" bash "$SCRIPT" 2>&1 >/dev/null)
+STDERR_C=$(hq core --hq-root "$ROOT_C" rebuild-index orchestrator 2>&1 >/dev/null)
 INDEX_C="$ROOT_C/workspace/orchestrator/INDEX.md"
 [ -f "$INDEX_C" ] || fail "scenario C: INDEX.md not written"
 

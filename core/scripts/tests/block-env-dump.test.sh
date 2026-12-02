@@ -8,7 +8,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 HOOK="$ROOT/.claude/hooks/block-env-dump.sh"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 CURSOR_RULE="$ROOT/.cursor/rules/hq.mdc"
 
 pass=0

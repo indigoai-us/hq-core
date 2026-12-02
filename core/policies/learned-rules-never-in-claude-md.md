@@ -31,4 +31,4 @@ The charter is the locked, release-shipped contract every HQ install shares. Lea
 ## Enforcement
 
 - `/learn` (`.claude/skills/learn/SKILL.md`) has no CLAUDE.md-injection path — Step 6 "global promotion" raises enforcement in a policy file only.
-- `protect-core.sh` rejects any Write/Edit to `CLAUDE.md` / `AGENTS.md` whose added content matches a learned-rule signature (`<!-- user-correction`, `<!-- back-pressure-failure`, or an insertion under a `## Learned Rules` heading), even under the `HQ_ALLOW_CORE_POLICY_WRITE` / `HQ_BYPASS_CORE_PROTECT` hatches. The wholesale `/update-hq` release path is unaffected.
+- `hq-hook` (`charter-learned-rules` in `core.rules.toml`) rejects any Write/Edit to `CLAUDE.md` / `AGENTS.md` whose added content matches a learned-rule signature (`<!-- user-correction`, `<!-- back-pressure-failure`, or an insertion under a `## Learned Rules` heading), even under the `HQ_ALLOW_CORE_POLICY_WRITE` / `HQ_BYPASS_CORE_PROTECT` hatches. The wholesale `/update-hq` release path is unaffected.

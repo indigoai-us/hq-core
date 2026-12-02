@@ -24,7 +24,7 @@ for f in session-authz.sh session-scope-capability.sh hook-caller-lineage.sh ses
   cp "$ROOT/core/scripts/lib/$f" "$TMP/core/scripts/lib/"
 done
 cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/"
-cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+mkdir -p "$TMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
 printf 'companies:\n  indigo:\n    name: Indigo\n  otherco:\n    name: otherco\n' > "$C/manifest.yaml"
 touch "$C/otherco/settings/x" "$C/indigo/settings/x" "$C/indigo/sub/inner/f" "$TMP/core/docs/x"
 # A link inside the locked company that points outside it; the directory it

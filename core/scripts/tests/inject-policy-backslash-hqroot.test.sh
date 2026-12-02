@@ -96,7 +96,7 @@ run_session_start() {
   jq -cn --arg sid "$sid" --arg cwd "$root" \
     '{hook_event_name:"SessionStart",session_id:$sid,source:"startup",cwd:$cwd}' \
     | (cd "$workdir" && env HQ_ROOT="$root" CLAUDE_PROJECT_DIR="$root" TMPDIR="$tmpdir" \
-        HQ_POLICY_FACT_HELPER_DISABLE=1 HQ_HOOK_ENGINE=off \
+        HQ_POLICY_FACT_HELPER_DISABLE=1 \
         DERIVE_SCRIPT="$HQ_SRC/core/scripts/derive-trigger-facts.sh" \
         PATH="$prefix$TMPROOT/bin:$PATH" \
         bash "$HOOK" >"$out" 2>"$out.stderr") || status=$?

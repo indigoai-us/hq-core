@@ -749,10 +749,7 @@ run_fixture_suites() {
 
   for test_file in \
     .claude/hooks/tests/block-unsafe-package-install.test.sh \
-    core/scripts/tests/block-unsafe-package-install.test.sh \
-    core/scripts/tests/block-core-writes-bash.test.sh \
-    core/scripts/tests/block-core-writes-bash-fast-path.test.sh \
-    core/scripts/tests/block-core-writes-bash-fanout.test.sh; do
+    core/scripts/tests/block-unsafe-package-install.test.sh; do
     if timeout 180s "$REAL_BASH" "$ROOT/$test_file" \
         > "$C138C_TMP/${test_file##*/}.out" \
         2> "$C138C_TMP/${test_file##*/}.err"; then
@@ -937,7 +934,9 @@ for relative in \
   .claude/hooks/block-unsafe-package-install.sh \
   .claude/hooks/block-core-writes-bash.sh; do
   timeout 20s git -C "$ROOT" show "$C138D_BASE_SHA:$relative" \
-    > "$C138C_TMP/source/base/$relative" \
+    > "$C138C_TMP/source/base/$relative" 2>/dev/null \
+    || timeout 20s git -C "$ROOT" show "$C138D_BASE_SHA:core/scripts/tests/fixtures/us027-retired/$relative" \
+      > "$C138C_TMP/source/base/$relative" \
     || { echo "FAIL: current PR base is missing $relative" >&2; exit 1; }
 done
 timeout 20s git -C "$ROOT" show "$C138D_BASE_SHA:core/scripts/hook-lib.sh" \

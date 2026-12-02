@@ -76,8 +76,8 @@ build_root() {
   mkdir -p "$root/.claude/hooks" "$root/core/scripts" "$root/companies" "$root/workspace"
   cp "$HOOK_SRC" "$root/.claude/hooks/check-client-health.sh"
   cp "$GATE_SRC" "$root/.claude/hooks/hook-gate.sh"
-  if [ -f "$ROOT/.claude/hooks/client-health-unreached-checks-flag.cjs" ]; then
-    cp "$ROOT/.claude/hooks/client-health-unreached-checks-flag.cjs" "$root/.claude/hooks/"
+  if [ -f "$ROOT/core/scripts/setup-path-flag.cjs" ]; then
+    mkdir -p "$root/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$root/core/scripts/"
   fi
   cp "$ROOT/core/scripts/hook-lib.sh" "$root/core/scripts/hook-lib.sh"
   make_flag_cli "$root"
@@ -1250,23 +1250,37 @@ else
 fi
 
 echo "== 7d. flag reader honors the hq-flags local override =="
+# The retired per-hook reader honored HQ_FLAG_<KEY>; the hook now reads the
+# override itself because the shared reader builds its client without the
+# process env. Drive the real repair pass: snapshot absent + override true
+# must filter, and override false must win over a snapshot that says true.
 R_FLAG_LOCAL_OVERRIDE="$TMP/flag-local-override"
 build_root "$R_FLAG_LOCAL_OVERRIDE"
-set +e
-LOCAL_OVERRIDE_VALUE=$(env \
-  HQ_CLI_BIN="$R_FLAG_LOCAL_OVERRIDE/.test-hq-cli/bin/hq" \
-  HQ_FLAGS_API_URL="https://flags.invalid" \
-  HQ_COMPANY_UID="cmp_test123" \
-  HQ_TEST_UNREACHED_FLAG="missing" \
-  HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS="true" \
-  node "$R_FLAG_LOCAL_OVERRIDE/.claude/hooks/client-health-unreached-checks-flag.cjs" 2>/dev/null)
-LOCAL_OVERRIDE_RC=$?
-set -e
-if [ "$LOCAL_OVERRIDE_RC" = 0 ] && [ "$LOCAL_OVERRIDE_VALUE" = "true" ]; then
+REM_STATE="$TMP/rem-stub-flag-local-override"
+mkdir -p "$REM_STATE"
+HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS=true \
+  run_remediate "$R_FLAG_LOCAL_OVERRIDE" - "$DOCTOR_UNREACHED" "$FIX_UNREACHED" missing
+if grep -Fq "sync.journal.reached" "$REM_STATE/bug-bodies.txt" 2>/dev/null \
+  && ! grep -Fq "sync.journal.unreached" "$REM_STATE/bug-bodies.txt" 2>/dev/null \
+  && grep -Fq "unreached_company_journal_checks=1" "$R_FLAG_LOCAL_OVERRIDE/workspace/.hq-client-health/repair-pass.log" 2>/dev/null; then
   ok "flag reader honors HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS when snapshot is absent"
 else
   bad "flag reader honors HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS when snapshot is absent" \
-    "exit=$LOCAL_OVERRIDE_RC value=[$LOCAL_OVERRIDE_VALUE]"
+    "body: $(cat "$REM_STATE/bug-bodies.txt" 2>/dev/null); diagnostics: $(cat "$R_FLAG_LOCAL_OVERRIDE/workspace/.hq-client-health/repair-pass.log" 2>/dev/null)"
+fi
+
+R_FLAG_LOCAL_OFF="$TMP/flag-local-override-off"
+build_root "$R_FLAG_LOCAL_OFF"
+REM_STATE="$TMP/rem-stub-flag-local-override-off"
+mkdir -p "$REM_STATE"
+HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS=false \
+  run_remediate "$R_FLAG_LOCAL_OFF" - "$DOCTOR_UNREACHED" "$FIX_UNREACHED" true
+if grep -Fq "sync.journal.unreached" "$REM_STATE/bug-bodies.txt" 2>/dev/null \
+  && [ ! -f "$R_FLAG_LOCAL_OFF/workspace/.hq-client-health/repair-pass.log" ]; then
+  ok "HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS=false wins over a snapshot that is on"
+else
+  bad "HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS=false wins over a snapshot that is on" \
+    "body: $(cat "$REM_STATE/bug-bodies.txt" 2>/dev/null)"
 fi
 
 echo "== 7e. main manual-only suppression preserves a row with a company journal =="

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRIPT="$ROOT/core/scripts/rebuild-company-knowledge-index.sh"
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -23,7 +23,7 @@ fail() {
 }
 
 # --help must print usage and write nothing (feedback_96b21a44).
-if ! HQ_ROOT="$TMP/hq" bash "$SCRIPT" --help >"$TMP/help.out" 2>"$TMP/help.err"; then
+if ! hq core --hq-root "$TMP/hq" rebuild-index company-knowledge --help >"$TMP/help.out" 2>"$TMP/help.err"; then
   fail "--help exited nonzero"
 fi
 grep -Fq 'Help performs no writes' "$TMP/help.out" || fail "--help stdout missing usage"
@@ -33,7 +33,7 @@ fi
 passed=$((passed + 1))
 
 # Unrecognized flags must refuse before any write.
-if HQ_ROOT="$TMP/hq" bash "$SCRIPT" --nope >"$TMP/nope.out" 2>"$TMP/nope.err"; then
+if hq core --hq-root "$TMP/hq" rebuild-index company-knowledge --nope >"$TMP/nope.out" 2>"$TMP/nope.err"; then
   fail "unknown flag exited 0"
 fi
 if [ -e "$KNOWLEDGE/INDEX.md" ] || [ -e "$OTHER/INDEX.md" ]; then
@@ -41,8 +41,13 @@ if [ -e "$KNOWLEDGE/INDEX.md" ] || [ -e "$OTHER/INDEX.md" ]; then
 fi
 passed=$((passed + 1))
 
-# CLI older than 5.345.188 still fans out on --help. The forwarder floor must
-# stop it before hq runs.
+# CLI older than 5.345.188 still fans out on --help. The install floor and
+# hq-cli-floor helper must enforce >= 5.345.188 before hq runs.
+# shellcheck source=../lib/hq-cli-floor.sh
+. "$ROOT/core/scripts/lib/hq-cli-floor.sh"
+install_floor="$(hq_cli_floor_required "$ROOT")"
+hq_cli_version_ge "${install_floor#>=}" 5.345.188 || \
+  fail "requiresHqCli $install_floor is below the 5.345.188 floor of hq core rebuild-index company-knowledge"
 mkdir -p "$TMP/old-bin"
 cat > "$TMP/old-bin/hq" <<'HQ'
 #!/usr/bin/env bash
@@ -54,9 +59,9 @@ printf 'would rewrite every company\n'
 exit 0
 HQ
 chmod +x "$TMP/old-bin/hq"
-if HQ_TEST_CLI_VERSION=5.345.62 PATH="$TMP/old-bin:$PATH" HQ_ROOT="$TMP/hq" \
-  bash "$SCRIPT" --help >"$TMP/old.out" 2>"$TMP/old.err"; then
-  fail "forwarder accepted hq-cli 5.345.62 below its 5.345.188 floor"
+if (HQ_TEST_CLI_VERSION=5.345.62 PATH="$TMP/old-bin:$PATH" \
+  hq_cli_floor_check rebuild-company-knowledge-index.sh 5.345.188 >"$TMP/old.out" 2>"$TMP/old.err"); then
+  fail "floor helper accepted hq-cli 5.345.62 below its 5.345.188 floor"
 fi
 grep -Fq 'needs hq-cli >= 5.345.188 (found 5.345.62)' "$TMP/old.err" || \
   fail "old CLI rejection did not include the floor message"
@@ -68,7 +73,7 @@ if [ -e "$KNOWLEDGE/INDEX.md" ] || [ -e "$OTHER/INDEX.md" ]; then
 fi
 passed=$((passed + 1))
 
-HQ_ROOT="$TMP/hq" bash "$SCRIPT" >/dev/null 2>/dev/null
+hq core --hq-root "$TMP/hq" rebuild-index company-knowledge >/dev/null 2>/dev/null
 INDEX="$KNOWLEDGE/INDEX.md"
 
 if ! grep -Fq '| `docs/` | 1 item(s) |' "$INDEX"; then

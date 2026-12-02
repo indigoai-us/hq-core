@@ -747,7 +747,7 @@ resolve_claude_timeout() {
       result="$(jq -r --arg event "$event_name" '
         [
           .hooks[$event][]?.hooks[]?
-          | select(.type == "command" and ((.command // "") | contains("master-hook.sh")))
+          | select(.type == "command" and ((.command // "") | contains("hq-hook")))
           | .timeout
         ]
         | map(select(type == "number" and . >= 1))
@@ -775,8 +775,13 @@ resolve_codex_timeout() {
 }
 
 resolve_grok_timeout() {
-  local config="$root/.grok/hooks/hq-grok-user-bridge.json"
-  [ -f "$config" ] || return 0
+  local config=""
+  if [ -f "$root/.grok/hooks/hq-grok-user-bridge.json" ]; then
+    config="$root/.grok/hooks/hq-grok-user-bridge.json"
+  elif [ -f "$HOME/.grok/hooks.json" ]; then
+    config="$HOME/.grok/hooks.json"
+  fi
+  [ -n "$config" ] || return 0
   jq -r --arg event "$event_name" '
     [
       .hooks[$event][]?.hooks[]?
@@ -1160,7 +1165,7 @@ elif [ "$source_kind" = master-dispatch ]; then
   # A dispatcher can exceed its deadline while it is doing its own startup,
   # parsing, or output work, before (or between) child hooks. Attribute that
   # measured wait to the dispatcher instead of omitting both child fields.
-  slow_child=master-hook.sh
+  slow_child=hq-hook
   slow_child_ms="$elapsed_ms"
   if [ -n "${active_debug_phase:-}" ]; then
     active_phase_started="${active_debug_phase_record#*$'\t'}"

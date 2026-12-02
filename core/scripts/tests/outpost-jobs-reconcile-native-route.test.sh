@@ -93,25 +93,4 @@ HQ_JOB_RECONCILE_SHELL=1 run_reconcile "$MIN" "$BIN:/usr/bin:/bin" --no-probe --
 grep -q '^outpost-jobs-reconcile: ' "$TMP/err" || fail "shell body did not run: $(cat "$TMP/err")"
 pass "HQ_JOB_RECONCILE_SHELL=1: shell body ran"
 
-echo "[5] the one-release hq-job-run.sh forwarder hands old units to hq core job run"
-# Units from older reconciles still start core/scripts/hq-job-run.sh, and
-# /update-hq does not rerun the reconcile.
-FWD="$ROOT/core/scripts/hq-job-run.sh"
-rm -f "$TMP/calls"
-set +e
-env -u HQ_NO_UPDATE_CHECK PATH="$BIN:/usr/bin:/bin" STUB_HQ_VERSION="$MIN" STUB_HQ_CALLS="$TMP/calls" \
-  bash "$FWD" --hq-root "$HQ" --job-id daily-digest >"$TMP/out" 2>"$TMP/err"
-STATUS=$?
-set -e
-[ "$STATUS" -eq 7 ] || fail "forwarder did not return the hq exit status 7, got $STATUS: $(cat "$TMP/err")"
-expected="$(printf '%s\n' "HQ_NO_UPDATE_CHECK=1" core job run --hq-root "$HQ" --job-id daily-digest)"
-[ "$(cat "$TMP/calls")" = "$expected" ] || fail "unexpected forwarder argv: $(cat "$TMP/calls")"
-set +e
-env PATH="/usr/bin:/bin" bash "$FWD" --hq-root "$HQ" --job-id daily-digest >"$TMP/out" 2>"$TMP/err"
-STATUS=$?
-set -e
-[ "$STATUS" -eq 2 ] || fail "forwarder without hq: expected exit 2, got $STATUS"
-grep -q "the hq CLI is not on PATH" "$TMP/err" || fail "forwarder without hq: no message: $(cat "$TMP/err")"
-pass "forwarder: argv and exit status passed through; refuses without hq"
-
 echo "ALL PASSED (outpost-jobs-reconcile-native-route)"

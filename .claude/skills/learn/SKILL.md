@@ -259,7 +259,7 @@ If Step 4.5 found a matching policy → update was already handled. Otherwise, c
 - Command scope (operator-authored) → `personal/policies/{slug}.md` (scope: command)
 - Global scope → `personal/policies/{slug}.md` (scope: global) — **default for non-company/non-repo rules**
 
-> Never Write a `.md` into `core/policies/` from `/learn` — it is lost on `/update-hq` and is now mechanically blocked by `protect-core.sh` (the block message points back here). `personal/policies/` entries are read directly by the policy trigger hook (no `core/policies/` mirror), so they load identically as global/command policies. Genuine product-core policies ship via the staging → `/promote-hq-core` pipeline only.
+> Never Write a `.md` into `core/policies/` from `/learn` — it is lost on `/update-hq` and is now mechanically blocked by `hq-hook` path rules (the block message points back here). `personal/policies/` entries are read directly by the policy trigger hook (no `core/policies/` mirror), so they load identically as global/command policies. Genuine product-core policies ship via the staging → `/promote-hq-core` pipeline only.
 
 **Create the directory if needed:**
 ```bash
@@ -508,7 +508,7 @@ For any `scope: company` rule, **surface the resolved company slug and the full 
 
 When trusted command-report details context is present, lead with a short plain-language summary. Put useful, non-sensitive diagnostics in a collapsed `Technical details` section. Without that context, keep the summary-only format.
 
-When trusted context is absent (for example, a routed natural-language or programmatic invocation), check the flag at report time with `HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)" node .claude/hooks/command-report-details-flag.cjs`. Use expanded details only when it prints `true`; otherwise keep the summary-only format. This gate never overrides `hq-operator` style.
+When trusted context is absent (for example, a routed natural-language or programmatic invocation), check the flag at report time with `HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)" node core/scripts/setup-path-flag.cjs --key output.command-report-details-expandable --default false`. Use expanded details only when it prints `true`; otherwise keep the summary-only format. This gate never overrides `hq-operator` style.
 
 - New or updated rule/insight: `Saved. I'll remember that next time.`
 - Multiple items: `Saved {n} lessons so I'll remember them next time.`

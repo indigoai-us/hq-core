@@ -51,7 +51,7 @@ install_fixture() {
   cp "$ROOT/core/scripts/lib/session-id.sh" "$TMP/core/scripts/lib/"
   cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$TMP/core/scripts/"
   mkdir -p "$TMP/.codex/hooks"
-  cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+  cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
   cp "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/"
   cp "$ROOT/.claude/hooks/block-credential-file-read.sh" "$TMP/.claude/hooks/"
   cp "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" "$ROOT/.claude/hooks/path-fold-lib.sh" "$TMP/.claude/hooks/"

@@ -24,7 +24,7 @@ export HQ_HOOK_DEDUPE=0
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 HOOK="$ROOT/.claude/hooks/block-raw-temp-home.sh"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 REGISTRY="$ROOT/.claude/hooks/hook-registry.json"
 WRAP="$ROOT/core/scripts/with-temp-home.sh"
 

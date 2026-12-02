@@ -17,17 +17,11 @@
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-SCRIPT="$ROOT/core/scripts/generate-workers-registry.sh"
-[ -f "$SCRIPT" ] || { echo "FAIL: $SCRIPT not found" >&2; exit 1; }
-BASH_BIN="$(command -v bash)"
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
 
 new_root() {
   local d; d="$(mktemp -d)"
-  mkdir -p "$d/core/scripts/lib" "$d/core/workers/public"
-  cp "$SCRIPT" "$d/core/scripts/generate-workers-registry.sh"
-  cp "$ROOT/core/scripts/lib/forwarder.sh" "$d/core/scripts/lib/forwarder.sh"
-  cp "$ROOT/core/scripts/lib/hq-cli-floor.sh" "$d/core/scripts/lib/hq-cli-floor.sh"
-  chmod +x "$d/core/scripts/generate-workers-registry.sh"
+  mkdir -p "$d/core/workers/public"
   echo "$d"
 }
 
@@ -46,7 +40,7 @@ YAML
 
 run_gen() { # <root> [PATH] -> echoes exit code; stderr captured to <root>/.err on disk
   local root="$1" path="${2:-$PATH}" rc
-  PATH="$path" HQ_ROOT="$root" "$BASH_BIN" "$root/core/scripts/generate-workers-registry.sh" >/dev/null 2>"$root/.err" && rc=0 || rc=$?
+  PATH="$path" hq core --hq-root "$root" generate-workers-registry >/dev/null 2>"$root/.err" && rc=0 || rc=$?
   echo "$rc"
 }
 

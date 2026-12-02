@@ -129,7 +129,7 @@ When background work is **repeatable** and no registry match exists:
    - Never put tenant-specific workers under `core/`
    - Create `worker.yaml` + at least one skill stub + output destination under
      `workspace/`
-   - Run `bash core/scripts/generate-workers-registry.sh` (or rely on reindex)
+   - Run `hq core generate-workers-registry` (or rely on reindex)
    - Load the new worker into the current swarm immediately
 3. **Do not share** (`hq workers share`) or promote to release `core/` without
    explicit user go-ahead.

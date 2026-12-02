@@ -61,7 +61,7 @@ Outside that delegated-task exemption, it blocks exactly two shapes:
 
 Worktrees of source repos under `repos/` are explicitly unaffected. Editing a
 checkout from `workspace/worktrees/<repo>/<name>/` is the normal, required flow
-(`block-core-writes-bash.sh` demands it); those worktrees resolve to the repo
+(`hq-hook` path rules demand it); those worktrees resolve to the repo
 checkout as their main worktree, never to the HQ root, so the guard never fires
 on them.
 

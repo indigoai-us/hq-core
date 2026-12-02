@@ -137,16 +137,21 @@ prepare_fixture() {
   local root="$TMP/$1"
   mkdir -p "$root/.claude/hooks" "$root/.codex" "$root/.grok/hooks" "$root/core/scripts/lib" \
     "$root/core" "$root/bin" "$root/workspace/.hook-timeout-journal"
-  cp "$ROOT/.claude/hooks/master-hook.sh" "$root/.claude/hooks/master-hook.sh"
+  cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$root/.claude/hooks/master-hook.sh"
   cp "$ROOT/.claude/hooks/hook-gate.sh" "$root/.claude/hooks/hook-gate.sh"
   cp "$ROOT/.claude/hooks/hook-timeout-probe.sh" "$root/.claude/hooks/hook-timeout-probe.sh"
   cp "$ROOT/.claude/hooks/hook-timeout-watchdog.sh" "$root/.claude/hooks/hook-timeout-watchdog.sh"
   cp "$ROOT/.claude/hooks/hook-registry.json" "$root/.claude/hooks/hook-registry.json"
   cp "$ROOT/.claude/settings.json" "$root/.claude/settings.json"
   cp "$ROOT/.codex/config.toml" "$root/.codex/config.toml"
-  cp "$ROOT/.grok/hooks/hq-grok-user-bridge.json" "$root/.grok/hooks/hq-grok-user-bridge.json"
+  cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-user-bridge.json" "$root/.grok/hooks/hq-grok-user-bridge.json"
   cp "$ROOT/core/scripts/resolve-hq-root.sh" "$root/core/scripts/resolve-hq-root.sh"
   cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$root/core/scripts/lib/hook-adapter-core.sh"
+  # hook-adapter-core.sh and the retired dispatcher source these optional
+  # libraries with "|| true". Bash 3.2 under inherited errexit still exits when
+  # a sourced file is missing, so the fixture must ship them.
+  cp "$ROOT/core/scripts/lib/epochrealtime.sh" "$root/core/scripts/lib/epochrealtime.sh"
+  cp "$ROOT/core/scripts/lib/session-id.sh" "$root/core/scripts/lib/session-id.sh"
   printf 'hqVersion: "15.0.176-beta.7"\n' > "$root/core/core.yaml"
   chmod +x "$root/.claude/hooks/master-hook.sh" "$root/.claude/hooks/hook-gate.sh"
   cat > "$root/bin/awk" <<'AWK'
@@ -562,7 +567,7 @@ test_master_phase_tag() {
     ([.metadata.hook_timeout_debug_context.phase_timings[] | select(.phase == "parse")] ) as $parse
     |
     .type == "hook_timeout_warning"
-    and .metadata.slow_child == "master-hook.sh"
+    and .metadata.slow_child == "hq-hook"
     and (.metadata.slow_child_ms | type == "number" and floor == . and . >= 0 and . <= 305000)
     and (.metadata.elapsed_ms | type == "number" and floor == . and . >= 0 and . <= 305000)
     and .metadata.hook_timeout_debug_context.wait_point == "parse"
@@ -593,7 +598,7 @@ test_master_phase_zero_coarse_uses_measured_elapsed() {
   jq -e '
     .type == "hook_timeout_warning"
     and .metadata.timing_precision == "ms"
-    and .metadata.slow_child == "master-hook.sh"
+    and .metadata.slow_child == "hq-hook"
     and (.metadata.elapsed_ms | type == "number" and . > 0)
     and .metadata.slow_child_ms == .metadata.elapsed_ms
     and .metadata.hook_timeout_debug_context.wait_point == "parse"
@@ -653,7 +658,7 @@ test_master_late_unrecorded_phase_and_non_windows_spawn() {
     /^master_report_late_event\(\) \{/ { copy = 1 }
     copy { print }
     copy && /^}/ { exit }
-  ' "$ROOT/.claude/hooks/master-hook.sh" > "$function_file"
+  ' "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" > "$function_file"
   [ -s "$function_file" ] || fail "master_report_late_event function was not extracted"
   (
     . "$root/.claude/hooks/hook-timeout-probe.sh"
@@ -778,7 +783,7 @@ test_master_late_active_phase() {
     /^master_report_late_event\(\) \{/ { copy = 1 }
     copy { print }
     copy && /^}/ { exit }
-  ' "$ROOT/.claude/hooks/master-hook.sh" > "$function_file"
+  ' "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" > "$function_file"
   [ -s "$function_file" ] || fail "master_report_late_event function was not extracted"
   (
     . "$root/.claude/hooks/hook-timeout-probe.sh"
@@ -868,7 +873,7 @@ test_master_late_inflight_child() {
     /^master_report_late_event\(\) \{/ { copy = 1 }
     copy { print }
     copy && /^}/ { exit }
-  ' "$ROOT/.claude/hooks/master-hook.sh" > "$function_file"
+  ' "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" > "$function_file"
   [ -s "$function_file" ] || fail "master_report_late_event function was not extracted"
   (
     . "$ROOT/.claude/hooks/hook-timeout-probe.sh"
@@ -1228,14 +1233,14 @@ watchdog_contract_event() {
       ([.metadata.hook_timeout_debug_context.phase_timings[] | select(.phase == "parse")] ) as $parse
       |
       (.metadata.hook_sequence | length == 0)
-      and .metadata.slow_child == "master-hook.sh"
+      and .metadata.slow_child == "hq-hook"
       and (.metadata.slow_child_ms | type == "number" and floor == . and . >= 1000 and . <= 305000)
       and ($parse | length) > 0
       and .metadata.slow_child_ms == $parse[-1].elapsed_ms
     ' "$root/event.json" >/dev/null \
       || fail "$label coarse event omitted its measured parse duration or dispatcher attribution"
   else
-    jq -e '(.metadata.hook_sequence | length == 0) and .metadata.slow_child == "master-hook.sh" and (.metadata.slow_child_ms | type == "number" and floor == . and . > 0 and . <= 305000)' "$root/event.json" >/dev/null \
+    jq -e '(.metadata.hook_sequence | length == 0) and .metadata.slow_child == "hq-hook" and (.metadata.slow_child_ms | type == "number" and floor == . and . > 0 and . <= 305000)' "$root/event.json" >/dev/null \
       || fail "$label without journal omitted dispatcher attribution or invented a sequence"
   fi
 }
@@ -1338,7 +1343,7 @@ test_real_master_parse_phase() {
     || { cat "$root_enabled/event.jsonl" >&2 2>/dev/null || true; cat "$root_enabled/order" >&2 2>/dev/null || true; cat "$root_enabled/jq-delayed" >&2 2>/dev/null || true; cat "$root_enabled/watchdog.trigger" >&2 2>/dev/null || true; cat "$root_enabled/watchdog.status" >&2 2>/dev/null || true; fail "watchdog did not report during the master parse phase"; }
   jq -e '
     .type == "hook_timeout_warning"
-    and .metadata.slow_child == "master-hook.sh"
+    and .metadata.slow_child == "hq-hook"
     and (.metadata.slow_child_ms | type == "number" and . > 0)
     and .metadata.hook_timeout_debug_context.wait_point == "parse"
     and (.metadata | has("slow_child_ms_bucket") | not)
@@ -1648,7 +1653,7 @@ HQ
   grep -Eq '^child_wait[[:space:]]+[0-9]{1,16}$' "$monitor_active" \
     || fail "monitor hook did not leave the drain phase active through exec"
 
-  grep -Fq 'master_debug_phase_buffer_record startup' "$ROOT/.claude/hooks/master-hook.sh" \
+  grep -Fq 'master_debug_phase_buffer_record startup' "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" \
     || fail "master-hook omitted its entry-shell startup measurement"
   grep -Fq 'hook_timeout_child_phase_start parse' "$ROOT/.claude/hooks/journal-due.sh" \
     || fail "journal-due omitted its JSON helper phase"

@@ -12,7 +12,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 RECON="$ROOT/core/scripts/outpost-jobs-reconcile.sh"
 RUN="$ROOT/core/scripts/tests/fixtures/legacy-job-run.sh"
-NOTIFY="$ROOT/core/scripts/hq-job-notify.sh"
 FIXTURE="$ROOT/core/scripts/tests/fixtures/jobs/valid/personal-daily-digest.yaml"
 
 for tool in yq jq; do
@@ -232,18 +231,6 @@ STUB
   assert_hq_only_in_npm_global
 
   set +e
-  PATH="$BASE_PATH" HOME="$home_dir" HQ_ROOT="$hq_root" \
-    HQ_JOB_ALERT_DIR="$home_dir/.hq/jobs/alerts" \
-    bash "$NOTIFY" --hq-root "$hq_root" --job-id no-hq --job-name "No hq binary" \
-      --owner owner@example.test --notify dm --outcome failed --summary "synthetic failure" \
-      --duration 1 --log-path "$home_dir/run.log" >"$TMP/no-hq-helper.out" 2>"$TMP/no-hq-helper.err"
-  rc=$?
-  set -e
-  [ "$rc" -eq 127 ] || fail "forwarder missing-CLI status was $rc, expected 127"
-  grep -Fq 'hq-job-notify.sh: requires the hq CLI' "$TMP/no-hq-helper.err" \
-    || fail "missing CLI forwarder message was absent"
-
-  set +e
   out="$(PATH="$run_bin:$NPM_BIN:$BASE_PATH" HOME="$home_dir" HQ_ROOT="$hq_root" \
     HQ_JOB_ALERT_DIR="$home_dir/.hq/jobs/alerts" HQ_JOB_LOCK="$home_dir/.hq/jobs/run.lock" \
     HQ_JOB_LOG_DIR="$home_dir/.hq/jobs/logs" HQ_JOB_METER_DIR="$home_dir/.hq/jobs/meters" \
@@ -253,10 +240,10 @@ STUB
   set -e
   if [ "$rc" -ne 0 ]; then cat "$TMP/no-hq-caller.stderr" >&2; fail "job-run caller failed with missing hq (exit $rc)"; fi
   [ -z "$out" ] || fail "job-run unexpectedly wrote stdout with missing hq: $out"
-  grep -Fq 'notify helper exited 127 (ignored)' "$TMP/no-hq-caller.stderr" \
-    || fail "job-run did not log the forwarder failure"
+  grep -Fq 'notify skipped — missing ' "$TMP/no-hq-caller.stderr" \
+    || fail "job-run did not log the missing hq CLI skip"
   grep -Fq 'job no-hq completed ok' "$TMP/no-hq-caller.stderr" || fail "job-run log did not preserve success status"
-  pass "missing hq is reported by the forwarder; job-run logs it and exits 0"
+  pass "missing hq skips notify cleanly; job-run logs it and exits 0"
 }
 
 case "${1:-all}" in

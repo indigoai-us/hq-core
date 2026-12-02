@@ -10,7 +10,7 @@ A pin is the one thing the session is for. Once set, every status tick, wakeup,
 and post-compaction resume starts by re-reading it, and the session does not
 stop until the pin's done criteria are met or the owner clears it.
 
-Script: `core/scripts/hq-pin.sh` (set · show · check · note · done · clear).
+Command: `hq core pin` (set · show · check · note · done · clear).
 
 ## Usage
 

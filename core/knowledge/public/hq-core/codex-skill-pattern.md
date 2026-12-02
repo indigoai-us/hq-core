@@ -4,7 +4,7 @@ How to promote an HQ command to Codex so it appears in Codex sessions.
 
 ## Overview
 
-HQ uses a **dual-format approach**: `command.md` is the Claude Code source of truth; `SKILL.md` is the Codex-adapted derivative. Both live in `.claude/skills/{name}/`. The filesystem bridge (`core/scripts/codex-skill-bridge.sh install`) symlinks `.claude/skills/` into `~/.codex/skills/hq`, so all skills are auto-discovered by Codex without duplication. The same bridge exposes the active Claude output style at `.codex/output-style.md` so Codex users get the shipped HQ chat voice too.
+HQ uses a **dual-format approach**: `command.md` is the Claude Code source of truth; `SKILL.md` is the Codex-adapted derivative. Both live in `.claude/skills/{name}/`. The filesystem bridge (`hq core codex-skill-bridge install`) symlinks `.claude/skills/` into `~/.codex/skills/hq`, so all skills are auto-discovered by Codex without duplication. The same bridge exposes the active Claude output style at `.codex/output-style.md` so Codex users get the shipped HQ chat voice too.
 
 ## Codex-Ready Skill Structure
 
@@ -114,7 +114,7 @@ Context budget guidance for `run-project`:
 ## Coverage Tool
 
 ```bash
-bash core/scripts/codex-skill-bridge.sh status
+hq core codex-skill-bridge status
 ```
 
 Shows:
@@ -128,13 +128,13 @@ Run after adding new skills or commands to identify gaps.
 
 1. Create `.claude/skills/{name}/SKILL.md` with adapted instructions
 2. Create `.claude/skills/{name}/agents/openai.yaml` with `display_name` + `short_description`
-3. Run `bash core/scripts/codex-skill-bridge.sh status` to verify Codex-ready count increases
+3. Run `hq core codex-skill-bridge status` to verify Codex-ready count increases
 4. Update the "12 promoted skills" list in CLAUDE.md
 
 ## Related Files
 
 - `.claude/skills/` — all skills
 - `.codex/output-style.md` — active output style bridge for Codex
-- `core/scripts/codex-skill-bridge.sh` — bridge install + status + coverage report
+- `hq core codex-skill-bridge` — bridge install + status + coverage report
 - `.claude/CLAUDE.md` → `## Skills` — integration rules
 - `personal/projects/codex-command-discovery/prd.json` — origin project

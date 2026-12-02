@@ -124,7 +124,13 @@ jobs:
     # pull request), so the required check fails instead of reporting skipped.
     if: ${{ !cancelled() && github.repository == 'indigoai-us/hq-core-staging' }}
     name: native-pin-check
-    runs-on: ubuntu-24.04-arm
+    # No secrets reach this job, so it uses the staging self-hosted Linux
+    # ARM64 runners with the same guarded runs-on form as pr-checks.yml
+    # (pinned by core/scripts/tests/pr-checks-minimal-actions.test.sh). Fork
+    # pull requests, the ci-hosted-runners label and the AWS runner off switch
+    # keep the GitHub-hosted runner. read-hq-cli-pins above stays
+    # GitHub-hosted because it reads the App key.
+    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     # No secrets reach this job. contents: read lets the blob-less partial
     # clone fetch blobs on demand with the default token.

@@ -35,7 +35,7 @@ TMP="$(cd "$TMP" && pwd -P)"
 FIX="$TMP/hq"
 mkdir -p "$FIX/.claude/hooks" "$FIX/core/hooks" "$FIX/core/scripts/lib" \
   "$FIX/workspace/sessions" "$FIX/companies/acme/settings" "$FIX/personal" "$TMP/home" "$TMP/bin"
-cp "$ROOT/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" \
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" \
   "$ROOT/.claude/hooks/hook-gate.sh" "$ROOT/.claude/hooks/mandatory-scope-authorizer.sh" \
   "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" "$ROOT/.claude/hooks/path-fold-lib.sh" "$FIX/.claude/hooks/"
 cp "$ROOT/core/scripts/resolve-hq-root.sh" "$ROOT/core/scripts/hq-session.sh" \

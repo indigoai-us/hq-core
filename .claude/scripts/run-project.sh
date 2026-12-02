@@ -60,12 +60,12 @@ REGRESSION_INTERVAL=3
 SESSION_ID="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 RUN_START_EPOCH=$(date +%s)
 # hq core audit-log needs hq-cli >= 5.307.0. Callers ignore its status, as
-# they did when it ran core/scripts/audit-log.sh.
+# they did when it ran the retired audit-log script.
 audit_log() {
   [[ -f "$HQ_ROOT/core/scripts/lib/hq-cli-floor.sh" ]] || return 127
   # shellcheck source=core/scripts/lib/hq-cli-floor.sh
   . "$HQ_ROOT/core/scripts/lib/hq-cli-floor.sh" &&
-    hq_cli_floor_check audit-log.sh 5.307.0 &&
+    hq_cli_floor_check audit-log 5.307.0 script &&
     hq core --hq-root "$HQ_ROOT" audit-log "$@"
 }
 DETECT_CODEX="$HQ_ROOT/core/scripts/lib/detect-codex.sh"

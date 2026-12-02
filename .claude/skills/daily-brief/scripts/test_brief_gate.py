@@ -185,7 +185,7 @@ class GateTest(unittest.TestCase):
     def test_summary_folds_yesterday_and_reads_freshness(self):
         ext = {'name': 'extract', 'itemsIn': 41, 'itemsOut': 9, 'status': 'ok', 'estimatedSpendUsd': 0.62}
         ad = {'name': 'adapters', 'status': 'ok', 'byAdapter': {'slack': 13, 'gmail': 22}}
-        self.record('2026-10-30', 'acme', {'finishedAt': NOW, 'catchUp': True, 'maxBudgetUsd': 2.0, 'steps': [ad, ext]})
+        self.record('2026-10-30', 'acme', {'finishedAt': NOW, 'catchUp': True, 'steps': [ad, ext]})
         wm = self.root / 'workspace/signals/watermarks/acme/slack.json'
         wm.parent.mkdir(parents=True)
         wm.write_text(json.dumps({'updatedAt': '2026-10-30T13:01:00Z'}))
@@ -324,7 +324,8 @@ class GateTest(unittest.TestCase):
         self.assertEqual((code, gate['state'], gate['errorKind']), (2, 'failed', 'auth'))
         self.assertIn('signed out', gate['reason'])
 
-    def test_summary_aggregates_each_company_budget(self):
+    def test_summary_adds_each_company_spend_and_reports_no_cap(self):
+        # Records written while runs had a spend cap still carry maxBudgetUsd; the summary leaves it out.
         for co in ('acme', 'beta'):
             self.record('2026-10-30', co, rec2('complete', maxBudgetUsd=2,
                 steps=[{'name': 'extract', 'status': 'ok', 'estimatedSpendUsd': 1.5}]))
@@ -333,7 +334,27 @@ class GateTest(unittest.TestCase):
             bg.main(['summary', '--hq-root', str(self.root), '--today', TODAY])
         summary = json.loads(buf.getvalue())
         self.assertEqual(summary['estimatedSpendUsd'], 3)
-        self.assertEqual(summary['maxBudgetUsd'], 4)
+        self.assertNotIn('maxBudgetUsd', summary)
+
+    def test_summary_rounds_spend_to_cents_and_marks_an_estimate(self):
+        # 0.1 + 0.2 is not exactly 0.3 as a float; the summary prints 0.3.
+        for co, spend in (('acme', 0.1), ('beta', 0.2)):
+            self.record('2026-10-30', co, rec2('complete',
+                steps=[{'name': 'extract', 'status': 'ok', 'estimatedSpendUsd': spend}]))
+
+        def summary():
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                bg.main(['summary', '--hq-root', str(self.root), '--today', TODAY])
+            return buf.getvalue()
+
+        text = summary()
+        self.assertIn('"estimatedSpendUsd": 0.3,', text)
+        self.assertEqual((json.loads(text)['estimatedSpendUsd'], json.loads(text)['spendEstimated']), (0.3, False))
+        self.record('2026-10-30', 'beta', rec2('complete', steps=[
+            {'name': 'extract', 'status': 'ok', 'estimatedSpendUsd': 0.125, 'detail': {'spendEstimated': True}}]))
+        out = json.loads(summary())
+        self.assertEqual((out['estimatedSpendUsd'], out['spendEstimated']), (0.23, True))
 
     def test_summary_scope_skips_gate_and_brief_run_files(self):
         self.record('2026-10-30', 'acme', rec2('complete'))
@@ -345,8 +366,9 @@ class GateTest(unittest.TestCase):
         self.assertEqual(json.loads(buf.getvalue())['companies'], ['acme'])
 
     def test_settings_parsed(self):
+        # setUp's file still carries the removed maxBudgetUsd key; it is ignored.
         s = bg.load_settings(self.root)
-        self.assertEqual((s['briefWaitMinutes'], s['maxBudgetUsd'], s['maxTurns']), (20, 2.0, 40))
+        self.assertEqual(s, {'briefWaitMinutes': 20, 'maxTurns': 40, 'lateStartHour': 22})
 
 
 def fake_run(root, body):
