@@ -32,7 +32,11 @@ c138c_init_process_budget() {
     [ -f "$C138C_BASE_ROOT/$relative" ] \
       || { echo "FAIL: c138c baseline fixture is missing $relative" >&2; return 1; }
     cp "$C138C_BASE_ROOT/$relative" "$C138C_TMP/source/base/$relative"
-    cp "$C138C_ROOT/$relative" "$C138C_TMP/source/candidate/$relative"
+    if [ -f "$C138C_ROOT/$relative" ]; then
+      cp "$C138C_ROOT/$relative" "$C138C_TMP/source/candidate/$relative"
+    else
+      cp "$C138C_ROOT/core/scripts/tests/fixtures/us027-retired/$relative" "$C138C_TMP/source/candidate/$relative"
+    fi
   done
   [ -f "$C138C_BASE_ROOT/core/scripts/hook-lib.sh" ] \
     || { echo 'FAIL: c138c baseline fixture is missing core/scripts/hook-lib.sh' >&2; return 1; }

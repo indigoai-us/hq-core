@@ -104,18 +104,18 @@ bench_runtime_dispatch() {
     claude)
       printf '%s' "$payload" | hq_perl_spawn 'alarm shift; exec @ARGV' "$timeout" \
         env BASH_ENV=/dev/null CLAUDE_PROJECT_DIR="$root" HQ_ROOT="$root" \
-        bash "$root/.claude/hooks/master-hook.sh" "$event" > "$out" 2> "$err" || rc=$?
+        hq-hook run --host claude "$event" --hq-root "$root" > "$out" 2> "$err" || rc=$?
       ;;
     codex)
       printf '%s' "$payload" | hq_perl_spawn 'alarm shift; exec @ARGV' "$timeout" \
         env BASH_ENV=/dev/null CLAUDE_PROJECT_DIR="$root" HQ_ROOT="$root" \
-        bash "$root/.codex/hooks/hq-codex-hook-adapter.sh" > "$out" 2> "$err" || rc=$?
+        hq-hook run --host codex "$event" --hq-root "$root" > "$out" 2> "$err" || rc=$?
       ;;
     grok)
       printf '%s' "$payload" | hq_perl_spawn 'alarm shift; exec @ARGV' "$timeout" \
         env BASH_ENV=/dev/null CLAUDE_PROJECT_DIR="$root" HQ_ROOT="$root" \
         GROK_WORKSPACE_ROOT="$root" GROK_HOOK_EVENT="$event" \
-        bash "$root/.grok/hooks/hq-grok-hook-adapter.sh" > "$out" 2> "$err" || rc=$?
+        hq-hook run --host grok "$event" --hq-root "$root" > "$out" 2> "$err" || rc=$?
       ;;
     hq-agent)
       response="${out}.response.json"

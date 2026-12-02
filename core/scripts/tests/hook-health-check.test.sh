@@ -150,18 +150,18 @@ assert_contains "$out" 'PreToolUse has no command hook' \
   || fail "absent hooks did not report PreToolUse: $out"
 pass "real hq doctor path rejects empty and absent hook registrations"
 
-echo "[1c] master-hook.sh in settings.local.json is a fail even when settings.json is healthy"
+echo "[1c] shipped hq-hook command in settings.local.json is a fail even when settings.json is healthy"
 SHADOW="$TMP/local-shadow"
 make_healthy_root "$SHADOW"
 cat >"$SHADOW/.claude/settings.local.json" <<'JSON'
-{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" PreToolUse"}]}]}}
+{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null sh -c 'exec \"$HOME/.hq/bin/hq-hook/stable/hq-hook\" run --host claude PreToolUse --hq-root \"$CLAUDE_PROJECT_DIR\"'"}]}]}}
 JSON
 out="$(run_expect 2 "$SHADOW")"
 assert_contains "$out" 'settings.local.json shadows project hook registrations' \
-  || fail "local master-hook shadow was not reported: $out"
+  || fail "local hq-hook shadow was not reported: $out"
 assert_contains "$out" 'restore-hook-settings.sh' \
-  || fail "local master-hook shadow did not name the healer: $out"
-pass "local master-hook overlay fails with restore guidance"
+  || fail "local hq-hook shadow did not name the healer: $out"
+pass "local hq-hook overlay fails with restore guidance"
 
 echo "[1c-exec] the pinned engine exec form in settings.local.json is the same shadow"
 for engine in '/home/u/.hq/bin/hq-hook/1.2.3/hq-hook.app/Contents/MacOS/hq-hook' 'C:\Users\u\.hq\bin\hq-hook\1.2.3-rc.1\hq-hook.exe'; do
@@ -196,16 +196,16 @@ cat >"$EXEC_DUP/.claude/settings.local.json" <<'JSON'
 {"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/hook-gate.sh\" inject-policy-on-trigger \"$CLAUDE_PROJECT_DIR/.claude/hooks/inject-policy-on-trigger.sh\""}]}]}}
 JSON
 out="$(run_expect 2 "$EXEC_DUP")"
-assert_contains "$out" '.claude/settings.local.json re-registers 1 hook(s) that master-hook.sh already dispatches' \
+assert_contains "$out" '.claude/settings.local.json re-registers 1 hook(s) that hq-hook already dispatches' \
   || fail "duplicate local dispatch was not reported with engine exec settings: $out"
 pass "duplicate per-hook overlay is reported with engine exec settings"
 
-echo "[1d] per-hook hook-gate entries in settings.local.json that master-hook already dispatches are a fail"
+echo "[1d] per-hook hook-gate entries in settings.local.json that hq-hook already dispatches are a fail"
 DUP="$TMP/local-dup"
 make_healthy_root "$DUP"
-# settings.json routes through master-hook.sh; the registry dispatches `inject-policy-on-trigger`.
+# settings.json routes through hq-hook; the registry dispatches `inject-policy-on-trigger`.
 cat >"$DUP/.claude/settings.json" <<'JSON'
-{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" PostToolUse"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" SessionStart"}]}],"PreToolUse":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" PreToolUse"}]}]}}
+{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null sh -c 'exec \"$HOME/.hq/bin/hq-hook/stable/hq-hook\" run --host claude PostToolUse --hq-root \"$CLAUDE_PROJECT_DIR\"'"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null sh -c 'exec \"$HOME/.hq/bin/hq-hook/stable/hq-hook\" run --host claude SessionStart --hq-root \"$CLAUDE_PROJECT_DIR\"'"}]}],"PreToolUse":[{"hooks":[{"type":"command","command":"env BASH_ENV=/dev/null sh -c 'exec \"$HOME/.hq/bin/hq-hook/stable/hq-hook\" run --host claude PreToolUse --hq-root \"$CLAUDE_PROJECT_DIR\"'"}]}]}}
 JSON
 mkdir -p "$DUP/.claude/hooks"
 cat >"$DUP/.claude/hooks/hook-registry.json" <<'JSON'

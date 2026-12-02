@@ -65,14 +65,13 @@ def is_num(v):
 
 
 # --- Pinned hq-cli expectations ------------------------------------------
-SETTINGS_DEFAULTS = {"maxTurns": 40, "maxBudgetUsd": 10.0, "lateStartHour": 22, "briefWaitMinutes": 20}
+SETTINGS_DEFAULTS = {"maxTurns": 40, "lateStartHour": 22, "briefWaitMinutes": 20}
 VALID = {
     "maxTurns": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
-    "maxBudgetUsd": lambda v: is_num(v) and v >= 0,
     "lateStartHour": lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 24,
     "briefWaitMinutes": lambda v: is_num(v) and v >= 0,
 }
-INCREMENTAL_DEFAULTS = {"max_turns": 12, "max_budget_usd": 0.4}
+INCREMENTAL_DEFAULTS = {"max_turns": 12}
 RIDER_DEFAULTS = {"interval_seconds": 20, "detect_interval_seconds": 60}
 ADAPTER_IDS = ["meetings", "slack", "linear", "attio", "gmail"]
 ADAPTER_FLAGS = {"slack": "hq.hot-channel-slack", "linear": "hq.hot-channel-linear", "gmail": "hq.hot-channel-gmail"}
@@ -96,7 +95,6 @@ check("incremental is a mapping", isinstance(inc, dict), True)
 inc = inc if isinstance(inc, dict) else {}
 check("incremental keys", sorted(inc), sorted(INCREMENTAL_DEFAULTS))
 check("incremental.max_turns passes VALID.maxTurns", VALID["maxTurns"](inc.get("max_turns")), True)
-check("incremental.max_budget_usd passes VALID.maxBudgetUsd", is_num(inc.get("max_budget_usd")) and inc["max_budget_usd"] >= 0, True)
 for key, want in INCREMENTAL_DEFAULTS.items():
     check(f"incremental.{key} equals hq-cli default", inc.get(key), want)
 rider = sig.get("rider")
@@ -213,8 +211,8 @@ if cli_repo:
     m = re.search(r"DEFAULT_SIGNALS_SETTINGS: SignalsSettings = \{(.*?)\};", settings_ts, re.S)
     live = {k: num(v) for k, v in re.findall(r"(\w+):\s*([0-9.]+)", m.group(1))} if m else {}
     check("live: DEFAULT_SIGNALS_SETTINGS", live, SETTINGS_DEFAULTS)
-    m = re.search(r"const out = \{ maxTurns: ([0-9.]+), maxBudgetUsd: ([0-9.]+) \}", settings_ts)
-    check("live: incremental defaults", {"max_turns": num(m.group(1)), "max_budget_usd": num(m.group(2))} if m else None, INCREMENTAL_DEFAULTS)
+    m = re.search(r"const out = \{ maxTurns: ([0-9.]+) \}", settings_ts)
+    check("live: incremental defaults", {"max_turns": num(m.group(1))} if m else None, INCREMENTAL_DEFAULTS)
     check("live: incremental keys read", sorted(set(re.findall(r"v\?\.(max_\w+)", settings_ts))), sorted(INCREMENTAL_DEFAULTS))
     rider_ts = src("src/lib/bot/jobs/meeting-rider.ts")
     m = re.search(r"let interval = ([0-9]+);", rider_ts)

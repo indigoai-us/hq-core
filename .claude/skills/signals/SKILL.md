@@ -69,7 +69,7 @@ Quiet, plain, grouped summary of the signals the user asked for — decisions, a
 | The scheduled job fires (`/signals run`) | `hq signals run --trigger job --json` |
 | "Try now", "run signals now" | `hq signals run --trigger chat --force --json` |
 
-`--json` prints the run record when `--company` names one company, and otherwise the whole result (`date`, `records[]` with one record per company, `locked[]`, `summary`). Exit codes: 0 complete, partial, skipped, or the job already ran today; 1 a company failed; 2 usage or config error; 3 another run holds a company's lock. When the only company is locked, stdout is `{"status":"running","startedAt":...,"trigger":...}` and nothing was started: reply "Signals are already running. I reply with the result when they finish." and do not start another run. The records are also on disk: `workspace/signals/runs/<date>/{company}.json` per company (the source of truth for that company's day) and `workspace/signals/runs/<date>/summary.json` for the member. Defaults (`maxTurns`, `maxBudgetUsd`, `lateStartHour`, `briefWaitMinutes`) come from `core/settings/signals.yaml`; adapters are gated by `core/settings/signals-adapters.yaml`.
+`--json` prints the run record when `--company` names one company, and otherwise the whole result (`date`, `records[]` with one record per company, `locked[]`, `summary`). Exit codes: 0 complete, partial, skipped, or the job already ran today; 1 a company failed; 2 usage or config error; 3 another run holds a company's lock. When the only company is locked, stdout is `{"status":"running","startedAt":...,"trigger":...}` and nothing was started: reply "Signals are already running. I reply with the result when they finish." and do not start another run. The records are also on disk: `workspace/signals/runs/<date>/{company}.json` per company (the source of truth for that company's day) and `workspace/signals/runs/<date>/summary.json` for the member. Defaults (`maxTurns`, `lateStartHour`, `briefWaitMinutes`) come from `core/settings/signals.yaml`; adapters are gated by `core/settings/signals-adapters.yaml`.
 
 A job run on a day the job already ran (the returned record says `alreadyRanToday: true`) runs no steps: reply "Morning signals already ran today, at <h:mm AM>. Nothing new to do." with the badge `{"kind":"badge","label":"Already ran today","tone":"neutral","icon":"check"}`. `jobRanAt` alone also occurs on fresh runs and does not identify a no-op.
 
@@ -127,7 +127,7 @@ Values come from the run records (fold the company records; `summary.json` has t
 - `Sources read`: the extract step's `itemsIn`, with the adapters step's `byAdapter` counts in brackets.
 - `Signals found`: the extract step's `itemsOut`.
 - `Candidates tidied`: the garden step's `itemsIn`, then `itemsOut` left waiting ("none left waiting" when zero).
-- progress `value`: `round(estimatedSpendUsd / maxBudgetUsd * 100)`, both numbers in the label.
+- `Spend`: the steps' `estimatedSpendUsd` added up, as a dollar figure with two decimals. The key is `Estimated spend` when a step's `detail.spendEstimated` is true. Drop the row when the total is zero.
 - `<date>` in questionIds: the run folder date, `YYYY-MM-DD`.
 
 Run complete (`status: "complete"`, `catchUp` false; older records: no failed step):
@@ -136,7 +136,7 @@ Run complete (`status: "complete"`, `catchUp` false; older records: no failed st
 Morning signals finished at <h:mm AM>.
 
 ```hq-block
-{"v":1,"blocks":[{"kind":"badge","label":"Complete","tone":"success","icon":"check"},{"kind":"keyValue","items":[{"key":"Companies","value":"<Company, Company>"},{"key":"Sources read","value":"<n> items (<adapter> <n>, <adapter> <n>)"},{"key":"Signals found","value":"<n>"},{"key":"Candidates tidied","value":"<n>, none left waiting"}]},{"kind":"progress","value":<pct>,"label":"Spend $<spend> of the $<cap> cap","tone":"neutral"},{"kind":"decision","questionId":"signals-run-<date>-open-brief","question":"Your brief builds next.","options":[{"id":"open-brief","label":"Create today's brief","recommended":true}],"allowOther":false}]}
+{"v":1,"blocks":[{"kind":"badge","label":"Complete","tone":"success","icon":"check"},{"kind":"keyValue","items":[{"key":"Companies","value":"<Company, Company>"},{"key":"Sources read","value":"<n> items (<adapter> <n>, <adapter> <n>)"},{"key":"Signals found","value":"<n>"},{"key":"Candidates tidied","value":"<n>, none left waiting"},{"key":"Spend","value":"$<spend>"}]},{"kind":"decision","questionId":"signals-run-<date>-open-brief","question":"Your brief builds next.","options":[{"id":"open-brief","label":"Create today's brief","recommended":true}],"allowOther":false}]}
 ```
 ````
 

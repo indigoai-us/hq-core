@@ -201,6 +201,7 @@ function outOfScope(file) {
   if (/\.test\.[a-z]+$/.test(file)) return true;
   if (TWIN_PATHS.has(file)) return true;
   if (file === "core/scripts/ci/rewrite-core-callers.mjs") return true;
+  if (file === "core/scripts/migrate-retired-core-callers.mjs") return true;
   if (file === "core/scripts/generate-forwarders.sh" || file === "core/scripts/lib/forwarder.sh") return true;
   return !/\.(sh|bash|mjs|cjs|js|md|ya?ml)$/.test(file);
 }

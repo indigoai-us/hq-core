@@ -61,6 +61,16 @@ Reclaim disk space on the user's machine. All work goes through
      while it runs and stops if autosave is running. It refuses
      (`reason=borrowed-by <repo>`) while a repo under the HQ root or a recovery
      copy borrows the HQ root's objects through `objects/info/alternates`.
+     When it finds nothing to prune, it says how many unreachable objects are
+     still inside the one-hour grace period and points at `pack-hq-history`.
+   - `pack-hq-history` — packs the HQ root's reachable loose objects with
+     `git repack -d -l` (no `-a`). HQ never runs gc, so every saved version stays
+     a loose object and prune cannot remove it. The pack rewrites no history and
+     deletes no reachable object; unreachable objects stay for `prune-hq-history`.
+     The dry run prints `would-pack loose_objects=N loose=...`. It needs 2 GB free
+     next to the HQ git (`HQ_PACK_MIN_FREE_KB`), holds the autosave lock, refuses
+     while another repo borrows the HQ root's objects, and runs
+     `git fsck --connectivity-only` after the pack.
    - `trash-disabled-mirror` — moves a disabled HQ sync recovery copy under
      `~/.hq/hq-root-git/` to the Trash only when every object in it (commits reachable from its refs, HEAD and
      reflogs, and unreferenced objects) exists in the current HQ root's git
@@ -77,7 +87,8 @@ Reclaim disk space on the user's machine. All work goes through
 
    When the scan shows a disabled mirror and a large loose size, offer both
    `trash-disabled-mirror` and `prune-hq-history`: either one alone can free very
-   little.
+   little. When the loose size stays large after `prune-hq-history`, offer
+   `pack-hq-history`.
 
 3. **Dry run first.** Run the chosen mode without `--apply`
    (`bash core/scripts/free-disk-space.sh <mode>`). It prints `would-remove` and
@@ -86,7 +97,7 @@ Reclaim disk space on the user's machine. All work goes through
 4. **Ask before apply.** Use AskUserQuestion to confirm the dry-run list. Only
    after an explicit yes, re-run the same mode with `--apply`
    (`bash core/scripts/free-disk-space.sh --apply <mode>`). For
-   `prune-hq-history` and `trash-disabled-mirror`, also pass `--yes`
+   `prune-hq-history`, `pack-hq-history` and `trash-disabled-mirror`, also pass `--yes`
    (`bash core/scripts/free-disk-space.sh --apply --yes <mode>`). Without `--yes`
    those modes refuse and change nothing. Pass `--yes` only after the user says
    yes to that dry run in this conversation.

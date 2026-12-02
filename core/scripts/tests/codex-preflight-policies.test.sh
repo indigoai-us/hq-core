@@ -43,7 +43,7 @@ fail() { FAIL=$((FAIL+1)); echo "FAIL [$1]: $2"; }
 trap 'rm -f "$LEDGER_DIR/$RUN-a.txt" "$LEDGER_DIR/$RUN-b.txt" "$LEDGER_DIR"/*"$RUN"* \
   "$ROOT/.claude/state"/*"$RUN"* 2>/dev/null || true' EXIT
 
-ADAPTER="$ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
+ADAPTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
 # codex_prompt <session-suffix> -> adapter stdout for a policy-matching prompt.
 #
 # The adapter dispatches EVERY UserPromptSubmit hook in settings.json, not just

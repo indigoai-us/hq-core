@@ -64,8 +64,8 @@ fix="$jroot"
 mkdir -p "$fix/.claude/hooks" "$fix/.codex/hooks" "$fix/.grok/hooks" "$fix/core/scripts/lib"
 cp "$HOOK" "$fix/.claude/hooks/load-journal-index-on-start.sh"
 cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$fix/core/scripts/lib/hook-adapter-core.sh"
-cp "$ROOT/.codex/hooks/hq-codex-hook-adapter.sh" "$fix/.codex/hooks/hq-codex-hook-adapter.sh"
-cp "$ROOT/.grok/hooks/hq-grok-hook-adapter.sh" "$fix/.grok/hooks/hq-grok-hook-adapter.sh"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh" "$fix/.codex/hooks/hq-codex-hook-adapter.sh"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh" "$fix/.grok/hooks/hq-grok-hook-adapter.sh"
 : > "$fix/core/scripts/hook-lib.sh"
 # The fixture keeps the release SessionStart registration (the master hook).
 # Its stub master hook runs the real journal loader on the payload the adapter

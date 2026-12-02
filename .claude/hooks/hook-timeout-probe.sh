@@ -428,8 +428,8 @@ hook_timeout_normalize_event() {
 hook_timeout_normalize_basename() {
   local value="${1:-}" candidate
   for candidate in \
-    master-hook.sh hook-gate.sh hook-timeout-watchdog.sh check-hq-update.sh \
-    block-core-writes-bash.sh block-core-writes.sh block-hq-worktree-session.sh \
+    hq-hook hook-gate.sh hook-timeout-watchdog.sh check-hq-update.sh \
+    block-hq-worktree-session.sh \
     inject-policy-on-trigger.sh inject-local-context.sh session-title.sh \
     20-second-slow.sh 35-work-mesh-session-start.sh 45-lanes-senior-monitor.sh \
     lanes-senior-monitor-stop-gate.sh reindex.sh \
@@ -450,8 +450,8 @@ hook_timeout_normalize_hook_name() {
   local name
   name="$(hook_timeout_normalize_basename "${1:-}")"
   case "$name" in
-    master-hook.sh|hook-gate.sh|hook-timeout-watchdog.sh|check-hq-update.sh|\
-    block-core-writes-bash.sh|block-core-writes.sh|block-hq-worktree-session.sh|\
+    hq-hook|hook-gate.sh|hook-timeout-watchdog.sh|check-hq-update.sh|\
+    block-hq-worktree-session.sh|\
     inject-policy-on-trigger.sh|inject-local-context.sh|session-title.sh|\
     45-lanes-senior-monitor.sh|lanes-senior-monitor-stop-gate.sh|reindex.sh)
       printf '%s' "$name"

@@ -211,7 +211,7 @@ companies/{co}/workers/{worker-id}/
 
 Then:
 
-1. `bash core/scripts/generate-workers-registry.sh` (or next reindex)
+1. `hq core generate-workers-registry` (or next reindex)
 2. Spawn the swarm unit with the new worker loaded
 3. Offer share/promote only after success — never auto-share
 

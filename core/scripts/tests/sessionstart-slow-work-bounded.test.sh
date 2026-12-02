@@ -140,7 +140,7 @@ now_ms() {
   node -e 'process.stdout.write(String(Number(process.hrtime.bigint() / 1000000n)))'
 }
 
-cp "$SRC/.claude/hooks/master-hook.sh" "$FIX/.claude/hooks/master-hook.sh"
+cp "$SRC/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$FIX/.claude/hooks/master-hook.sh"
 cp "$SRC/.claude/hooks/hook-timeout-probe.sh" "$FIX/.claude/hooks/hook-timeout-probe.sh"
 cp "$SRC/.claude/hooks/hook-gate.sh" "$FIX/.claude/hooks/hook-gate.sh"
 cp "$SRC/core/scripts/lib/hook-adapter-core.sh" "$FIX/core/scripts/lib/hook-adapter-core.sh"

@@ -6,7 +6,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SOURCE_ROOT="${HQ_TEST_SOURCE_ROOT:-$ROOT}"
-SCRIPT="$SOURCE_ROOT/core/scripts/qmd-reindex-after-sync.sh"
 
 if [ -f "$SOURCE_ROOT/core/scripts/tests/lib/hq-hermetic-env.sh" ]; then
   source "$SOURCE_ROOT/core/scripts/tests/lib/hq-hermetic-env.sh"
@@ -19,13 +18,13 @@ fi
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
 
-[ -f "$SCRIPT" ] || fail "qmd-reindex-after-sync.sh not found at $SCRIPT"
+command -v hq >/dev/null 2>&1 || fail "hq CLI not on PATH"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 HQ_ROOT="$TMP/hq"
 LOG="$TMP/qmd.log"
-mkdir -p "$HQ_ROOT/core" "$TMP/bin"
+mkdir -p "$HQ_ROOT/core" "$TMP/bin" "$TMP/home"
 : > "$HQ_ROOT/core/core.yaml"
 
 # Shadow qmd so the test observes registrations without touching the real index.
@@ -65,11 +64,13 @@ done
 # nothing. HQ_QMD_BIN is the documented override and takes precedence over both
 # the bundled copy and PATH, so pin the stub explicitly.
 HQ_BIN_DIR="$(dirname "$(command -v hq 2>/dev/null || true)")"
-[ -n "$HQ_BIN_DIR" ] && [ "$HQ_BIN_DIR" != "." ] || fail "hq CLI not on PATH — required since core/scripts/qmd-reindex-after-sync.sh became a CLI forwarder"
-HERMETIC_PATH="$TMP/bin:$HQ_BIN_DIR:/usr/bin:/bin"
+NODE_BIN_DIR="$(dirname "$(command -v node 2>/dev/null || true)")"
+[ -n "$HQ_BIN_DIR" ] && [ "$HQ_BIN_DIR" != "." ] || fail "hq CLI not on PATH"
+[ -n "$NODE_BIN_DIR" ] && [ "$NODE_BIN_DIR" != "." ] || fail "node not on PATH"
+HERMETIC_PATH="$TMP/bin:$HQ_BIN_DIR:$NODE_BIN_DIR:/usr/bin:/bin"
 
-hq_test_clean_env PATH="$HERMETIC_PATH" HQ_QMD_BIN="$TMP/bin/qmd" QMD_LOG="$LOG" \
-  bash "$SCRIPT" "$HQ_ROOT"
+hq_test_clean_env HOME="$TMP/home" PATH="$HERMETIC_PATH" HQ_QMD_BIN="$TMP/bin/qmd" QMD_LOG="$LOG" \
+  hq core qmd-reindex-after-sync "$HQ_ROOT"
 
 knowledge_add="collection add $HQ_ROOT/companies/populated/knowledge --name populated --mask **/*.md"
 projects_add="collection add $HQ_ROOT/companies/populated/projects --name populated-projects --mask **/*.{md,json}"
@@ -90,7 +91,7 @@ mkdir -p "$HQ2/core" "$HQ2/personal/knowledge"
 : > "$HQ2/core/core.yaml"
 : > "$HQ2/personal/knowledge/note.md"
 : > "$HQ2/personal/knowledge/INDEX.md"
-hq_test_clean_env PATH="$HERMETIC_PATH" HQ_QMD_BIN="$TMP/bin/qmd" QMD_LOG="$LOG2" bash "$SCRIPT" "$HQ2"
+hq_test_clean_env HOME="$TMP/home" PATH="$HERMETIC_PATH" HQ_QMD_BIN="$TMP/bin/qmd" QMD_LOG="$LOG2" hq core qmd-reindex-after-sync "$HQ2"
 personal_add="collection add $HQ2/personal/knowledge --name personal-knowledge --mask **/*.md"
 grep -Fqx "$personal_add" "$LOG2" || fail "personal/knowledge collection was not registered"
 pass "personal/knowledge registered as its own collection"
@@ -100,7 +101,7 @@ HQ3="$TMP/hq3"; LOG3="$TMP/qmd3.log"
 mkdir -p "$HQ3/core" "$HQ3/personal/knowledge"
 : > "$HQ3/core/core.yaml"
 : > "$HQ3/personal/knowledge/INDEX.md"
-hq_test_clean_env PATH="$HERMETIC_PATH" HQ_QMD_BIN="$TMP/bin/qmd" QMD_LOG="$LOG3" bash "$SCRIPT" "$HQ3"
+hq_test_clean_env HOME="$TMP/home" PATH="$HERMETIC_PATH" HQ_QMD_BIN="$TMP/bin/qmd" QMD_LOG="$LOG3" hq core qmd-reindex-after-sync "$HQ3"
 grep -Fq 'name personal-knowledge' "$LOG3" && fail "INDEX-only personal/knowledge should not register"
 pass "INDEX-only personal/knowledge skipped"
 

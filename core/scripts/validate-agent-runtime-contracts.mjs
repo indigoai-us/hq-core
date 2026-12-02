@@ -31,14 +31,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
     "The runtime-selected project journal remains approval-gated.",
   ],
   [
-    ".claude/skills/cleanup/SKILL.md::bash core/scripts/generate-workers-registry.sh",
-    "Cleanup regeneration is an operator-selected maintenance action.",
-  ],
-  [
-    ".claude/skills/cleanup/SKILL.md::bash core/scripts/rebuild-all-indexes.sh",
-    "Cleanup regeneration is an operator-selected maintenance action.",
-  ],
-  [
     ".claude/skills/convert-codex/SKILL.md::bash core/scripts/convert-codex.sh",
     "The same entry point can apply runtime configuration changes, so it keeps an approval prompt.",
   ],
@@ -117,10 +109,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
   [
     ".claude/skills/deploy/SKILL.md::path:.claude/skills/deploy/scripts/guardrails-check.sh",
     "The route-mode re-check is embedded in assignment syntax, which cannot use a path-only literal prefix.",
-  ],
-  [
-    ".claude/skills/hq-sync/SKILL.md::path:core/scripts/qmd-reindex-after-sync.sh",
-    "The script path is rooted through a runtime variable and cannot have a fixed literal prefix.",
   ],
   [
     ".claude/skills/registry/SKILL.md::path:core/scripts/generate-index.sh",
@@ -1067,16 +1055,6 @@ function validateHookRegistrations(rootPath) {
           { filePath, field: "hooks.command" },
         );
       }
-    }
-  }
-  const masterPath = path.join(rootPath, ".claude", "hooks", "master-hook.sh");
-  if (fileExists(masterPath)) {
-    const master = readFile(masterPath);
-    if (!master.includes("dispatch-locks") || !master.includes("tool_use_id") || !master.includes("set -C")) {
-      throw new ValidationError(
-        "master-hook.sh lacks the session_id + event + tool_use_id dispatch dedupe (workspace/sessions/<sid>/dispatch-locks)",
-        { filePath: masterPath, field: "dedupe" },
-      );
     }
   }
   return commands.length;

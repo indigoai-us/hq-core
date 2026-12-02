@@ -155,7 +155,6 @@ cmd_edit() {
     --arg session "__codex_preflight__" \
     '{tool_name:$tool, cwd:$cwd, session_id:$session, tool_input:{file_path:$file}}')"
 
-  run_hook_json "protect-core.sh" "${json}"
   run_hook_json "block-on-active-run.sh" "${json}"
   run_hook_json "block-inline-story-impl.sh" "${json}"
 

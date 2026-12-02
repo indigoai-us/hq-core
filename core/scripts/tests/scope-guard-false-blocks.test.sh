@@ -296,6 +296,18 @@ run_case 'quoted heredoc followed by <(zsh ...) on second writer line is still r
 run_case 'quoted heredoc followed by >(zsh ...) on second writer line is still refused' Bash "$hd_procsub_out" 2
 run_case 'quoted heredoc followed by backtick zsh on second writer line is still refused' Bash "$hd_backtick_writer" 2
 run_case 'quoted heredoc followed by $(zsh ...) on second writer line is still refused' Bash "$hd_cmdsub_writer" 2
+echo '[a jq filter or a gh --jq program is program text, not a glob qualifier]'
+printf '[]\n' > "$TMP/workspace/prs.json"
+run_case 'jq select(.base.ref=="main") passes' Bash "jq -r '.[] | select(.base.ref==\"main\") | .number' workspace/prs.json" 0
+run_case 'jq select(.type=="file") passes' Bash "jq -r '.[] | select(.type==\"file\") | .name' workspace/prs.json" 0
+run_case 'gh api --jq select(...) piped program passes' Bash "gh api repos/o/r/pulls --jq '.[] | select(.base.ref==\"main\") | .number'" 0
+run_case 'gh api piped into jq select(...) passes' Bash "gh api repos/o/r/pulls | jq '.[] | select(.base.ref==\"main\") | .number'" 0
+run_case 'gh pr list --jq select(...) passes' Bash "gh pr list -R o/r --json number,baseRefName --jq '.[] | select(.baseRefName==\"main\") | .number'" 0
+run_case 'gh api loop with a jq select(...) passes' Bash "for p in a b; do gh api repos/o/\$p/pulls --jq '.[] | select(.base.ref==\"main\") | .number'; done" 0
+run_case 'a real zsh code qualifier beside a jq filter is still refused' Bash "jq -r '.[] | select(.base.ref==\"main\") | .n' workspace/prs.json; ls workspace/*(e:REPLY=companies/otherco:)" 2
+run_case 'a qualifier that repeats the jq program text is still refused' Bash "ls workspace/*(e'REPLY=companies/otherco') ; jq 'REPLY=companies/otherco' workspace/prs.json" 2
+run_case 'a quoted word of a non-jq command is still checked' Bash "echo '.[] | select(.base.ref==\"main\") | .n'; ls workspace/*(+fn)" 2
+run_case 'a company path given to jq as a file is still refused' Bash "jq -r '.[] | select(.base.ref==\"main\") | .n' companies/otherco/x.json" 2
 
 echo "Checks: $checks; failures: $failures"
 [ "$failures" -eq 0 ]

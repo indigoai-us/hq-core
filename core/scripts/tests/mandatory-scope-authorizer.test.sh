@@ -1871,6 +1871,29 @@ scope_112_case 9095ae4c 2 'W=repos/private/demo; unset "W"; git -C $W status'
 scope_112_case 9095ae4c 2 'W=repos/private/demo; unset GH_TOKEN W; git -C $W status'
 scope_112_case 9095ae4c 2 'W=repos/private/demo; unset GH_TOKEN; cat companies/otherco/settings/x'
 scope_112_case 9095ae4c 2 'W=companies/otherco; unset GH_TOKEN; git -C $W status'
+# The same holds for a for-loop variable: an `unset` of other names before or
+# inside the loop cannot change it, so the loop over literal words resolves.
+scope_112_case loop-unset 0 'unset GH_TOKEN GITHUB_TOKEN; for r in repo-a repo-b; do gh pr view 1 -R example-org/$r --json state; done'
+scope_112_case loop-unset 0 'unset GH_TOKEN; for d in a; do ls companies/indigo/projects/$d; done'
+scope_112_case loop-unset 0 'for d in a; do unset GH_TOKEN; ls "companies/indigo/projects/$d"; done'
+scope_112_case loop-unset 0 'unset -v GH_TOKEN; for r in r demo; do git -C repos/private/$r status; done'
+scope_112_case loop-unset 2 'unset GH_TOKEN; for d in otherco; do cat companies/$d/settings/x; done'
+scope_112_case loop-unset 2 'unset GH_TOKEN; for d in a b; do unset d; ls companies/indigo/projects/$d; done'
+scope_112_case loop-unset 2 'for d in a; do unset -n d; ls companies/indigo/projects/$d; done'
+scope_112_case loop-unset 2 'n=d; unset $n; for d in a; do ls companies/indigo/projects/$d; done'
+scope_112_case loop-unset 2 'for d in a; do u""nset GH_TOKEN; ls companies/indigo/projects/$d; done'
+scope_112_case loop-unset 2 'unset GH_TOKEN; export d; for d in a; do ls companies/indigo/projects/$d; done'
+# zsh ties path/PATH, cdpath/CDPATH, fpath/FPATH and the like: unsetting one
+# removes the other, so the unset touches the loop or assigned variable.
+scope_112_case zsh-tied 2 'for path in indigo; do unset PATH; cat companies/otherco$path/x; done'
+scope_112_case zsh-tied 2 'for cdpath in indigo; do unset CDPATH; cat companies/otherco$cdpath/x; done'
+scope_112_case zsh-tied 2 'for fpath in indigo; do unset FPATH; cat companies/otherco$fpath/x; done'
+scope_112_case zsh-tied 2 'for manpath in indigo; do unset MANPATH; cat companies/otherco$manpath/x; done'
+scope_112_case zsh-tied 2 'for module_path in indigo; do unset MODULE_PATH; cat companies/otherco$module_path/x; done'
+scope_112_case zsh-tied 2 'for PSVAR in indigo; do unset psvar; cat companies/otherco$PSVAR/x; done'
+scope_112_case zsh-tied 2 'path=indigo; unset PATH; cat companies/otherco$path/x'
+scope_112_case zsh-tied 2 'MAILPATH=indigo; unset mailpath; cat companies/otherco$MAILPATH/x'
+scope_112_case zsh-tied 2 'fignore=indigo; unset FIGNORE; cat companies/otherco$fignore/x'
 # A quoted unset or rebinding word is still that builtin to the shell.
 scope_112_case 9095ae4c 2 "W=indigo; u''nset W; cat companies/otherco\$W/x"
 scope_112_case 9095ae4c 2 'W=indigo; un"set" W; cat companies/otherco$W/x'

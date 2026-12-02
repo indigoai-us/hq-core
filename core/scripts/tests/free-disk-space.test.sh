@@ -352,12 +352,25 @@ mkdir -p "$HOME/Library/Caches/Homebrew/pkg" \
   "$HOME/Library/Caches/com.apple.Safari" \
   "$HOME/Library/Caches/Slack" \
   "$HOME/.cache/qmd" \
-  "$HOME/.cache/gh"
+  "$HOME/.cache/gh" \
+  "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old" \
+  "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_new" \
+  "$HOME/Library/Caches/Google/Chrome-headless/other" \
+  "$HOME/.cache/google-chrome-headless/scoped_dir_old"
 printf 'brew\n' > "$HOME/Library/Caches/Homebrew/pkg/a"
 printf 'secret\n' > "$HOME/Library/Caches/com.apple.Safari/data"
 printf 'secret\n' > "$HOME/Library/Caches/Slack/data"
 printf 'index\n' > "$HOME/.cache/qmd/index"
 printf 'gh\n' > "$HOME/.cache/gh/hosts"
+printf 'old\n' > "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old/a"
+printf 'new\n' > "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_new/a"
+printf 'keep\n' > "$HOME/Library/Caches/Google/Chrome-headless/other/a"
+printf 'old\n' > "$HOME/.cache/google-chrome-headless/scoped_dir_old/a"
+touch -t 202001010000 \
+  "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old" \
+  "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old/a" \
+  "$HOME/.cache/google-chrome-headless/scoped_dir_old" \
+  "$HOME/.cache/google-chrome-headless/scoped_dir_old/a"
 
 NPM_MARKER="$TMP/npm-invoked"
 mkdir -p "$TMP/bin"
@@ -776,6 +789,20 @@ case "$cache_dry" in
   *"would-remove $HOME/Library/Caches/Homebrew"*) ;;
   *) fail "cache dry-run did not list Homebrew: $cache_dry" ;;
 esac
+[ -f "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old/a" ] || fail "cache dry-run removed stale Chrome-headless scoped_dir"
+[ -f "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_new/a" ] || fail "cache dry-run removed recent Chrome-headless scoped_dir"
+[ -f "$HOME/Library/Caches/Google/Chrome-headless/other/a" ] || fail "cache dry-run removed non-scoped Chrome-headless dir"
+case "$cache_dry" in
+  *"would-remove $HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old"*) ;;
+  *) fail "cache dry-run did not list stale Chrome-headless scoped_dir: $cache_dry" ;;
+esac
+case "$cache_dry" in
+  *"would-remove $HOME/.cache/google-chrome-headless/scoped_dir_old"*) ;;
+  *) fail "cache dry-run did not list stale linux Chrome-headless scoped_dir: $cache_dry" ;;
+esac
+case "$cache_dry" in
+  *scoped_dir_new*|*Chrome-headless/other*) fail "cache dry-run listed a live Chrome-headless path: $cache_dry" ;;
+esac
 case "$cache_dry" in
   *Safari*|*Slack*) fail "cache dry-run listed a non-allowlisted cache: $cache_dry" ;;
 esac
@@ -909,9 +936,31 @@ case "$cache_apply" in
   *"removed $HOME/Library/Caches/Homebrew"*) ;;
   *) fail "apply did not report the Homebrew cache: $cache_apply" ;;
 esac
+[ ! -e "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old" ] || fail "apply left a stale Chrome-headless scoped_dir"
+[ ! -e "$HOME/.cache/google-chrome-headless/scoped_dir_old" ] || fail "apply left a stale linux Chrome-headless scoped_dir"
+[ -f "$HOME/Library/Caches/Google/Chrome-headless/scoped_dir_new/a" ] || fail "apply deleted a recent Chrome-headless scoped_dir"
+[ -f "$HOME/Library/Caches/Google/Chrome-headless/other/a" ] || fail "apply deleted a non-scoped Chrome-headless dir"
+case "$cache_apply" in
+  *"removed $HOME/Library/Caches/Google/Chrome-headless/scoped_dir_old"*) ;;
+  *) fail "apply did not report stale Chrome-headless scoped_dir: $cache_apply" ;;
+esac
 case "$cache_apply" in
   *Safari*|*Slack*|*qmd*) fail "apply reported a non-allowlisted cache: $cache_apply" ;;
 esac
+
+# A scoped_dir name holding a newline must stay one path. Line-split find
+# output would hand "Documents" to rm -rf relative to the caller's cwd.
+NL_HOME="$TMP/home-newline"
+NL_ROOT="$NL_HOME/Library/Caches/Google/Chrome-headless"
+NL_DIR="$NL_ROOT/scoped_dir_x
+Documents"
+mkdir -p "$NL_DIR" "$TMP/nl-cwd/Documents"
+printf 'old\n' > "$NL_DIR/a"
+printf 'keep\n' > "$TMP/nl-cwd/Documents/keep"
+touch -t 202001010000 "$NL_DIR/a" "$NL_DIR"
+nl_apply=$(cd "$TMP/nl-cwd" && HOME="$NL_HOME" run --apply caches)
+[ -f "$TMP/nl-cwd/Documents/keep" ] || fail "sweep deleted a cwd-relative path from a newline name: $nl_apply"
+[ ! -e "$NL_DIR" ] || fail "sweep left the stale newline-named scoped_dir: $nl_apply"
 
 # The script must not wipe every app cache.
 if grep -E 'Library/Caches/?["'\'']?\*' "$SCRIPT" >/dev/null; then
@@ -921,5 +970,88 @@ fi
 kill "$LIVE_PID" 2>/dev/null || true
 wait "$LIVE_PID" 2>/dev/null || true
 LIVE_PID=""
+
+# ---- prune-hq-history: a 0-byte result says why ----
+# An unreachable object inside the grace period, as left by a writer that
+# re-adds the same files every pass, is counted and named.
+head -c 4096 /dev/urandom > "$TMP/pack-fresh.bin"
+PACK_FRESH=$(git -C "$HQ" hash-object -w "$TMP/pack-fresh.bin")
+out=$(TMPDIR="$LOCK_T" run prune-hq-history)
+case "$out" in *"would-prune objects=0 "*) ;; *) fail "prune-hq-history fixture: expected nothing past the grace period: $out" ;; esac
+printf '%s\n' "$out" | grep -E "note: [1-9][0-9]* unreachable object\(s\) were written or refreshed in the last hour" >/dev/null \
+  || fail "prune-hq-history did not explain the fresh unreachable objects behind a 0-byte result: $out"
+case "$out" in *"pack-hq-history packs them"*) ;; *) fail "prune-hq-history did not point at pack-hq-history for reachable loose objects: $out" ;; esac
+
+# ---- pack-hq-history: packs reachable loose objects, deletes nothing reachable ----
+# Several autosave-style commits (all loose: HQ never runs gc), one staged blob
+# reachable only through the index, and the fresh unreachable blob above.
+for n in 1 2 3 4; do
+  printf 'version %s\n%s\n' "$n" "$(head -c 2048 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$HQ/packed-note.md"
+  git -C "$HQ" add packed-note.md
+  git -C "$HQ" -c gc.auto=0 commit -qm "autosave(hq): packed-note.md"
+done
+PACK_HEAD=$(git -C "$HQ" rev-parse HEAD)
+printf 'staged only\n' > "$HQ/staged-only.md"
+git -C "$HQ" add staged-only.md
+STAGED_BLOB=$(git -C "$HQ" rev-parse :staged-only.md)
+loose_count() { git -C "$HQ" count-objects -v | awk -F': ' '$1 == "count" { print $2 }'; }
+LOOSE_BEFORE=$(loose_count)
+[ "$LOOSE_BEFORE" -gt 4 ] || fail "pack fixture: expected loose objects, got $LOOSE_BEFORE"
+REACHABLE_LIST="$TMP/pack-reachable.txt"
+git -C "$HQ" rev-list --all --reflog --objects | awk '{ print $1 }' > "$REACHABLE_LIST"
+printf '%s\n' "$STAGED_BLOB" >> "$REACHABLE_LIST"
+
+dry_p=$(TMPDIR="$LOCK_T" run pack-hq-history)
+case "$dry_p" in *"would-pack loose_objects=$LOOSE_BEFORE "*) ;; *) fail "pack-hq-history dry run did not count the loose objects: $dry_p" ;; esac
+[ "$(loose_count)" = "$LOOSE_BEFORE" ] || fail "pack-hq-history dry run changed the object store"
+
+rc=0; out=$(TMPDIR="$LOCK_T" run --apply pack-hq-history) || rc=$?
+[ "$rc" = 3 ] || fail "pack-hq-history --apply without --yes exited $rc: $out"
+case "$out" in *refused*) ;; *) fail "pack-hq-history --apply without --yes did not refuse: $out" ;; esac
+[ "$(loose_count)" = "$LOOSE_BEFORE" ] || fail "unconfirmed pack-hq-history changed the object store"
+
+mkdir "$LOCK_T/hq-autocommit.lock"
+rc=0; out=$(TMPDIR="$LOCK_T" HQ_PACK_MIN_FREE_KB=0 run --apply --yes pack-hq-history) || rc=$?
+[ "$rc" = 3 ] || fail "pack-hq-history ran while autosave held the lock (rc=$rc): $out"
+case "$out" in *"reason=autosave-lock-held"*) ;; *) fail "pack-hq-history did not name the held lock: $out" ;; esac
+[ -d "$LOCK_T/hq-autocommit.lock" ] || fail "pack-hq-history removed autosave's lock"
+[ "$(loose_count)" = "$LOOSE_BEFORE" ] || fail "pack-hq-history changed the object store while the lock was held"
+rmdir "$LOCK_T/hq-autocommit.lock"
+
+rc=0; out=$(TMPDIR="$LOCK_T" HQ_PACK_MIN_FREE_KB=999999999999 run --apply --yes pack-hq-history) || rc=$?
+[ "$rc" = 3 ] || fail "pack-hq-history ran without the free space it needs (rc=$rc): $out"
+case "$out" in *"needs at least"*) ;; *) fail "pack-hq-history did not explain the free-space refusal: $out" ;; esac
+[ "$(loose_count)" = "$LOOSE_BEFORE" ] || fail "pack-hq-history changed the object store on a free-space refusal"
+
+PACK_BORROWER="$HQ/pack-borrow/clone"
+mkdir -p "$HQ/pack-borrow"
+git clone -q --shared "$HQ" "$PACK_BORROWER"
+rc=0; out=$(TMPDIR="$LOCK_T" HQ_PACK_MIN_FREE_KB=0 run --apply --yes pack-hq-history) || rc=$?
+[ "$rc" = 3 ] || fail "pack-hq-history ran while a shared clone borrows the HQ root (rc=$rc): $out"
+case "$out" in *"reason=borrowed-by $PACK_BORROWER"*) ;; *) fail "pack-hq-history did not name the borrowing repo: $out" ;; esac
+[ "$(loose_count)" = "$LOOSE_BEFORE" ] || fail "pack-hq-history changed the object store while a shared clone borrows it"
+rm -rf "$HQ/pack-borrow"
+
+out=$(TMPDIR="$LOCK_T" HQ_PACK_MIN_FREE_KB=0 run --apply --yes pack-hq-history)
+case "$out" in *"packed loose_objects_before=$LOOSE_BEFORE "*) ;; *) fail "pack-hq-history apply did not report the packed objects: $out" ;; esac
+LOOSE_AFTER=$(loose_count)
+UNREACHABLE_NOW=$(git -C "$HQ" prune -n --expire=now | grep -c .)
+[ "$LOOSE_AFTER" = "$UNREACHABLE_NOW" ] || fail "pack-hq-history left reachable loose objects: loose=$LOOSE_AFTER unreachable=$UNREACHABLE_NOW"
+case "$out" in *"loose_objects_after=$LOOSE_AFTER "*) ;; *) fail "pack-hq-history did not report the loose objects left: $out" ;; esac
+[ "$(git -C "$HQ" rev-parse HEAD)" = "$PACK_HEAD" ] || fail "pack-hq-history moved HEAD"
+[ "$(git -C "$HQ" rev-parse :staged-only.md)" = "$STAGED_BLOB" ] || fail "pack-hq-history changed the index"
+while IFS= read -r o; do
+  git -C "$HQ" cat-file -e "$o" || fail "pack-hq-history lost reachable object $o"
+  [ ! -e "$HQ/.git/objects/${o:0:2}/${o:2}" ] || fail "pack-hq-history left reachable object $o loose"
+done < "$REACHABLE_LIST"
+git -C "$HQ" cat-file -e "$PACK_FRESH" || fail "pack-hq-history removed an unreachable object (that is prune's job, after the grace period)"
+[ -e "$HQ/.git/objects/${PACK_FRESH:0:2}/${PACK_FRESH:2}" ] || fail "pack-hq-history packed or moved an unreachable object"
+git -C "$HQ" fsck --connectivity-only --no-dangling >/dev/null 2>&1 || fail "HQ git fsck failed after pack-hq-history"
+[ ! -e "$LOCK_T/hq-autocommit.lock" ] || fail "pack-hq-history did not release the autosave lock"
+git -C "$HQ" log -1 --format=%s | grep -q '^autosave(hq): packed-note.md$' || fail "pack-hq-history changed history"
+out=$(TMPDIR="$LOCK_T" run pack-hq-history)
+case "$out" in *"would-pack"*) ;; *"nothing to pack"*) ;; *) fail "pack-hq-history second dry run failed: $out" ;; esac
+git -C "$HQ" reset -q -- staged-only.md
+rm -f "$HQ/staged-only.md"
 
 echo "PASS: free-disk-space.test.sh"

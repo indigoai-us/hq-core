@@ -56,12 +56,11 @@ make_fixture() {
     "$root/core/hooks/SessionStart" "$root/core/hooks/PreToolUse" \
     "$root/personal/policies" "$root/workspace" "$root/home/.local/state"
   for relative in \
-    .claude/hooks/master-hook.sh \
     .claude/hooks/hook-timeout-probe.sh \
     .claude/hooks/hook-timeout-watchdog.sh \
     .claude/hooks/hook-gate.sh \
     .claude/hooks/block-hq-root-git-mutation.sh \
-    .claude/hooks/block-hq-root-git-mutation-flag.cjs; do
+    core/scripts/setup-path-flag.cjs; do
     cp "$ROOT/$relative" "$root/$relative"
   done
   cp "$ROOT/core/core.yaml" "$root/core/core.yaml"
@@ -87,7 +86,7 @@ install_source() {
 
 reset_runtime_state() {
   local root="$1"
-  rm -rf "$root/workspace" "$root/home"
+  rm -rf "${root:?}/workspace" "${root:?}/home"
   mkdir -p "$root/workspace" "$root/home/.local/state"
 }
 
@@ -132,18 +131,39 @@ run_measured_migrator() {
 # The fixture policies are personal soft rules. Candidate injectors leave those
 # out unless HQ_INJECT_PERSONAL_SOFT=1 (D4); base ignores the variable, so the
 # opt-in keeps this an output-equivalence check of the same policy set.
+# The bash dispatcher (master-hook.sh) was retired in US-027 (#2186); the
+# native engine now runs the registered hooks. Run the fixture registry's hooks
+# for the event in order, as the dispatcher did: each gets the payload on
+# stdin, stdout and stderr are kept in order, and the first non-zero exit stops
+# the chain and is the event's exit code. A block (exit 2) is followed by the
+# "Blocked by hook <id>." trailer the dispatcher and the native engine both
+# print. The committed goldens are unchanged.
 run_equivalence_case() {
-  local root="$1" payload="$2" event="$3" name="$4" variant="$5" rc
+  local root="$1" payload="$2" event="$3" name="$4" variant="$5" rc=0 id script
   local out="$TMP/$name.$variant.out" err="$TMP/$name.$variant.err"
+  local -a hooks=()
   reset_runtime_state "$root"
+  mapfile -t hooks < <(jq -r --arg event "$event" '.hooks[$event][]?.hooks[]? | "\(.id)\t\(.script)"' \
+    "$root/.claude/hooks/hook-registry.json")
+  [ "${#hooks[@]}" -gt 0 ] || { echo "FAIL: fixture registry has no $event hooks" >&2; exit 1; }
+  : > "$out"
+  : > "$err"
   set +e
-  timeout 30s env -u BASH_ENV -u ENV -u HQ_POLICY_WORKER_DIR PATH="$TEST_PATH" HOME="$root/home" \
-    XDG_STATE_HOME="$root/home/.local/state" HQ_ROOT="$root" \
-    CLAUDE_PROJECT_DIR="$root" HQ_HOOK_PROFILE=standard HQ_HOOK_TIMEOUT_SENTRY=0 HQ_INJECT_PERSONAL_SOFT=1 \
-    HQ_NESTED_ROOT_WARNING=0 \
-    bash "$root/.claude/hooks/master-hook.sh" "$event" \
-    <<<"$payload" >"$out" 2>"$err"
-  rc=$?
+  for id in "${hooks[@]}"; do
+    script="${id#*$'\t'}"
+    id="${id%%$'\t'*}"
+    timeout 30s env -u BASH_ENV -u ENV -u HQ_POLICY_WORKER_DIR PATH="$TEST_PATH" HOME="$root/home" \
+      XDG_STATE_HOME="$root/home/.local/state" HQ_ROOT="$root" \
+      CLAUDE_PROJECT_DIR="$root" HQ_HOOK_PROFILE=standard HQ_HOOK_TIMEOUT_SENTRY=0 HQ_INJECT_PERSONAL_SOFT=1 \
+      HQ_NESTED_ROOT_WARNING=0 \
+      bash "$root/$script" \
+      <<<"$payload" >>"$out" 2>>"$err"
+    rc=$?
+    if [ "$rc" -eq 2 ]; then
+      printf '\nBlocked by hook %s.\n' "$id" >>"$err"
+    fi
+    [ "$rc" -eq 0 ] || break
+  done
   set -e
   printf '%s\n' "$rc" > "$TMP/$name.$variant.rc"
 }

@@ -18,6 +18,14 @@
 # This is deliberate: the bundled toolchain ABI must win over older user-shell
 # tools. User and caller entries follow it in first-seen order.
 #
+# A login PATH can carry a literal `~` entry: the .NET SDK writes
+# `~/.dotnet/tools` to /etc/paths.d. Bash expands a leading `~` or `~/` in a
+# PATH entry with HOME when it looks a command up, but the entry is written to
+# env.PATH as it is, and hq-hook refused every hook on it before it learned to
+# expand it. Write those entries with HOME expanded, so a settings file that
+# already holds one heals the next time setup runs. Other `~` forms (`~user`,
+# `~+`) and any entry when HOME is unset or empty are kept as they are.
+#
 # Usage: compose-settings-path.sh [BASE_PATH]
 #   BASE_PATH defaults to $PATH. Prints the composed PATH on stdout.
 #   HQ_TOOLCHAIN_DIR overrides the toolchain root (tests).
@@ -46,6 +54,11 @@ COMPOSED=""
 append_path() {
   local entry="$1"
   [[ -n "$entry" ]] || return 0
+  if [[ -n "${HOME:-}" ]]; then
+    case "$entry" in
+      "~" | "~/"*) entry="$HOME${entry:1}" ;;
+    esac
+  fi
   is_temporary_path "$entry" && return 0
   case ":$COMPOSED:" in *":$entry:"*) return 0 ;; esac
   COMPOSED="${COMPOSED:+$COMPOSED:}$entry"

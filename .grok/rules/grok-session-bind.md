@@ -3,7 +3,7 @@
 
 Grok-only. Claude SessionStart can inject a bind nudge; Grok hooks cannot.
 
-On SessionStart the adapter (`hq-grok-hook-adapter.sh`) auto-binds `company_slug` + `scope-capability.json` from a **safe** source only:
+On SessionStart `hq-hook` (`--host grok`) auto-binds `company_slug` + `scope-capability.json` from a **safe** source only:
 
 1. This session's existing meta / capability
 2. `HQ_SPAWN_COMPANY` (conduct / fleet / spawn)

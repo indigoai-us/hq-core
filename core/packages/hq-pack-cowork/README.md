@@ -10,7 +10,7 @@ This pack is one directory wearing two hats:
    (`/hq-cowork`, `/hq-cowork-install`, `/hq-cowork-sync`,
    `/hq-cowork-share`, `/hq-cowork-search`, `/hq-cowork-secrets`, `/hq-cowork-dm`,
    `/hq-cowork-files`, `/hq-cowork-meetings`, `/hq-cowork-cli`) via
-   `core/scripts/scan-packages.sh`.
+   `hq core scan-packages`.
 2. **Claude Code plugin** (`.claude-plugin/plugin.json` + `.mcp.json`) — when
    installed as a plugin in Cowork or any Claude Code instance, registers a
    host-launched stdio MCP server that wraps the real `hq` CLI + `qmd` and
@@ -107,12 +107,12 @@ hq install https://github.com/indigoai-us/hq-pack-cowork.git
 hq install @indigoai-us/hq-pack-cowork
 ```
 
-`scan-packages.sh` symlinks the pack skills into `.claude/skills/` so they
+`hq core scan-packages` symlinks the pack skills into `.claude/skills/` so they
 surface as `/hq-cowork`, `/hq-cowork-install`, `/hq-cowork-sync`,
 `/hq-cowork-share`, `/hq-cowork-search`, and the rest of the `hq-cowork-*`
 helpers in any Claude Code session on that HQ.
 
-> Note: `scan-packages.sh` does NOT wire the MCP server — HQ packs don't yet
+> Note: `hq core scan-packages` does NOT wire the MCP server — HQ packs don't yet
 > have a first-class `mcp` contribution key. The MCP half is wired by the
 > plugin host (see below) and points at the installed pack via
 > `${CLAUDE_PLUGIN_ROOT}`.
@@ -230,7 +230,7 @@ instances, multi-tenant deployments).
   `.mcp.json` at the published binary so the plugin works without a local
   pack checkout.
 - **Wire MCP as a first-class HQ pack contribution** — add an `mcp` key to
-  `scan-packages.sh` so HQ install can register the server with the host's
+  `hq core scan-packages` so HQ install can register the server with the host's
   Claude Code config in one step.
 - **More tools** — `hq_files_browse`, `hq_modules_install`, `hq_dm`, etc.
   Start with the five most-used capabilities and grow on demand.

@@ -168,9 +168,8 @@ personal/skills/deploy-status/
 └── command.sh
 ```
 
-When you type `/deploy-status`, the `UserPromptSubmit` hook
-`core/hooks/UserPromptSubmit/40-skill-command-script.sh` runs that script and
-shows its output to you. The turn then proceeds normally — the script does not
+When you type `/deploy-status`, the native `hq-hook` `UserPromptSubmit`
+evaluator runs that script and shows its output to you. The turn then proceeds normally — the script does not
 replace or block the skill.
 
 **The output is shown to you only.** It is delivered as `systemMessage`, which

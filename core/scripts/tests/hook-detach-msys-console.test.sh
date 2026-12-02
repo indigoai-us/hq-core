@@ -21,7 +21,7 @@ printf '#!/usr/bin/env bash\necho called >> "%s"\necho Linux\n' "$UNAME_LOG" > "
 chmod +x "$STUB_BIN/uname" "$STUB_BIN/setsid"
 
 fail=0
-for hook in master-hook.sh hook-gate.sh check-client-health.sh check-hq-update.sh; do
+for hook in hook-gate.sh check-client-health.sh check-hq-update.sh; do
   file="$ROOT/.claude/hooks/$hook"
   if grep -q 'if command -v setsid' "$file"; then
     echo "FAIL: $hook still probes setsid directly" >&2

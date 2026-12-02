@@ -1,9 +1,8 @@
 # Harness Hook Coverage — Claude vs. Codex vs. Grok
 
-`.claude/settings.json` is the single authoritative hook-dispatch table. The
-Codex (`.codex/hooks/hq-codex-hook-adapter.sh`) and Grok
-(`.grok/hooks/hq-grok-hook-adapter.sh`) adapters read it live and dispatch the
-same hooks Claude runs (`core/scripts/lib/hook-adapter-core.sh`). This document
+`.claude/settings.json` is the single authoritative hook-dispatch table. Claude,
+Codex (`hq-hook run --host codex`), and Grok (`hq-hook run --host grok`) run the
+same native `hq-hook` engine registered by `hq reindex`. This document
 records what each runtime can and cannot express, and how each gap is handled.
 The enforcement twin of this document is
 `core/scripts/tests/harness-settings-dispatch.test.sh`, which derives the full
@@ -75,41 +74,35 @@ deny.
    0.2.93), so the user bridge installed under `~/.grok/hooks/` by `hq reindex`
    is the reliable path and registers the full event set. To avoid running a
    passive/side-effect hook twice when a build loads BOTH paths,
-   `.grok/hooks/hq-grok.json` registers **PreToolUse only** (blocking is
-   idempotent, so redundant enforcement is safe); every passive event fires
-   exactly once via the bridge. **Re-run `hq reindex` after updating HQ** so the
+   `hq reindex` registers `hq-hook run --host grok` with `--in-hq-tree` under
+   `~/.grok/hooks/` so every passive event fires
+   exactly once. **Re-run `hq reindex` after updating HQ** so the
    installed user bridge picks up new events.
 5. **Fail closed.** If `settings.json` is missing or unparseable, adapters fall
    back to a hardcoded critical-guard set rather than running zero guards.
 
 ## Native hook engine (`hq-hook`)
 
-When the `core.next` flag is enabled and the compiled `hq-hook` binary is
-installed under `~/.hq/bin/hq-hook/stable/`, `hq reindex` can switch supported
-hook events per host from shell wrappers to direct engine calls:
+HQ runs hooks directly through the compiled `hq-hook` binary installed under
+`~/.hq/bin/hq-hook/stable/`:
 
 ```text
 ~/.hq/bin/hq-hook/stable/hq-hook run --host <claude|codex|grok> <Event> --hq-root <root>
 ```
 
-- **Per-event switching.** `hq reindex` queries `hq-hook capabilities --json`
-  and switches an event only when every required evaluator—including
-  `master-hook:<Event>` and any host adapter work—is claimed for that host and
-  the workspace's hook files match the engine's pinned revisions. Unclaimed
-  events or customized roots stay on the shell dispatcher automatically.
+- **Host registrations.** Shipped templates invoke `hq-hook` natively, and
+  `hq reindex` reconciles each host's settings to absolute exec-form entries
+  once `hq-hook capabilities --json` covers every hook in the workspace. Run
+  `hq doctor` to inspect which core each host and event calls.
 - **Custom folder hooks.** Personal, pack, and company hooks under
   `personal/hooks/`, `core/packages/*/hooks/`, and `companies/*/hooks/`
   continue to run as external commands after the native evaluators, keeping the
   same order, stdin bytes, and timeout limits.
-- **Kill switches and switching back.** To bypass the native engine immediately
-  without reindexing, set `HQ_CORE_NEXT=off` (or create
-  `~/.hq/state/core-next.off`) for direct registrations, or set
-  `HQ_HOOK_ENGINE=off` (or create `~/.hq/hook-engine.off`) to disable the
-  engine across both direct registrations and per-hook bridging. In either case
-  `hq-hook` hands the event back to `master-hook.sh` or the host adapter. To
-  rewrite host configuration files back to the shell dispatcher, turn
-  `core.next` off and run `hq reindex`. Run `hq doctor` to inspect which core
-  each host and event currently calls.
+- **Legacy path removed.** The legacy shell dispatcher, bash host adapters,
+  and local kill switches (`HQ_CORE_NEXT=off`, `~/.hq/state/core-next.off`,
+  `HQ_HOOK_ENGINE=off`, `~/.hq/hook-engine.off`) were removed in US-027;
+  hooks run via `hq-hook run --host <claude|codex|grok> <Event>` and setting
+  removed kill switches has no effect.
 
 ## Google Antigravity
 

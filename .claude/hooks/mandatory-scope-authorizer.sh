@@ -83,7 +83,7 @@ else
   PAYLOAD_CWD="$(printf '%s' "$INPUT" | jq -r '.cwd // empty')"
 fi
 if [ "${HQ_HOOK_TOOL_NAME+set}" = "set" ]; then
-  TOOL="$HQ_HOOK_TOOL_NAME"   # parsed once by master-hook.sh
+  TOOL="$HQ_HOOK_TOOL_NAME"   # parsed once by the dispatcher
 else
   TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty')"
 fi
@@ -1031,8 +1031,13 @@ scope_shell_variable_values() {
     [ "$loop_count" = "1" ] || return 1
     loop_bind_re="(^|[^A-Za-z0-9_\$])${name}(\[[^]]*\])?\+?="
     [[ "$loop_text" =~ $loop_bind_re || "$loop_dq" =~ $loop_bind_re ]] && return 1
-    loop_bind_re='(^|[^A-Za-z0-9_.-])(read|mapfile|readarray|getopts|eval|source|declare|typeset|local|unset|let|export|readonly|wait|coproc|select)([[:space:]]|$)'
+    loop_bind_re='(^|[^A-Za-z0-9_.-])(read|mapfile|readarray|getopts|eval|source|declare|typeset|local|let|export|readonly|wait|coproc|select)([[:space:]]|$)'
     [[ "$loop_text" =~ $loop_bind_re || "$loop_dq" =~ $loop_bind_re ]] && return 1
+    # `unset GH_TOKEN GITHUB_TOKEN; for r in a b; do gh ... -R org/$r; done`
+    # names other variables and cannot change the loop variable. Only an unset
+    # that may remove it (its name, an option other than -v/-f, an operand that
+    # is not a plain name, or a quoted unset word) voids the loop.
+    scope_unset_may_touch "$name" "$command_text" && return 1
     # zsh history modifiers (`$d:h`, `$d:s/a/b/`, `${d:t}`) rewrite the value
     # the shell substitutes, so the list word is no longer what is used.
     loop_bind_re='\$\{?'"$name"':[htreaAclquQPsgxXFfwW&0-9]'
@@ -8442,7 +8447,13 @@ scope_text_touches_ifs() {
 # word (an expansion, a quote, a glob, `-n`, or an unset not followed by plain
 # words) counts as touching every name.
 scope_unset_may_touch() {
-  local name="${1:-}" cmd="${2:-}" rest args w re dq
+  local name="${1:-}" cmd="${2:-}" rest args w re dq lname
+  # zsh ties a lower-case array to an upper-case scalar (path/PATH,
+  # cdpath/CDPATH, fpath/FPATH, manpath/MANPATH, mailpath/MAILPATH,
+  # psvar/PSVAR, fignore/FIGNORE, module_path/MODULE_PATH): unsetting one
+  # removes the other. Compare names without regard to case so every tied
+  # pair counts as one name.
+  lname="$(printf '%s' "$name" | tr 'A-Z' 'a-z')"
   # A quoted or escaped command word (u''nset, un"set, \unset) is still unset
   # to the shell. Match on a copy with quotes and backslashes removed; if that
   # copy names unset but the raw text does not, the guard cannot read the
@@ -8473,6 +8484,7 @@ scope_unset_may_touch() {
         "$name") return 0 ;;
         *[!A-Za-z0-9_]*) return 0 ;;
       esac
+      [ "$(printf '%s' "$w" | tr 'A-Z' 'a-z')" = "$lname" ] && return 0
     done
   done
   return 1
@@ -17124,6 +17136,32 @@ case "$TOOL" in
             done
             continue
           fi
+          # A jq filter (`jq -r '.[] | select(.base.ref=="main")'`) and the
+          # value of gh's --jq/-q/--template (`gh api x --jq '...'`) are
+          # program text too: `select(.x=="y")` is not a qualifier. Each
+          # whole quoted word of such a record is replaced once, in place.
+          # The no-quote-left rule below still decides whether anything is
+          # dropped, so when the same text also sits in some other word
+          # (`ls *(e'...') ; jq '...'`) a quote is left and nothing is.
+          scope_interp_k=0
+          case "${scope_interp_w[0]:-}" in do|then|else|'{') scope_interp_k=1 ;; esac
+          case "${scope_interp_w[$scope_interp_k]:-}" in
+            jq|gh)
+              scope_interp_prev=""
+              for ((scope_interp_j = scope_interp_k + 1; scope_interp_j < ${#scope_interp_w[@]}; scope_interp_j++)); do
+                scope_interp_word="${scope_interp_w[$scope_interp_j]}"
+                if [[ "$scope_interp_word" =~ $scope_interp_word_re ]] \
+                  && { [ "${scope_interp_w[$scope_interp_k]}" = jq ] \
+                    || [[ "$scope_interp_prev" =~ ^(--jq|-q|--template)$ ]]; }; then
+                  case "$scope_interp_strip" in
+                    *"$scope_interp_word"*) scope_interp_strip="${scope_interp_strip/"$scope_interp_word"/X}" ;;
+                  esac
+                fi
+                scope_interp_prev="$scope_interp_word"
+              done
+              continue
+              ;;
+          esac
           [ "${#scope_interp_w[@]}" -ge 3 ] || continue
           [[ "${scope_interp_w[0]}" =~ ^(py[a-z]*[0-9.]*|node)$ ]] || continue
           case "${scope_interp_w[1]}" in -c|-e) ;; *) continue ;; esac

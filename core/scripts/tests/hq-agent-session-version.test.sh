@@ -24,7 +24,7 @@ setup_fixture() {
   cp "$SRC_ROOT/core/scripts/hq-agent-session.sh" "$fx/core/scripts/"
   cp -R "$SRC_ROOT/core/scripts/lib" "$fx/core/scripts/lib"
   cp "$SRC_ROOT/core/scripts/hq-session.sh" "$fx/core/scripts/"
-  cp "$SRC_ROOT/.claude/hooks/master-hook.sh" "$fx/.claude/hooks/"
+  cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$fx/.claude/hooks/"
   cp "$SRC_ROOT/.claude/hooks/hook-timeout-probe.sh" "$fx/.claude/hooks/"
   cp "$SRC_ROOT/core/knowledge/public/hq-core/channel-writing-formats.md" \
     "$fx/core/knowledge/public/hq-core/" 2>/dev/null || true
@@ -68,6 +68,7 @@ pass "no hardcoded supported version in entrypoint"
 FX="$TMP/hq1"
 setup_fixture "$FX" "agentSessionContractVersion: 1"
 export HQ_AGENT_WORKDIR="$FX"
+export HQ_HOOK_BIN="$FX/.claude/hooks/master-hook.sh"
 RC=0
 OUT="$(req 2 | bash "$FX/core/scripts/hq-agent-session.sh" 2>"$TMP/e1")" || RC=$?
 [ "$RC" -eq 5 ] || fail "newer request exit $RC err=$(cat "$TMP/e1")"
@@ -84,6 +85,7 @@ pass "newer request → exit 5"
 FX="$TMP/hq2"
 setup_fixture "$FX" "agentSessionContractVersion: 2"
 export HQ_AGENT_WORKDIR="$FX"
+export HQ_HOOK_BIN="$FX/.claude/hooks/master-hook.sh"
 RC=0
 OUT="$(req 1 | bash "$FX/core/scripts/hq-agent-session.sh" 2>"$TMP/e2")" || RC=$?
 [ "$RC" -eq 0 ] || fail "older request exit $RC err=$(cat "$TMP/e2")"
@@ -95,6 +97,7 @@ pass "older request → downgrade"
 FX="$TMP/hq3"
 setup_fixture "$FX" "agentSessionContractVersion: 1"
 export HQ_AGENT_WORKDIR="$FX"
+export HQ_HOOK_BIN="$FX/.claude/hooks/master-hook.sh"
 RC=0
 OUT="$(req 1 | bash "$FX/core/scripts/hq-agent-session.sh" 2>"$TMP/e3")" || RC=$?
 [ "$RC" -eq 0 ] || fail "equal request exit $RC err=$(cat "$TMP/e3")"
@@ -108,6 +111,7 @@ pass "equal versions"
 FX="$TMP/hq4"
 setup_fixture "$FX" ""
 export HQ_AGENT_WORKDIR="$FX"
+export HQ_HOOK_BIN="$FX/.claude/hooks/master-hook.sh"
 # shellcheck source=/dev/null
 . "$FX/core/scripts/lib/session-version.sh"
 SUP="$(session_supported_contract_version "$FX")"

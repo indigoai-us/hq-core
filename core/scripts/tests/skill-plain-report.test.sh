@@ -79,7 +79,7 @@ assert_contains "$STYLE" \
   "HQ output style says skill Report fields do not override it"
 
 DETAILS_HOOK="$ROOT/core/hooks/UserPromptSubmit/50-command-report-details.sh"
-DETAILS_FLAG="$ROOT/.claude/hooks/command-report-details-flag.cjs"
+DETAILS_FLAG="$ROOT/core/scripts/setup-path-flag.cjs"
 assert_contains "$STYLE" \
   "When trusted command-report details context is present" \
   "HQ style gates expandable command diagnostics"
@@ -93,13 +93,13 @@ assert_contains "$CHECKPOINT" \
   "When trusted command-report details context is present" \
   "checkpoint allows expandable details only behind the gate"
 assert_contains "$HANDOFF" \
-  "command-report-details-flag.cjs" \
+  "core/scripts/setup-path-flag.cjs --key output.command-report-details-expandable --default false" \
   "handoff checks the flag at report time when routing omitted prompt context"
 assert_contains "$LEARN" \
-  "command-report-details-flag.cjs" \
+  "core/scripts/setup-path-flag.cjs --key output.command-report-details-expandable --default false" \
   "learn checks the flag at report time when routing omitted prompt context"
 assert_contains "$CHECKPOINT" \
-  "command-report-details-flag.cjs" \
+  "core/scripts/setup-path-flag.cjs --key output.command-report-details-expandable --default false" \
   "checkpoint checks the flag at report time when routing omitted prompt context"
 [ -x "$DETAILS_HOOK" ] || fail "command report details hook is missing or not executable"
 [ -f "$DETAILS_FLAG" ] || fail "command report details flag reader is missing"

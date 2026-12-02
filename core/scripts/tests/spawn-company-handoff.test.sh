@@ -172,7 +172,7 @@ pass "multi-company lock set is carried"
 
 # 12. End to end through master-hook.sh: registry matcher, updatedInput merge,
 #     UserPromptSubmit prefilter and dispatch.
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 if [ -f "$MASTER" ] && [ -z "${HQ_SPAWN_HANDOFF_STUB:-}" ]; then
   new_session parent-12; HS parent-12 set company_slug acme >/dev/null
   new_session child-12 globex device_default

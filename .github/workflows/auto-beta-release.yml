@@ -69,7 +69,8 @@ jobs:
       github.repository == 'indigoai-us/hq-core-staging' &&
       github.ref == 'refs/heads/main' &&
       github.actor != 'hq-audit-bot[bot]'
-    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.HQ_STAGING_RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    # Reads repository secrets, so it stays on a GitHub-hosted runner.
+    runs-on: ubuntu-latest
     env:
       HQ_AUDIT_BOT_APP_ID: ${{ secrets.HQ_AUDIT_BOT_APP_ID }}
       HQ_AUDIT_BOT_PRIVATE_KEY: ${{ secrets.HQ_AUDIT_BOT_PRIVATE_KEY }}
@@ -175,8 +176,37 @@ jobs:
             echo "tag=${TAG}"
             echo "base=${BASE}"
             echo "n=${N}"
+            echo "stable=${STABLE}"
           } >> "$GITHUB_OUTPUT"
           echo "::notice::Next beta tag: ${TAG} (base=${BASE}, n=${N})"
+
+      # A beta reaches beta-channel machines within minutes, and they run the
+      # published hq-cli. Tag only a commit that hq-cli can run: its
+      # requiresHqCli floor is published, and compared with the last stable
+      # hq-core release no file hq-cli pins by hash changes to bytes it does
+      # not know. Any failure here (registry, fetch, gate) fails the job, so
+      # no tag is pushed.
+      - name: Published hq-cli can run this beta
+        if: steps.skipcheck.outputs.skip != 'true'
+        env:
+          STABLE: ${{ steps.meta.outputs.stable }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$STABLE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || [ "$STABLE" = "0.0.0" ]; then
+            echo "::error title=beta-release-gate::could not resolve the last stable hq-core release (got '${STABLE}'); not tagging"
+            exit 1
+          fi
+          bash core/scripts/ci/fetch-released-hq-cli-pins.sh --out "$RUNNER_TEMP/released-hq-cli"
+          git fetch --no-tags --filter=blob:none "https://github.com/${GITHUB_REPOSITORY_OWNER}/hq-core" \
+            "refs/tags/v${STABLE}:refs/remotes/hq-core-stable/v${STABLE}"
+          if ! bash core/scripts/ci/beta-release-gate.sh \
+            --repo "$GITHUB_WORKSPACE" \
+            --stable "refs/remotes/hq-core-stable/v${STABLE}" \
+            --head HEAD \
+            --released "$RUNNER_TEMP/released-hq-cli"; then
+            echo "::error title=beta-release-gate::the published hq-cli cannot run this commit; no beta tag. Publish the hq-cli release that accepts it first."
+            exit 1
+          fi
 
       - name: Dry run — stop here
         if: steps.skipcheck.outputs.skip != 'true' && inputs.dry_run == true

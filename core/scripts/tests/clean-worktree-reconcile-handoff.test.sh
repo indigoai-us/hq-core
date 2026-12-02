@@ -4,8 +4,6 @@
 # refusal, and unsafe thread_path rejection after handoff-finalize.sh removal.
 set -euo pipefail
 
-SRC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="$SRC_ROOT/scripts/clean-worktree-reconcile-handoff.sh"
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/var/tmp}/clean-worktree-reconcile.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
@@ -18,20 +16,18 @@ pass() {
   echo "  ok: $*"
 }
 
-[ -f "$SCRIPT" ] || fail "missing script: $SCRIPT"
+command -v hq >/dev/null 2>&1 || fail "hq CLI not on PATH"
 
 scaffold_repo() {
   local repo="$1"
-  mkdir -p "$repo/core/scripts" "$repo/workspace/threads"
-  cp "$SCRIPT" "$repo/core/scripts/clean-worktree-reconcile-handoff.sh"
-  chmod +x "$repo/core/scripts/clean-worktree-reconcile-handoff.sh"
+  mkdir -p "$repo/workspace/threads"
   printf '%s\n' '{"old":true,"last_thread":"T-base","thread_path":"workspace/threads/T-base.json"}' \
     > "$repo/workspace/threads/handoff.json"
   git -C "$repo" init -q
   git -C "$repo" config user.email test@example.test
   git -C "$repo" config user.name "Clean Worktree Reconcile Test"
   git -C "$repo" config core.hooksPath /dev/null
-  git -C "$repo" add core/scripts workspace
+  git -C "$repo" add workspace
   git -C "$repo" commit -qm "test fixture"
 }
 
@@ -88,7 +84,7 @@ test_reconciles_only_matching_handoff_mirrors() {
 
   # 3. Reconciliation removes both byte-identical mirrors so merge succeeds and restores them.
   cp "$mirrored_pointer" "$pointer_path"
-  reconcile_output="$(bash "$main_repo/core/scripts/clean-worktree-reconcile-handoff.sh" "$main_repo" wt-reconcile 2>&1)" \
+  reconcile_output="$(hq core clean-worktree-reconcile-handoff "$main_repo" wt-reconcile 2>&1)" \
     || fail "matching handoff mirrors were not reconciled: $reconcile_output"
   [[ "$reconcile_output" == *"Reconciled byte-identical handoff mirror: workspace/threads/handoff.json"* ]] \
     || fail "reconcile did not remove identical handoff pointer: $reconcile_output"
@@ -108,7 +104,7 @@ test_reconciles_only_matching_handoff_mirrors() {
   printf '%s\n' '{"local":"keep this pointer"}' > "$pointer_path"
   cp "$pointer_path" "$TMP_ROOT/reconcile-different-pointer.json"
   reconcile_status=0
-  reconcile_output="$(bash "$main_repo/core/scripts/clean-worktree-reconcile-handoff.sh" "$main_repo" wt-reconcile 2>&1)" \
+  reconcile_output="$(hq core clean-worktree-reconcile-handoff "$main_repo" wt-reconcile 2>&1)" \
     || reconcile_status=$?
   [[ "$reconcile_status" -eq 2 ]] || fail "different local pointer did not block reconciliation (exit $reconcile_status): $reconcile_output"
   [[ "$reconcile_output" == *"preserved main-checkout handoff path: workspace/threads/handoff.json"* ]] \
@@ -131,7 +127,7 @@ test_rejects_unsafe_thread_path() {
   git -C "$repo" commit -qm "unsafe pointer"
   git -C "$repo" checkout -q -
 
-  out="$(bash "$repo/core/scripts/clean-worktree-reconcile-handoff.sh" "$repo" wt-unsafe 2>&1)" || status=$?
+  out="$(hq core clean-worktree-reconcile-handoff "$repo" wt-unsafe 2>&1)" || status=$?
   [[ "$status" -eq 1 ]] || fail "unsafe thread_path exited $status (want 1): $out"
   [[ "$out" == *"unsafe incoming handoff thread_path"* ]] \
     || fail "unsafe thread_path did not report rejection: $out"

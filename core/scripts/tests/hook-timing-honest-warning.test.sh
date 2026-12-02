@@ -22,7 +22,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-MASTER="${HQ_TEST_MASTER_HOOK:-$ROOT/.claude/hooks/master-hook.sh}"
+MASTER="${HQ_TEST_MASTER_HOOK:-$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh}"
 WATCHDOG="${HQ_TEST_WATCHDOG:-$ROOT/.claude/hooks/hook-timeout-watchdog.sh}"
 ADAPTER_CORE="${HQ_TEST_ADAPTER_CORE:-$ROOT/core/scripts/lib/hook-adapter-core.sh}"
 command -v jq >/dev/null || { echo "jq required"; exit 2; }

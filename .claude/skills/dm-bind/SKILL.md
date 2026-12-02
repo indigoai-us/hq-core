@@ -10,7 +10,7 @@ Bind the session to a named HQ DM channel (a project channel from `hq channels`)
 After that, every status update goes to that channel in one fixed shape, and a
 background listener wakes the session when a teammate replies there.
 
-Script: `core/scripts/hq-dm-bind.sh` (bind · status · post · poll · listen · unbind).
+Command: `hq core dm-bind` (bind · status · post · poll · listen · unbind).
 
 ## Usage
 

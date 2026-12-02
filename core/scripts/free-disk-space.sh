@@ -9,6 +9,7 @@
 #   free-disk-space.sh [--apply] slim-idle [D]
 #   free-disk-space.sh [--apply] caches
 #   free-disk-space.sh [--apply --yes] prune-hq-history
+#   free-disk-space.sh [--apply --yes] pack-hq-history
 #   free-disk-space.sh [--apply --yes] trash-disabled-mirror
 #
 # Mutating modes dry-run unless --apply is present. prune-backed-up removes
@@ -23,7 +24,8 @@
 # or a Claude Code / Codex transcript written in the last 7 days recorded a cwd
 # inside it (recent-session; env HQ_WORKTREE_SESSION_WINDOW_HOURS). slim-idle
 # skips session-owned worktrees too.
-# caches deletes only the named developer cache allowlist below.
+# caches deletes only the named developer cache allowlist below, plus stale
+# Chrome-headless scoped_dir* throwaway profiles (default age 6 hours).
 #
 # prune-hq-history runs `git prune --expire=1.hour.ago` on the HQ root git
 # (<hq>/.git). It deletes only loose objects that no commit, ref, reflog, or
@@ -38,6 +40,12 @@
 # kept, and so is a non-bare copy with an index or working-tree changes.
 # prune-hq-history refuses while a repo under the HQ root or a recovery copy
 # borrows the HQ root's objects through objects/info/alternates.
+# pack-hq-history packs the HQ root's reachable loose objects with
+# `git repack -d -l` (no -a, no -f). HQ never runs gc, so every saved version
+# stays a loose object, and prune cannot remove reachable ones. The pack
+# rewrites no history and deletes no reachable object: -d removes only loose
+# copies that the new pack now holds. Unreachable objects stay for
+# prune-hq-history. Same guards as prune-hq-history, plus a free-space check.
 # It never deletes. Both modes need --apply and --yes; --yes records that
 # the user confirmed the dry run.
 
@@ -582,7 +590,7 @@ autosave_staleness() {
   age=$(( (now_s - ct) / 86400 ))
   day=$(date -r "$ct" +%Y-%m-%d 2>/dev/null || date -d "@$ct" +%Y-%m-%d 2>/dev/null)
   if [ "$age" -ge "$AUTOSAVE_STALE_DAYS" ]; then
-    echo "warn autosave-stale last_commit=$day age_days=$age: HQ autosave has not committed in $age days. If loose objects keep growing, autosave is writing files into git without committing them. Run prune-hq-history and report it with /hq-bug."
+    echo "warn autosave-stale last_commit=$day age_days=$age: HQ autosave has not committed in $age days. If loose objects keep growing, autosave is writing files into git without committing them. Run prune-hq-history, then pack-hq-history, and report it with /hq-bug."
   else
     echo "autosave last_commit=$day age_days=$age"
   fi
@@ -780,7 +788,7 @@ hq_root_borrowers() {
 }
 
 cmd_prune_hq_history() {
-  local before res n bytes held d borrowers
+  local before res n bytes held d borrowers fresh
   if ! has_hq_git; then
     echo "hq-git $HQ_GIT_DIR missing; nothing to prune"
     return 0
@@ -807,6 +815,13 @@ EOF
   fi
   held=$(disabled_mirrors)
   [ -z "$held" ] || echo "note: a disabled HQ sync recovery copy may share objects with $HQ_GIT_DIR; trash-disabled-mirror checks its refs first"
+  if [ "$n" = 0 ]; then
+    fresh=$(fresh_unreachable_count)
+    if [ "${fresh:-0}" -gt 0 ]; then
+      echo "note: $fresh unreachable object(s) were written or refreshed in the last hour and are kept. A writer that re-adds the same files every pass keeps them fresh; report it with /hq-bug."
+    fi
+    echo "note: prune removes only unreachable objects. Loose objects that commits reach stay; pack-hq-history packs them."
+  fi
   if [ "$APPLY" != 1 ]; then
     echo "would-prune objects=$n disk=$(human_bytes "$bytes") disk_bytes=$bytes"
     return 0
@@ -834,6 +849,84 @@ EOF
   done <<EOF
 $held
 EOF
+}
+
+# Prints the count of unreachable loose objects written or refreshed within the
+# prune grace period. A writer that re-adds the same files every pass (for
+# example a snapshot that stages the tree and then resets it) keeps these
+# fresh, so prune-hq-history never reaches them.
+fresh_unreachable_count() {
+  local all old
+  all=$(hq_git prune -n --expire=now 2>/dev/null | grep -c .) || all=0
+  old=$(hq_git prune -n --expire=1.hour.ago 2>/dev/null | grep -c .) || old=0
+  echo $(( all > old ? all - old : 0 ))
+}
+
+# Free KB on the volume that holds the HQ root's git.
+hq_git_free_kb() { df -k "$HQ_GIT_DIR" | tail -1 | awk '{print $4}'; }
+
+cmd_pack_hq_history() {
+  local before counts c s p g borrowers d min_free free after
+  if ! has_hq_git; then
+    echo "hq-git $HQ_GIT_DIR missing; nothing to pack"
+    return 0
+  fi
+  if [ "$APPLY" = 1 ]; then echo "mode=apply"; else echo "mode=dry-run"; fi
+  if [ "$APPLY" = 1 ] && [ "$CONFIRMED" != 1 ]; then refuse_unconfirmed pack-hq-history; fi
+  hq_git_summary
+  autosave_staleness
+  if borrowers=$(hq_root_borrowers) && [ -n "$borrowers" ]; then
+    while IFS= read -r d; do
+      [ -n "$d" ] && echo "kept $HQ_GIT_DIR reason=borrowed-by $d: this repo reads objects from the HQ root through objects/info/alternates"
+    done <<EOF
+$borrowers
+EOF
+    echo "refused: pack-hq-history does not run while another repo borrows the HQ root's objects. Run 'git repack -a -d' in that repo and remove its alternates entry first."
+    exit 3
+  fi
+  counts=$(hq_git_counts)
+  read -r c s p g <<EOF
+$counts
+EOF
+  if [ "$c" = 0 ]; then
+    echo "pack: no loose objects; nothing to pack"
+    return 0
+  fi
+  if [ "$APPLY" != 1 ]; then
+    echo "would-pack loose_objects=$c loose=$(human_kb "$s"): git repack -d -l packs reachable loose objects only; history and unreachable objects are unchanged"
+    return 0
+  fi
+  min_free="${HQ_PACK_MIN_FREE_KB:-2097152}"
+  case "$min_free" in ''|*[!0-9]*) min_free=2097152 ;; esac
+  free=$(hq_git_free_kb)
+  if [ "${free:-0}" -lt "$min_free" ]; then
+    echo "refused: pack-hq-history needs at least $(human_kb "$min_free") free next to $HQ_GIT_DIR while the pack is written; $(human_kb "${free:-0}") free. Free space with prune-hq-history, caches or trash-disabled-mirror first."
+    exit 3
+  fi
+  if ! take_autosave_lock; then
+    echo "kept $HQ_GIT_DIR reason=autosave-lock-held ($AUTOSAVE_LOCK_DIR); try again shortly"
+    exit 3
+  fi
+  before=$(free_kb)
+  # No -a: already-packed objects stay where they are and unreachable loose
+  # objects are not touched. -l: never copy objects from an alternate. If the
+  # pack cannot be written, git removes its temp pack and keeps every loose object.
+  if ! hq_git -c gc.auto=0 -c maintenance.auto=false -c pack.threads=2 -c pack.windowMemory=256m repack -d -l -q; then
+    echo "error: git repack failed on $HQ_GIT_DIR; loose objects are unchanged"
+    exit 1
+  fi
+  release_autosave_lock
+  if ! hq_git fsck --connectivity-only --no-dangling >/dev/null 2>&1; then
+    echo "error: git fsck --connectivity-only failed on $HQ_GIT_DIR after the pack; report it with /hq-bug"
+    exit 1
+  fi
+  counts=$(hq_git_counts)
+  read -r after _ <<EOF
+$counts
+EOF
+  echo "packed loose_objects_before=$c loose_objects_after=$after loose_before=$(human_kb "$s"); unreachable loose objects stay for prune-hq-history"
+  hq_git_summary
+  report_freed "$before"
 }
 
 # Moves <path> to the user's Trash and prints where it went. Never deletes.
@@ -1138,6 +1231,29 @@ remove_cache_path() {
   fi
 }
 
+# Default headless Chrome screenshot runs leave scoped_dir* profiles under
+# these two roots. Sweep only those children; never the parent Google cache.
+sweep_chrome_headless_scoped_dirs() {
+  local root d age_min
+  age_min="${HQ_CHROME_HEADLESS_MIN_AGE_MINUTES:-360}"
+  case "$age_min" in ''|*[!0-9]*) age_min=360 ;; esac
+  for root in \
+      "$HOME/Library/Caches/Google/Chrome-headless" \
+      "$HOME/.cache/google-chrome-headless"
+  do
+    # Only an absolute root; a relative HOME would make every path relative.
+    case "$root" in /*) ;; *) continue ;; esac
+    [ -d "$root" ] || continue
+    # NUL-delimited so a name holding a newline stays one path.
+    while IFS= read -r -d '' d; do
+      # Refuse anything that is not a direct scoped_dir* child of this root.
+      case "$d" in "$root"/scoped_dir*) ;; *) continue ;; esac
+      case "${d#"$root"/}" in */*) continue ;; esac
+      remove_cache_path "$d"
+    done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -name 'scoped_dir*' -mmin "+${age_min}" -print0 2>/dev/null)
+  done
+}
+
 cmd_caches() {
   local before name path
   before=$(free_kb)
@@ -1152,6 +1268,7 @@ cmd_caches() {
     remove_cache_path "$HOME/.cache/$name"
   done
   set +f
+  sweep_chrome_headless_scoped_dirs
   if command -v npm >/dev/null 2>&1; then
     if [ "$APPLY" = 1 ]; then
       npm cache clean --force >/dev/null 2>&1 || true
@@ -1186,6 +1303,7 @@ case "$cmd" in
   slim-idle) cmd_slim_idle "${extra:-7}" ;;
   caches) cmd_caches ;;
   prune-hq-history) cmd_prune_hq_history ;;
+  pack-hq-history) cmd_pack_hq_history ;;
   trash-disabled-mirror) cmd_trash_disabled_mirror ;;
   *) usage; exit 2 ;;
 esac

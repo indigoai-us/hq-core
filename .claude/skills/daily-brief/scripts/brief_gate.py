@@ -105,7 +105,7 @@ import tempfile
 import time
 from pathlib import Path
 
-DEFAULTS = {'maxTurns': 40, 'maxBudgetUsd': 10.0, 'lateStartHour': 22, 'briefWaitMinutes': 20}
+DEFAULTS = {'maxTurns': 40, 'lateStartHour': 22, 'briefWaitMinutes': 20}
 # briefWaitMinutes is kept inside these bounds: 0 would fail every wait at once, and a wait
 # longer than the lock's stale age (LOCK_STALE_HOURS) can never be reached.
 WAIT_MINUTES_MIN, WAIT_MINUTES_MAX = 1, 180
@@ -992,7 +992,7 @@ def cmd_summary(a):
     scope = in_scope(a.hq_root, day, a.companies) or sorted(
         p.stem for p in d.glob('*.json') if p.stem not in NOT_COMPANY_FILES)
     out = {'date': day, 'found': False, 'companies': [], 'itemsIn': 0, 'signalsOut': 0,
-           'catchUp': False, 'estimatedSpendUsd': 0.0, 'maxBudgetUsd': None, 'status': None,
+           'catchUp': False, 'estimatedSpendUsd': 0.0, 'spendEstimated': False, 'status': None,
            'byAdapter': {}, 'freshness': [], 'source': str(d.relative_to(a.hq_root))}
     for co in scope:
         rec = read_json(d / f'{co}.json')
@@ -1004,9 +1004,10 @@ def cmd_summary(a):
         out['itemsIn'] += ex.get('itemsIn') or 0
         out['signalsOut'] += ex.get('itemsOut') or 0
         out['estimatedSpendUsd'] += ex.get('estimatedSpendUsd') or 0
+        # hq-cli marks a step whose spend is an estimate (the coding tool reported no cost).
+        out['spendEstimated'] = out['spendEstimated'] or any(
+            (s.get('detail') or {}).get('spendEstimated') is True for s in rec.get('steps') or [] if isinstance(s, dict))
         out['catchUp'] = out['catchUp'] or bool(rec.get('catchUp'))
-        if rec.get('maxBudgetUsd') is not None:
-            out['maxBudgetUsd'] = (out['maxBudgetUsd'] or 0) + rec['maxBudgetUsd']
         for k, v in (ad.get('byAdapter') or {}).items():
             out['byAdapter'][k] = out['byAdapter'].get(k, 0) + (v or 0)
     summary = read_json(d / 'summary.json')

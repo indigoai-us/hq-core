@@ -67,7 +67,8 @@ run_hook Write sess-unbound "$FIXTURE/companies/indigo/settings/secret.yaml" '' 
 assert_deny deny-unbound-write "$EXPECT_UNBOUND_WRITE_HASH"
 MASTER=$TMP/master-root
 mkdir -p "$MASTER/.claude/hooks" "$MASTER/core/scripts/lib" "$MASTER/core/scripts" "$MASTER/companies/indigo/settings" "$MASTER/workspace" "$MASTER/personal"
-for path in .claude/hooks/bash-arith-subst-guard-lib.sh .claude/hooks/path-fold-lib.sh .claude/hooks/master-hook.sh .claude/hooks/hook-timeout-probe.sh .claude/hooks/hook-timeout-watchdog.sh .claude/hooks/hook-gate.sh .claude/hooks/mandatory-scope-authorizer.sh core/scripts/resolve-hq-root.sh core/scripts/hook-lib.sh core/scripts/lib/hook-adapter-core.sh core/scripts/lib/session-authz.sh core/scripts/lib/session-scope-capability.sh core/scripts/lib/session-id.sh; do mkdir -p "$MASTER/$(dirname "$path")"; cp "$ROOT/$path" "$MASTER/$path"; done
+for path in .claude/hooks/bash-arith-subst-guard-lib.sh .claude/hooks/path-fold-lib.sh .claude/hooks/hook-timeout-probe.sh .claude/hooks/hook-timeout-watchdog.sh .claude/hooks/hook-gate.sh .claude/hooks/mandatory-scope-authorizer.sh core/scripts/resolve-hq-root.sh core/scripts/hook-lib.sh core/scripts/lib/hook-adapter-core.sh core/scripts/lib/session-authz.sh core/scripts/lib/session-scope-capability.sh core/scripts/lib/session-id.sh; do mkdir -p "$MASTER/$(dirname "$path")"; if [ -f "$ROOT/$path" ]; then cp "$ROOT/$path" "$MASTER/$path"; else cp "$ROOT/core/scripts/tests/fixtures/us027-retired/$path" "$MASTER/$path"; fi; done
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$MASTER/.claude/hooks/master-hook.sh"
 cat > "$MASTER/.claude/hooks/hook-registry.json" <<'JSON'
 {"hooks":{"PreToolUse":[{"matcher":"Write","hooks":[{"id":"mandatory-scope-authorizer","script":".claude/hooks/mandatory-scope-authorizer.sh","timeout":30,"gated":true,"runner":"source"}]}]}}
 JSON

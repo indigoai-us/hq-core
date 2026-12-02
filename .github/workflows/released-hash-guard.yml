@@ -1,0 +1,74 @@
+name: released-hash-guard
+
+# Fails a pull request that changes a file hq-cli pins by SHA-256, unless the
+# new bytes hash to a pin that the latest stable published hq-cli already
+# carries. Land the hq-cli release that carries the new hash first, then merge
+# the core change.
+#
+# native-pin-check.yml reads the pins from hq-cli main and accepts a
+# "Native-pin: pending" acknowledgement. This check reads what is published on
+# npm (@indigoai-us/hq-cli `latest` and its hq-hook engine packages at the
+# same version) and accepts no acknowledgement, so a core change cannot reach
+# installs before a released CLI knows its bytes.
+#
+# The packages are public, so the job reads no secret and needs only
+# contents: read. A registry or integrity failure fails the job (exit 2);
+# it never passes on missing input. See core/scripts/ci/released-hash-guard.sh
+# for the rule and core/scripts/ci/fetch-released-hq-cli-pins.sh for how the
+# pins are read.
+#
+# hq-core (the promotion target) skips the job: the pins follow staging.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: released-hash-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  released-hash-guard:
+    if: ${{ github.repository == 'indigoai-us/hq-core-staging' }}
+    name: released-hash-guard
+    # No secrets reach this job, so it uses the staging self-hosted Linux
+    # ARM64 runners with the same guarded runs-on form as pr-checks.yml
+    # (pinned by core/scripts/tests/pr-checks-minimal-actions.test.sh). Fork
+    # pull requests, the ci-hosted-runners label and the AWS runner off switch
+    # keep the GitHub-hosted runner.
+    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Self-test the check
+        run: |
+          bash core/scripts/tests/released-hash-guard.test.sh
+          bash core/scripts/tests/beta-release-gate.test.sh
+      - name: Read the pins of the latest stable hq-cli from npm
+        run: bash core/scripts/ci/fetch-released-hq-cli-pins.sh --out "$RUNNER_TEMP/released-hq-cli"
+      - name: Check changed files against the released pins
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # HEAD is the pull_request merge commit and HEAD^1 is main as it is
+          # now, as in native-pin-check.yml: the check judges what the merge
+          # would change.
+          merge_sha="$(git rev-parse HEAD)"
+          base_sha="$(git rev-parse HEAD^1)"
+          if [ "$(git rev-parse --verify --quiet HEAD^2 || true)" != "$PR_HEAD_SHA" ]; then
+            echo "::error title=released-hash-guard::the checkout is not the merge of the pull request head $PR_HEAD_SHA"
+            exit 1
+          fi
+          bash core/scripts/ci/released-hash-guard.sh \
+            --repo "$GITHUB_WORKSPACE" \
+            --base "$base_sha" \
+            --head "$merge_sha" \
+            --released "$RUNNER_TEMP/released-hq-cli"

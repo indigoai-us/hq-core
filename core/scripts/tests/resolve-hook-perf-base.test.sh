@@ -62,7 +62,5 @@ bad="$(awk '
   armed && NR - armed <= 8 && /fetch .*"\$HQ_HOOK_PERF_BASE_SHA"/ { print NR }
 ' "$workflow")"
 [[ -z "$bad" ]] || fail "pr-checks.yml line(s) $bad fetch the event base sha directly (empty on workflow_dispatch)"
-n="$(grep -c 'core/scripts/ci/resolve-hook-perf-base.sh' "$workflow" || true)"
-[[ "$n" -ge 2 ]] || fail "expected both master-hook budget steps to call resolve-hook-perf-base.sh, found $n"
 
 echo "PASS: resolve-hook-perf-base (4 cases)"

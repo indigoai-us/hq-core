@@ -13,6 +13,11 @@
 #   anything under .ssh/   except *.pub, known_hosts*, config, authorized_keys*
 #                          and backups of those (config.bak)
 #   id_rsa id_dsa id_ecdsa id_ed25519 *_sk (private keys, anywhere)
+#   HQ local state: .hq/cognito-tokens.json at any depth under .hq/ (and its
+#   .cognito-tokens.json.restore.* temp copies), .hq/deploy-passwords.json,
+#   .hq-agent/[<name>/]machine-creds.json and .hq-agent/[<name>/]host-key;
+#   recursive and archive readers may not take .hq-agent or any folder
+#   under .hq
 #   .env .env.* .envrc *.env
 #     allowed: .env.example .env.sample .env.template .env.schema .env.dist,
 #     upstream-pin.env (non-secret pin file, exact basename),
@@ -97,6 +102,17 @@
 # Exit 2 + short plain stderr. The message names the path, never contents.
 
 set -o pipefail
+
+# Give this shell an explicit LANG when it has none (see #1910). Under
+# Homebrew bash 5.3 on macOS, a locale reset that resolves to "" (such as
+# `local LC_ALL=C` unwinding in bash-arith-subst-guard-lib.sh, with LANG empty)
+# makes libintl's setlocale("") call CoreFoundation in a forked subshell,
+# killing the guard intermittently with SIGSEGV (exit 139). LANG stays
+# unexported when unset so child processes see the same environment.
+if [ -z "${LANG:-}" ]; then
+  export -n LANG 2>/dev/null || true
+  LANG=C
+fi
 # bash 5.2+ turns on patsub_replacement: an unquoted & in the replacement of
 # ${v/pat/rep} stands for the matched text. The guard never wants that, and
 # with it the SAFE_TMP_VARS scan put the match back and looped until the hook
@@ -300,6 +316,9 @@ is_cred_name_at() {
       */.gem/credentials|*/.docker/config.json|*/.config/gh/hosts.yml|*/.config/gh/hosts.yaml|*/.aws/*) r=0 ;;
       # hq secrets cache: every file in it is a secret value.
       */.hq/secrets-cache/*) r=0 ;;
+      # hq sign-in and deploy state, and agent machine credentials.
+      */.hq/cognito-tokens.json|*/.hq/*/cognito-tokens.json|*/.hq/.cognito-tokens.json.restore.*|*/.hq/*/.cognito-tokens.json.restore.*|*/.hq/deploy-passwords.json) r=0 ;;
+      */.hq-agent/machine-creds.json|*/.hq-agent/*/machine-creds.json|*/.hq-agent/host-key|*/.hq-agent/*/host-key) r=0 ;;
       */.ssh/*)
         case "$b" in
           *.pub|known_hosts|known_hosts.*|known_hosts2|config|authorized_keys|authorized_keys2) ;;
@@ -343,6 +362,8 @@ is_secret_dir() {
   shopt -s nocasematch
   case "$1" in
     */.ssh|*/.aws|*/.docker|*/.gem|*/.config/gh|*/.hq/secrets-cache) r=0 ;;
+    # agent machine credentials and host keys.
+    */.hq-agent) r=0 ;;
   esac
   [ "$nc" -eq 1 ] || shopt -u nocasematch
   return $r
@@ -359,6 +380,8 @@ is_cred_dir() {
   shopt -s nocasematch
   case "$p" in
     */.ssh|*/.ssh/*|*/.aws|*/.aws/*|*/.docker|*/.docker/*|*/.gem|*/.gem/*|*/.config|*/.config/gh|*/.config/gh/*|*/.hq|*/.hq/secrets-cache|*/.hq/secrets-cache/*) r=0 ;;
+    # hq sign-in state can sit in any folder under .hq; agent credentials.
+    */.hq/*|*/.hq-agent|*/.hq-agent/*) r=0 ;;
   esac
   [ "$nc" -eq 1 ] || shopt -u nocasematch
   return $r
@@ -722,7 +745,7 @@ fi
 #     and no component of it is a symlink, so realpath would return it
 #     unchanged.
 
-CRED_WORD_RE='npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh/hosts|\.env|credentials|secrets-cache'
+CRED_WORD_RE='npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh/hosts|\.env|credentials|secrets-cache|cognito-tokens|deploy-passwords|machine-creds|host-key'
 # Also wake for home references and recursive readers: `grep -r token ~`
 # reaches credential files without naming one.
 PREFILTER_RE="${CRED_WORD_RE}|identity|config\\.json|hosts\\.y|(^|[^a-z])(cd|pushd)([^a-z]|$)|[*?[{]|~|home|(^|[^a-z])(rg|ag|ack|rsync|scp)([^a-z]|$)|(^|[[:space:]])-[A-Za-z]*r|--recursive|--archive|(xargs|parallel|-exec|-ok).*git.*(show|cat-file|archive)|cat-file|alias\\.|git[^;&|]*[[:space:]](archive|grep)([[:space:]]|$)|(^|[^a-z])read([^a-z]|$).*git|git[^;&|]*[[:space:]]-L|git[^;&|]*[[:space:]](show|diff|difftool|format-patch|diff-tree|diff-index|diff-files|fast-export|reflog|stash|bundle)([[:space:]]|$)|git[^;&|]*[[:space:]](log|whatchanged)[^;&|]*[[:space:]]-(p|u|U|c|-patch|-unified|-cc|-word-diff|-color-words)|git[^;&|]*[[:space:]](log|show|diff|whatchanged)([[:space:]]+-[^[:space:];&|]*)*[[:space:]]+([^-[:space:];&|:][^[:space:];&|:]*([[:space:];&|]|$)|:)"
@@ -2428,7 +2451,7 @@ function enc(x) { gsub(/\n/, "\003", x); gsub(/\t/, " ", x); return x }
 function credword(x,  y) {
   y = tolower(x)
   gsub(/["'\\]/, "", y)
-  return (y ~ /npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh\/hosts|\.env|credentials|secrets-cache/)
+  return (y ~ /npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh\/hosts|\.env|credentials|secrets-cache|cognito-tokens|deploy-passwords|machine-creds|host-key/)
 }
 function err(m) { print "E\tf-\to-\tx" m; failed = 1 }
 function emit_s(inner, kind) {
@@ -4149,10 +4172,15 @@ is_interpreter() {
 # Credential file names as they appear in interpreter code. ".env" must not
 # follow a word character, so process.env and os.environ do not match. A
 # *.env name (prod.env, app.env) does follow one, so it counts when a quote
-# closes the string right after it ('/srv/app/prod.env'): process.env and
-# settings.env are never followed by a quote (feedback 166f01a7).
+# closes the string right after it ('/srv/app/prod.env'). process.env and
+# settings.env are followed by a quote only when the code itself holds them in
+# a string (an edit script that rewrites JavaScript); code_check drops the
+# runtime accessors process.env, import.meta.env, Deno.env and Bun.env before
+# matching (feedback 166f01a7).
 CODE_CRED_RE='(^|[^A-Za-z0-9_.$])\.env([^A-Za-z0-9_]|$)|npmrc|netrc|pypirc|yarnrc|git-credentials|\.aws([^A-Za-z0-9_]|$)|\.ssh([^A-Za-z0-9_]|$)|id_(rsa|dsa|ecdsa|ed25519)([^.A-Za-z0-9_]|$)|\.docker/config|gh/hosts|\.gem/credentials'
 CODE_CRED_RE+='|[A-Za-z0-9_-]\.env\\?["'"'"'`]|\.envrc([^A-Za-z0-9_]|$)'
+# hq sign-in and deploy state, and agent machine credentials.
+CODE_CRED_RE+='|cognito-tokens\.json|deploy-passwords\.json|machine-creds\.json|\.hq-agent/([^/[:space:]]+/)?host-key([^.]|$|\.($|[^p]|p$|p[^u]|pu$|pu[^b]|pub[.A-Za-z0-9_~-]))'
 
 # subst_code_check <word...> <command>: code that comes from a $(...) or
 # backtick (sh -c "$(cat <<'EOF' ... EOF)", eval "$(...)") runs whatever the
@@ -4186,6 +4214,55 @@ code_check() {
   while [[ "$t" =~ $tre ]]; do
     m="${BASH_REMATCH[0]}"
     t="${t//"$m"/}"
+  done
+  # Runtime environment accessors (process.env, import.meta.env, Deno.env,
+  # Bun.env) are JavaScript, not file names. Inside a string literal of an
+  # edit script (python3 - <<'PY' ... s.replace('...process.env,', ...)) a
+  # quote closes the string right after them, which the *.env rule below
+  # would read as a file name. Drop the ".env" when the accessor is not part
+  # of a path (no / or \ or word character before it) and no word character
+  # follows, so ./process.env, a/process.env and process.envrc still count.
+  # Literal glob and prefix/suffix cuts only: a regex with a leading
+  # alternation scans a large heredoc body in seconds under a UTF-8 locale.
+  local acc out rest pre post b a aq
+  for acc in process.env import.meta.env Deno.env Bun.env; do
+    [[ "$t" == *"$acc"* ]] || continue
+    out="" rest="$t"
+    while [[ "$rest" == *"$acc"* ]]; do
+      pre="${rest%%"$acc"*}"
+      post="${rest#*"$acc"}"
+      b="${pre:${#pre}-1}"
+      [ -n "$pre" ] || b=""
+      a="${post:0:1}"
+      # The quote that closes a string right after the accessor, also when
+      # it is escaped (\" inside a double-quoted -c or -e argument).
+      aq=""
+      case "$a" in
+        \'|\"|\`) aq="$a" ;;
+        \\) case "${post:1:1}" in \'|\"|\`) aq="${post:1:1}" ;; esac ;;
+      esac
+      # Keep the name when a word character follows, when a quote (escaped
+      # or not) closes a string right after it, or when it is part of a path
+      # or a longer name. A string that ends in the accessor is a file name
+      # whatever comes before it inside the string: open('process.env'),
+      # readFileSync(`${d}process.env`), open(f"{p}import.meta.env"),
+      # open('C:process.env'), open(' process.env'.strip()). Only the
+      # accessor used as code (process.env.X, process.env[...], process.env,)
+      # drops its .env.
+      if [ -n "$aq" ]; then
+        out="$out$pre$acc"
+      else
+        case "$a" in
+          [[:alnum:]_]) out="$out$pre$acc" ;;
+          *) case "$b" in
+               [[:alnum:]_/\\-]) out="$out$pre$acc" ;;
+               *) out="$out$pre${acc%.env}" ;;
+             esac ;;
+        esac
+      fi
+      rest="$post"
+    done
+    t="$out$rest"
   done
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
@@ -6461,14 +6538,20 @@ analyze_simple() {
       ;;
     find)
       # The starting paths (after -H, -L, -P, -D <x>, -O<n>); . when none.
-      local f_start=()
+      local f_start=() f_cred=0
       k=$a
       while [ $k -lt $e ]; do
         case "${CW[$k]}" in -H|-L|-P|-O*) k=$((k + 1)) ;; -D) k=$((k + 2)) ;; *) break ;; esac
       done
       while [ $k -lt $e ]; do
         case "${CW[$k]}" in -*|'('|')'|'!'|,) break ;; esac
-        f_start+=("${CW[$k]}"); k=$((k + 1))
+        f_start+=("${CW[$k]}")
+        # A starting folder that holds credentials (not HOME or above it).
+        resolve_dir "${CW[$k]}" "${CF[$k]}" "$CUR_CWD"
+        if [ -n "$NP" ] && [ "$NP" != / ] && [ "$NP" != "$H" ] && is_cred_dir "$NP"; then
+          case "$H/" in "$NP"/*) ;; *) f_cred=1 ;; esac
+        fi
+        k=$((k + 1))
       done
       [ ${#f_start[@]} -gt 0 ] || f_start=(.)
       for ((k = a; k < e; k++)); do
@@ -6477,6 +6560,9 @@ analyze_simple() {
             fed_git_read $((k + 1)) "$e" "{}" 0 "find -exec" "${f_start[@]}"
             if [ $((k + 1)) -lt $e ] && [ "$CRED_ANY" -eq 1 ] && { lc_word "${CW[$((k + 1))]##*/}"; ! { cg_trusted_word "${CW[$((k + 1))]}" && is_safe_cmd "$LCW"; }; }; then
               block "find -exec in a command line that names a credential file"
+            fi
+            if [ $((k + 1)) -lt $e ] && [ "$f_cred" -eq 1 ] && { lc_word "${CW[$((k + 1))]##*/}"; ! { cg_trusted_word "${CW[$((k + 1))]}" && is_safe_cmd "$LCW"; }; }; then
+              block "find -exec under a directory that holds credentials"
             fi
             local fe
             for ((fe = k + 1; fe < e; fe++)); do
@@ -6572,7 +6658,30 @@ analyze_simple() {
   esac
   case "$td_cmd:$cmd" in
     1:gh|1:hq|1:git)
-      local td_next=0 tw tk pos=0 sub1="${CW[$a]:-}" sub2="${CW[$((a + 1))]:-}"
+      local td_next=0 tw tk pos=0 sub1="${CW[$a]:-}" sub2="${CW[$((a + 1))]:-}" api_endpoint_seen=0 api_val_next=0 td_json=0
+      local gh_grp="" gh_verb="" gh_out=0 gh_skip=0
+      for ((tk = a; tk < e; tk++)); do
+        case "${CW[$tk]}" in --json|--json=*) td_json=1 ;; esac
+      done
+      # The real gh command group and verb, past -R/--repo and its value
+      # (`gh pr -R o/r view`). gh_out=1 only for built-in commands whose
+      # --template, --jq and -q values are output programs gh evaluates;
+      # create/new (template files), aliases and extensions are not listed,
+      # so their values keep the operand check.
+      if [ "$cmd" = gh ]; then
+        for ((tk = a; tk < e; tk++)); do
+          if [ "$gh_skip" -eq 1 ]; then gh_skip=0; continue; fi
+          case "${CW[$tk]}" in
+            -R|--repo) gh_skip=1; continue ;;
+            -*) continue ;;
+          esac
+          if [ -z "$gh_grp" ]; then gh_grp="${CW[$tk]}"; else gh_verb="${CW[$tk]}"; break; fi
+        done
+        case "$gh_grp:$gh_verb" in
+          api:*|search:*) gh_out=1 ;;
+          pr:list|pr:view|pr:status|pr:checks|issue:list|issue:view|issue:status|run:list|run:view|release:list|release:view|repo:list|repo:view|workflow:list|workflow:view|label:list|cache:list|secret:list|variable:list|variable:get|ruleset:list|ruleset:view|gist:list|org:list) gh_out=1 ;;
+        esac
+      fi
       for ((tk = a; tk < e; tk++)); do
         tw="${CW[$tk]}"
         # gh never opens the value of -R/--repo as a file: it is OWNER/REPO
@@ -6582,6 +6691,69 @@ analyze_simple() {
         if [ $td_next -eq 1 ]; then
           td_next=0
           case "${CF[$tk]}" in *s*) [ "$tw" = $'\001' ] && continue ;; esac
+        fi
+        if [ "$cmd" = gh ]; then
+          case "$tw" in
+            # A jq filter or Go template is program text gh evaluates over
+            # the response; gh never opens it as a file, literal or computed
+            # (`--jq '.environments[].name'`). Only on the built-in output
+            # commands above (gh_out), and for --jq/-q only with --json or
+            # on `gh api`. An alias or extension gets the raw words, and
+            # `gh pr|issue create|new --template` names a file gh reads, so
+            # everywhere else the value keeps the check further down.
+            --jq|-q)
+              if [ "$gh_out" -eq 1 ] && { [ "$gh_grp" = api ] || [ "$td_json" -eq 1 ]; }; then td_next=2; continue; fi ;;
+            --jq=*)
+              if [ "$gh_out" -eq 1 ] && { [ "$gh_grp" = api ] || [ "$td_json" -eq 1 ]; }; then continue; fi ;;
+            --template) [ "$gh_out" -eq 1 ] && { td_next=2; continue; } ;;
+            --template=*) [ "$gh_out" -eq 1 ] && continue ;;
+          esac
+          if [ "$sub1" = api ] && [ "$tk" -gt "$a" ]; then
+            case "$tw" in
+              # gh api options whose value is a method, header, string
+              # field, host, duration or preview name; never a file. -F and
+              # --input can read a file (`-F k=@f`, `--input f`) and stay
+              # checked below.
+              -t) td_next=2; continue ;;
+              -X|--method|-H|--header|-f|--raw-field|--hostname|--cache|-p|--preview) td_next=2; continue ;;
+              # -F/--field and --input take a value that can name a file
+              # (`-F k=@.env`); that value is never the endpoint, so the
+              # endpoint rule below must not swallow it.
+              -F|--field|--input) api_val_next=1 ;;
+              # Bundled short options, parsed the way gh does: -i is gh api's
+              # only short switch, and the first letter that takes a value
+              # takes the rest of the bundle as that value (`-pX`: -p gets
+              # "X"). Only when that letter ends the bundle does it take the
+              # next word (`-iF k=@.env`, `-iX GET`). Any other bundle skips
+              # nothing.
+              -*)
+                if [[ "$tw" =~ ^-i*[FXHfpqt]$ ]]; then
+                  case "${tw: -1}" in
+                    F) api_val_next=1 ;;
+                    *) td_next=2; continue ;;
+                  esac
+                fi
+                ;;
+              *)
+                if [ "$api_val_next" -eq 1 ]; then
+                  api_val_next=0
+                else
+                # The endpoint is a GitHub API path or URL (`repos/o/$p/hooks`,
+                # `orgs/o/teams/$g/members`), never a local file, so a loop
+                # variable in it is not a computed read. Endpoints that return
+                # a repository file's bytes (contents, blobs, archives, raw)
+                # keep the credential-name check.
+                if [ "$api_endpoint_seen" -eq 0 ]; then
+                  api_endpoint_seen=1
+                  case "$tw" in
+                    @*|*contents*|*blobs*|*tarball*|*zipball*|*raw*) ;;
+                    *) continue ;;
+                  esac
+                fi
+                fi
+                ;;
+            esac
+          fi
         fi
         case "$tw" in
           -R|--repo)
@@ -6601,6 +6773,17 @@ analyze_simple() {
             [ "$cmd" = gh ] && td_next=1; check_generic "$tk" $((tk + 1)) "$CUR_CWD"; continue ;;
         esac
         case "$tw" in -*) ;; *) pos=$((pos + 1)) ;; esac
+        # gh api <endpoint>: the word right after api is a REST path or
+        # GraphQL name sent to the GitHub API, never a file gh opens, so a
+        # computed run or job id inside it
+        # (`gh api repos/o/r/actions/runs/$(...)/jobs`) passes. The
+        # substitution's own script is still analyzed as a command, and the
+        # files gh api reads (--input, -F k=@file) are other words that keep
+        # the operand check. Endpoints that return a repository file's bytes
+        # (contents, blobs, archives, raw) keep the credential-name check.
+        if [ "$cmd" = gh ] && [ "$sub1" = api ] && [ "$tk" -eq $((a + 1)) ]; then
+          case "$tw" in -*|@*|*contents*|*blobs*|*tarball*|*zipball*|*raw*) ;; *) continue ;; esac
+        fi
         if [ "$tw" = $'\001' ]; then
           case "${CF[$tk]}" in *s*)
             # hq dm send <recipient> <message>: the second word after send.

@@ -24,7 +24,7 @@ else
   fail "core CLI floor must be >=5.345.276 for native handoff, delegation, and default-on native hook engine. Got $ACTUAL_CORE_FLOOR"
 fi
 POLICY_MIN_CLI="$(awk '
-  /^  - path: core\/scripts\/read-policy-frontmatter\.sh$/ { found=1; next }
+  /^  - path: core\/scripts\/policy-retire\.sh$/ { found=1; next }
   found && /^    min_cli:/ { print $2; exit }
 ' "$ROOT/core/scripts/cli-hosted.yaml")"
 if [ -n "$POLICY_MIN_CLI" ] && awk -v actual="${ACTUAL_CORE_FLOOR#>=}" -v required="$POLICY_MIN_CLI" 'BEGIN {
