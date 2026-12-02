@@ -15,7 +15,7 @@
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-HOOK="$ROOT/.claude/hooks/block-core-writes-bash.sh"
+HOOK="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/block-core-writes-bash.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "SKIP: jq not available"; exit 0; }
 

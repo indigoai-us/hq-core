@@ -52,7 +52,7 @@ contributes:
     - gemini-uniq
 YAML
 
-run_scan() { ( cd "${HQ_ROOT}" && HQ_ROOT="${HQ_ROOT}" HQ_SCAN_QUIET=1 bash "${ROOT}/core/scripts/scan-packages.sh" ) ; }
+run_scan() { ( cd "${HQ_ROOT}" && HQ_SCAN_QUIET=1 hq core --hq-root "${HQ_ROOT}" scan-packages ) ; }
 
 # --- Case A: id collision -> loud warn, refuse to wire (no symlink) ---
 warn_out="$(run_scan 2>&1 1>/dev/null || true)"

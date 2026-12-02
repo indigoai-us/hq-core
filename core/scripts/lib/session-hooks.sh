@@ -81,18 +81,28 @@ session_verify_company() {
 }
 
 # session_run_hook <root> <event> <session_id> [prompt]
-#   Invoke .claude/hooks/master-hook.sh <event> with a stdin JSON payload.
-#   Prints hook stdout. Returns hook exit code.
+#   Invoke native hq-hook (or HQ_HOOK_BIN when overridden in tests) for <event>
+#   with a stdin JSON payload. Prints hook stdout and returns hook exit code.
 #   Sets SESSION_HOOK_BLOCKED_BY when a block decision is present.
 session_run_hook() {
   local root="${1:-}" event="${2:-}" session_id="${3:-}" prompt="${4-}"
-  local hook="$root/.claude/hooks/master-hook.sh"
+  local hook=""
   local payload out rc=0
   SESSION_HOOK_BLOCKED_BY=""
   SESSION_HOOK_UPDATED_INPUT=""
 
-  if [ ! -f "$hook" ]; then
-    echo "hq-agent-session: master-hook missing: $hook" >&2
+  if [ -n "${HQ_HOOK_BIN:-}" ]; then
+    hook="$HQ_HOOK_BIN"
+  elif [ -n "${HOME:-}" ] && [ -x "$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook" ]; then
+    hook="$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook"
+  elif [ -n "${HOME:-}" ] && [ -x "$HOME/.hq/bin/hq-hook/stable/hq-hook" ]; then
+    hook="$HOME/.hq/bin/hq-hook/stable/hq-hook"
+  elif command -v hq-hook >/dev/null 2>&1; then
+    hook="$(command -v hq-hook)"
+  fi
+
+  if [ -z "$hook" ] || [ ! -e "$hook" ]; then
+    echo "hq-agent-session: hq-hook missing (set HQ_HOOK_BIN or run hq reindex)" >&2
     return 1
   fi
 
@@ -112,10 +122,15 @@ session_run_hook() {
   # Do not default to /dev/stderr: re-opening it fails when the underlying
   # file belongs to another user (sudo / systemd service fds). Without an
   # explicit sink, let hook stderr flow to the inherited fd 2.
+  local -a hook_cmd=()
+  case "$hook" in
+    *.sh) hook_cmd=(bash "$hook" "$event") ;;
+    *)    hook_cmd=("$hook" run --host claude "$event" --hq-root "$root") ;;
+  esac
   if [ -n "${SESSION_HOOK_ERR:-}" ]; then
-    out="$(printf '%s' "$payload" | bash "$hook" "$event" 2>"$SESSION_HOOK_ERR")" || rc=$?
+    out="$(printf '%s' "$payload" | "${hook_cmd[@]}" 2>"$SESSION_HOOK_ERR")" || rc=$?
   else
-    out="$(printf '%s' "$payload" | bash "$hook" "$event")" || rc=$?
+    out="$(printf '%s' "$payload" | "${hook_cmd[@]}")" || rc=$?
   fi
 
   if [ -n "$out" ] && command -v jq >/dev/null 2>&1; then

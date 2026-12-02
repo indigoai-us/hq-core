@@ -18,7 +18,7 @@ INPUT="$(cat 2>/dev/null || true)"
 
 # Cheap prefilter on the whole payload; the field checks below decide.
 case "$INPUT" in
-  *gh*pr*create*) ;;
+  *gh*pr*create*|*hq-pr-create.sh*) ;;
   *) exit 0 ;;
 esac
 
@@ -81,6 +81,8 @@ pr_fp_strip_heredocs() {
 
 RECORDS="$(hq_shell_simple_commands "$(pr_fp_strip_heredocs "$CMD")")"
 fire=0
+# hq-pr-create.sh already wrote the footer; it still gets the next-step hint.
+wrapper=0
 while IFS= read -r rec; do
   [ -n "$rec" ] || continue
   exe="$(hq_shell_command_executable "$rec")" || continue
@@ -108,17 +110,26 @@ while IFS= read -r rec; do
       ;;
     bash|bash.exe|sh|sh.exe|zsh|zsh.exe)
       case "${words[$((i + 1))]:-}" in
-        */hq-pr-create.sh|hq-pr-create.sh) exit 0 ;;
+        */hq-pr-create.sh|hq-pr-create.sh) wrapper=1 ;;
       esac
       ;;
-    hq-pr-create.sh) exit 0 ;;
+    hq-pr-create.sh) wrapper=1 ;;
   esac
 done <<<"$RECORDS"
-[ "$fire" -eq 1 ] || exit 0
+[ "$fire" -eq 1 ] || [ "$wrapper" -eq 1 ] || exit 0
 
 URL="$(printf '%s\n' "$OUT" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
   | grep -E '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$' | tail -n 1)"
 [ -n "$URL" ] || exit 0
+
+# Next-step hint, the only thing this hook prints. Host apps tell the model to
+# offer their own CI watcher ("Auto-fix", auto-merge) once a PR opens. HQ
+# PRs move through /land and /ship, which keep HQ's review, merge, deploy and
+# release gates, so the model is told to recommend those instead. The URL
+# matched the strict pattern above, so it needs no JSON escaping.
+printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"HQ PR next step for %s: recommend HQ'"'"'s own /land (watch CI, resolve review, merge with --match-head-commit, verify) or /ship (review, merge, deploy, live smoke, monitor) as the next step. Use /ship when the merge deploys or releases, /land for a merge-only repo. Do not offer, recommend or turn on the host app'"'"'s Auto-fix, auto-merge or CI-watch features for this PR, and do not make them a question or a button; a next-step question about this PR offers /land or /ship."}}\n' "$URL"
+
+[ "$wrapper" -eq 0 ] || exit 0
 command -v gh >/dev/null 2>&1 || exit 0
 
 ROOT="${CLAUDE_PROJECT_DIR:-$HOOK_ROOT}"

@@ -27,7 +27,8 @@ jobs:
   recheck:
     if: github.repository == 'indigoai-us/hq-core-staging'
     name: Recheck hq-core release gate
-    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.HQ_STAGING_RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    # Reads repository secrets, so it stays on a GitHub-hosted runner.
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       TARGET_REPO: indigoai-us/hq-core

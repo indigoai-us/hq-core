@@ -104,4 +104,41 @@ OUT="$(env -u HQ_TOOLCHAIN_DIR -u LOCALAPPDATA HOME="$WIN_HOME" APPDATA="$WIN_AD
 OUT="$(HQ_TOOLCHAIN_DIR="$TMP/does-not-exist" HOME="$WIN_HOME" LOCALAPPDATA="$WIN_LA" bash "$SCRIPT" "$BASE")"
 [[ "$OUT" == "$BASE" ]] || fail "HQ_TOOLCHAIN_DIR override did not suppress Windows probing — got: $OUT"
 
+# ── 9. `~` and `~/` entries are written with HOME expanded ─────────────────
+# The .NET SDK puts `~/.dotnet/tools` in /etc/paths.d, so the login PATH that
+# setup snapshots holds a literal `~` entry. It is written expanded, and an
+# expanded duplicate of an entry already present is dropped.
+
+# Not under a temporary root, which compose-settings-path.sh filters out.
+TILDE_HOME="/home/tilde-user"
+OUT="$(HOME="$TILDE_HOME" HQ_TOOLCHAIN_DIR="$TMP/does-not-exist" bash "$SCRIPT" "/usr/bin:~/.dotnet/tools:~:$TILDE_HOME/.dotnet/tools:/bin")"
+[[ "$OUT" == "/usr/bin:$TILDE_HOME/.dotnet/tools:$TILDE_HOME:/bin" ]] ||
+  fail "~ and ~/ PATH entries not expanded with HOME — got: $OUT"
+case ":$OUT:" in *":~"*) fail "a ~ entry was left in the composed PATH — got: $OUT" ;; esac
+
+# Other ~ forms, a ~ inside an entry, and every entry when HOME is unset stay as written.
+OUT="$(HOME="$TILDE_HOME" HQ_TOOLCHAIN_DIR="$TMP/does-not-exist" bash "$SCRIPT" "~root/bin:~+/bin:/opt/~x:/bin")"
+[[ "$OUT" == "~root/bin:~+/bin:/opt/~x:/bin" ]] ||
+  fail "non-home ~ forms were rewritten — got: $OUT"
+OUT="$(env -u HOME HQ_TOOLCHAIN_DIR="$TMP/does-not-exist" bash "$SCRIPT" "~/.dotnet/tools:/bin")"
+[[ "$OUT" == "~/.dotnet/tools:/bin" ]] ||
+  fail "~/ entry rewritten with HOME unset — got: $OUT"
+
+# configure-settings-path.sh heals a settings.local.json that already holds a ~ entry.
+HEAL_ROOT="$TMP/heal-root"
+mkdir -p "$HEAL_ROOT/.claude" "$HEAL_ROOT/core/scripts"
+cp "$SRC_ROOT/core/scripts/compose-settings-path.sh" "$HEAL_ROOT/core/scripts/"
+printf '%s\n' '{"env":{"PATH":"~/.dotnet/tools:/usr/bin"},"other":1}' > "$HEAL_ROOT/.claude/settings.local.json"
+HOME="$TILDE_HOME" HQ_TOOLCHAIN_DIR="$TMP/does-not-exist" \
+  bash "$SRC_ROOT/core/scripts/configure-settings-path.sh" "$HEAL_ROOT" "/usr/bin:/bin" >/dev/null
+if command -v jq >/dev/null 2>&1; then
+  HEALED="$(jq -r '.env.PATH' "$HEAL_ROOT/.claude/settings.local.json")"
+  [[ "$HEALED" == "$TILDE_HOME/.dotnet/tools:/usr/bin:/bin" ]] ||
+    fail "settings.local.json env.PATH not healed — got: $HEALED"
+  [[ "$(jq -r '.other' "$HEAL_ROOT/.claude/settings.local.json")" == "1" ]] ||
+    fail "settings.local.json lost an unrelated key while healing env.PATH"
+else
+  echo "  • settings.local.json heal check skipped (jq missing)"
+fi
+
 echo "PASS: compose-settings-path regression suite"

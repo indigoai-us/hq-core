@@ -16,6 +16,7 @@ contributes:
     - codebase-design
     - designate-team
     - diagnose
+    - dm-bind
     - domain-modeling
     - finish-estimate
     - handoff-all
@@ -32,11 +33,11 @@ contributes:
     - onboard
     - outpost-host
     - personal-interview
+    - pin
     - promote
     - publish-docs
     - quality-gate
     - recover-session
-    - restart-sessions
     - review-plan
     - strategize
     - sync-registry

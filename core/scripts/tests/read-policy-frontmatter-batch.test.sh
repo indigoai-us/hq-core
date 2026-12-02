@@ -2,58 +2,18 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-FORWARDER="${HQ_TEST_FORWARDER:-$ROOT/core/scripts/read-policy-frontmatter.sh}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/read-policy-frontmatter-batch.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
-# Keep the fake hq version in sync with the same core.yaml floor enforced by the
-# forwarder, so floor raises do not require a brittle literal update.
+# Keep the fake hq version in sync with the core.yaml floor enforced by setup,
+# doctor, and /update-hq, so floor raises do not require a brittle literal update.
 # shellcheck source=../lib/hq-cli-floor.sh
 . "$ROOT/core/scripts/lib/hq-cli-floor.sh"
 HQ_TEST_CLI_VERSION="$(hq_cli_floor_required "$ROOT")"
 
-cat > "$TMP/bin/hq" <<'HQ'
-#!/usr/bin/env bash
-set -euo pipefail
-{
-  printf 'CALL:'
-  printf ' <%s>' "$@"
-  printf '\n'
-} >> "$HQ_TEST_CALLS"
-if [ "${1-}" = "--version" ]; then
-  printf '%s\n' "$HQ_TEST_CLI_VERSION"
-  exit 0
-fi
-if [ "${1-}" = core ] && [ "${2-}" = policy ] && [ "${3-}" = frontmatter ]; then
-  exit 0
-fi
-printf 'unexpected hq invocation\n' >&2
-exit 64
-HQ
-chmod +x "$TMP/bin/hq"
-
-touch "$TMP/one.md" "$TMP/two.md"
-HQ_TEST_CLI_VERSION="$HQ_TEST_CLI_VERSION" HQ_TEST_CALLS="$TMP/calls.log" PATH="$TMP/bin:$PATH" bash "$FORWARDER" "$TMP/one.md" "$TMP/two.md"
-
-version_calls="$(grep -c '^CALL: <--version>$' "$TMP/calls.log")"
-command_calls="$(grep -c '^CALL: <core> <policy> <frontmatter> ' "$TMP/calls.log")"
-file_args="$(tail -n 1 "$TMP/calls.log")"
-[ "$version_calls" -eq 1 ] || {
-  echo "FAIL: expected one CLI version probe, found $version_calls" >&2
-  exit 1
-}
-[ "$command_calls" -eq 1 ] || {
-  echo "FAIL: expected one frontmatter CLI process for the whole file set, found $command_calls" >&2
-  exit 1
-}
-[ "$file_args" = "CALL: <core> <policy> <frontmatter> <$TMP/one.md> <$TMP/two.md>" ] || {
-  echo "FAIL: the batch invocation did not preserve both file arguments: $file_args" >&2
-  exit 1
-}
-
 # An older CLI silently accepts a multi-file argv but processes only the first
-# path. The forwarder's release-floor check must stop it before that partial
-# result can reach a skill.
+# path. The version-floor helper must reject 5.345.62 against the 5.345.63
+# multi-file floor before any partial result can reach a skill.
 mkdir -p "$TMP/old-floor-bin"
 cat > "$TMP/old-floor-bin/hq" <<'HQ'
 #!/usr/bin/env bash
@@ -65,13 +25,13 @@ printf 'partial result\n'
 exit 0
 HQ
 chmod +x "$TMP/old-floor-bin/hq"
-if HQ_TEST_CLI_VERSION=5.345.62 PATH="$TMP/old-floor-bin:$PATH" bash "$FORWARDER" "$TMP/one.md" "$TMP/two.md" > "$TMP/old-floor.stdout" 2> "$TMP/old-floor.stderr"; then
+if (HQ_TEST_CLI_VERSION=5.345.62 PATH="$TMP/old-floor-bin:$PATH" hq_cli_floor_check read-policy-frontmatter.sh 5.345.63 > "$TMP/old-floor.stdout" 2> "$TMP/old-floor.stderr"); then
   old_floor_status=0
 else
   old_floor_status=$?
 fi
 [ "$old_floor_status" -ne 0 ] || {
-  echo "FAIL: forwarder accepted hq-cli 5.345.62 below its 5.345.63 floor" >&2
+  echo "FAIL: floor helper accepted hq-cli 5.345.62 below its 5.345.63 floor" >&2
   exit 1
 }
 grep -Fq 'needs hq-cli >= 5.345.63 (found 5.345.62)' "$TMP/old-floor.stderr" || {
@@ -82,7 +42,7 @@ if grep -Fq 'partial result' "$TMP/old-floor.stdout"; then
   echo "FAIL: old CLI printed a partial result before the floor rejection" >&2
   exit 1
 fi
-printf 'PASS: forwarder rejects hq-cli 5.345.62 before any partial multi-file output\n'
+printf 'PASS: floor helper rejects hq-cli 5.345.62 before any partial multi-file output\n'
 
 SKILL_ROOT="${HQ_TEST_SKILL_ROOT:-$ROOT/.claude/skills}"
 POLICY_CHUNK_SIZE=""
@@ -146,9 +106,9 @@ if [ "${HQ_TEST_REQUIRE_REAL_CLI:-0}" = 1 ]; then
   mkdir -p "$TMP/real-cli-bin"
   ln -s "$REAL_HQ" "$TMP/real-cli-bin/hq"
   REAL_CLI_PATH="$TMP/real-cli-bin:$PATH"
-  HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" bash "$FORWARDER" "$TMP/real-cli/one.md" "$TMP/real-cli/two.md" > "$TMP/real-cli/batch.actual"
-  HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" bash "$FORWARDER" "$TMP/real-cli/one.md" > "$TMP/real-cli/one.actual"
-  HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" bash "$FORWARDER" "$TMP/real-cli/two.md" > "$TMP/real-cli/two.actual"
+  HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" hq core policy frontmatter "$TMP/real-cli/one.md" "$TMP/real-cli/two.md" > "$TMP/real-cli/batch.actual"
+  HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" hq core policy frontmatter "$TMP/real-cli/one.md" > "$TMP/real-cli/one.actual"
+  HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" hq core policy frontmatter "$TMP/real-cli/two.md" > "$TMP/real-cli/two.actual"
   cmp "$TMP/real-cli/batch.expected" "$TMP/real-cli/batch.actual"
   cmp "$TMP/real-cli/one.expected" "$TMP/real-cli/one.actual"
   cmp "$TMP/real-cli/two.expected" "$TMP/real-cli/two.actual"
@@ -172,7 +132,7 @@ if [ "${HQ_TEST_REQUIRE_REAL_CLI:-0}" = 1 ]; then
       chunk_args+=("${policy_files[$file_index]}")
     done
     chunk_output="$TMP/real-cli/policy-chunk-$chunk_number.out"
-    HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" bash "$FORWARDER" "${chunk_args[@]}" > "$chunk_output"
+    HQ_FLAG_HQ_CORE_NATIVE_FAST_ROUTE=true HQ_FLAG_CORE_NATIVE_POLICY=true PATH="$REAL_CLI_PATH" hq core policy frontmatter "${chunk_args[@]}" > "$chunk_output"
     chunk_bytes="$(wc -c < "$chunk_output" | tr -d '[:space:]')"
     if [ "$chunk_bytes" -gt 20000 ]; then
       echo "FAIL: real policy tree chunk $chunk_number ($POLICY_CHUNK_SIZE files) emitted $chunk_bytes bytes; limit is 20000" >&2

@@ -163,7 +163,7 @@ cp "$ROOT/core/scripts/lib/session-authz.sh" "$ROOT/core/scripts/lib/session-sco
   "$ROOT/core/scripts/lib/hook-caller-lineage.sh" "$ROOT/core/scripts/lib/session-id.sh" \
   "$SA/core/scripts/lib/"
 cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$ROOT/core/scripts/hook-lib.sh" "$SA/core/scripts/"
-cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$SA/.codex/hooks/"
+cp "$ROOT/core/scripts/setup-path-flag.cjs" "$SA/core/scripts/"
 printf 'companies:\n  example-co:\n    name: example-co\n  otherco:\n    name: otherco\n' > "$SA/companies/manifest.yaml"
 touch "$SA/companies/example-co/settings/.keep" "$SA/companies/otherco/settings/secret.yaml"
 printf 'sess-bound\n' > "$SA/workspace/sessions/.current"

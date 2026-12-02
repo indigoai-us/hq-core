@@ -34,6 +34,14 @@ if [[ -z "$base_sha" ]] || ! git -C "$repo_root" cat-file -e "${base_sha}^{commi
   exit 0
 fi
 
+# Workflow, CI script, lockfile and unknown-path changes, an empty diff, and a
+# failed diff all run the full suite.
+if reason="$(ci_gate_full_run_reason "$repo_root" "$base_sha" "$head_sha")"; then
+  echo "path gate: $reason; running the full suite" >&2
+  echo "run=true"
+  exit 0
+fi
+
 changed_paths="$(git -C "$repo_root" diff --name-only "$base_sha" "$head_sha" -- \
   .github/workflows/pr-checks.yml \
   ':(glob)**/*.sh' \

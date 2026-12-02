@@ -83,7 +83,7 @@ else
   PAYLOAD_CWD="$(printf '%s' "$INPUT" | jq -r '.cwd // empty')"
 fi
 if [ "${HQ_HOOK_TOOL_NAME+set}" = "set" ]; then
-  TOOL="$HQ_HOOK_TOOL_NAME"   # parsed once by master-hook.sh
+  TOOL="$HQ_HOOK_TOOL_NAME"   # parsed once by the dispatcher
 else
   TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty')"
 fi

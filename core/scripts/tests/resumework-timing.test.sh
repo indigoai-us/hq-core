@@ -191,7 +191,7 @@ for step in "${!commands[@]}"; do
     command="${commands[$step]//__RESUMEWORK_THREAD_FILE__/$ROOT/workspace/threads/$RESUMEWORK_THREAD_ID.json}"
     payload="$(jq -nc --arg s "$SESSION_ID" --arg c "$command" --arg cwd "$HQ_ROOT" '{session_id:$s,hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,tool_input:{command:$c,description:"resumework timing"}}')"
     t0="$(now_ms)"
-    if ! printf '%s' "$payload" | bash "$ROOT/.claude/hooks/master-hook.sh" PreToolUse >"$HOOK_OUTPUT" 2>&1; then
+    if ! printf '%s' "$payload" | bash "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" PreToolUse >"$HOOK_OUTPUT" 2>&1; then
       hook_failures=$((hook_failures + 1))
       step_hook_failures[$step]=$((step_hook_failures[$step] + 1))
       if [[ ! -e "$HOOK_FAILURE_OUTPUT" ]]; then cp "$HOOK_OUTPUT" "$HOOK_FAILURE_OUTPUT"; fi

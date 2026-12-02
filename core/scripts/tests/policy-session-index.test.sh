@@ -433,6 +433,7 @@ jq -e '[.hooks.SessionEnd[]?.hooks[]? | select(.id == "inject-policy-on-trigger"
 reg="$tmp/reg"
 mkdir -p "$reg/.claude" "$reg/core" "$reg/workspace/orchestrator/policy-session-index"
 cp -R "$ROOT/.claude/hooks" "$reg/.claude/hooks"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$reg/.claude/hooks/master-hook.sh"
 cp -R "$ROOT/core/scripts" "$reg/core/scripts"
 jq '{hooks: {SessionEnd: [.hooks.SessionEnd[] | .hooks |= map(select(.id == "inject-policy-on-trigger")) | select(.hooks | length > 0)]}}' \
   "$REG" > "$reg/.claude/hooks/hook-registry.json"

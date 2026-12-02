@@ -5,6 +5,36 @@ Newest release first.
 Runner examples use `hq runners`, introduced in hq-cli 5.345.210. Releases
 before that use the original `hq lanes` spelling for the same subcommands.
 
+## Release: Unreleased (US-044)
+
+- Interactive via `/update-hq`: 23 retired `core/scripts/*.sh` forwarders and
+  shell twins (`hq-job-run.sh`, `clean-worktree-reconcile-handoff.sh`, and 21
+  non-hook forwarders replaced by native `hq core` commands) are removed.
+  Before `remove-retired-core-hooks.sh`, `/update-hq` previews local shell
+  callers with
+  `node core/scripts/migrate-retired-core-callers.mjs --check --root <hq-root>`,
+  shows the planned rewrites and any `needs manual change` lines, and asks
+  before running `--apply`. The migrator touches only valid UTF-8 shell files
+  (`.sh`, `.bash`, and extensionless files with a `sh`/`bash` shebang) under
+  `personal/` and `companies/*/` (never `.js`/`.mjs`/`.ts`, markdown, docs,
+  knowledge notes, threads, or history), writes a backup of each changed file
+  under `~/.hq/backups/update-hq-retired-core-callers-<time>/`, and reports
+  any call form it cannot rewrite safely (quoted paths, runner flags,
+  absolute/`$HOME` paths, `${HQ_ROOT:-...}`, `source`/`.`, or combined
+  existence checks) with `file:line`. For manual upgrades, run `--check` and
+  then `--apply` before deleting retired scripts.
+
+## Release: v16.0.55-beta.1
+
+- No action needed. After a PR opens (a raw `gh pr create` or
+  `core/scripts/hq-pr-create.sh`), the `pr-fingerprint-footer` PostToolUse hook
+  now tells the model to recommend HQ's own `/land` or `/ship` as the next
+  step, and not the host app's Auto-fix, auto-merge or CI-watch features. PRs
+  opened through `hq-pr-create.sh` now reach the hook too (its registry
+  prefilter matches `gh pr create|hq-pr-create\.sh`); they still skip the
+  footer the wrapper already wrote. Test:
+  `core/scripts/tests/pr-next-step-hint.test.sh`.
+
 ## Release: v16.0.53-beta.4
 
 - Upgrade required: this release needs `hq-cli` `5.345.263` or newer

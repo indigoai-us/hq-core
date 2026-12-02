@@ -13,6 +13,48 @@ ci_gate_forced() {
   esac
 }
 
+# Top-level entries a path gate knows how to classify. A change under any other
+# top-level entry is unknown, so every gated suite runs.
+CI_GATE_KNOWN_TOP_LEVEL=" .agents .claude .claudeignore .codex .cursor .gitattributes .github .gitignore .grok .hqignore .ignore .leak-scan .obsidian .shellcheckrc AGENTS.md LICENSE README.md changelog.d companies core docs personal reports repos research test tests workspace "
+
+# ci_gate_full_run_reason ROOT DIFF-RANGE...
+# Prints a reason and succeeds when the change set must run every gated suite:
+# git diff fails, the diff is empty, or a changed path is a workflow, a
+# composite action, a CI script, a lockfile, or under an unknown top-level
+# entry. Fails (prints nothing) when the path gate may decide. DIFF-RANGE is
+# passed to git diff as given ("BASE HEAD" or "BASE...HEAD").
+ci_gate_full_run_reason() {
+  local root="$1" changed path top
+  shift
+  if ! changed="$(git -C "$root" diff --name-only "$@" 2>/dev/null)"; then
+    echo "git diff $* failed"
+    return 0
+  fi
+  if [[ -z "$changed" ]]; then
+    echo "empty diff"
+    return 0
+  fi
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    case "$path" in
+      .github/workflows/*|.github/actions/*|core/scripts/ci/*)
+        echo "CI file changed: $path"
+        return 0 ;;
+    esac
+    case "${path##*/}" in
+      package-lock.json|npm-shrinkwrap.json|pnpm-lock.yaml|yarn.lock|bun.lock|bun.lockb|Cargo.lock|poetry.lock|uv.lock|Gemfile.lock|go.sum)
+        echo "lockfile changed: $path"
+        return 0 ;;
+    esac
+    top="${path%%/*}"
+    if [[ "$CI_GATE_KNOWN_TOP_LEVEL" != *" $top "* ]]; then
+      echo "unknown path: $path"
+      return 0
+    fi
+  done <<< "$changed"
+  return 1
+}
+
 # ci_gate_core_yaml_stamp_only BASE HEAD ROOT
 # Succeeds when core/core.yaml changed between BASE and HEAD and every changed
 # line is a release stamp (hqVersion or updatedAt). Release-stamp commits are

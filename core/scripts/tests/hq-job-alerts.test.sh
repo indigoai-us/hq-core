@@ -20,7 +20,7 @@ command -v yq >/dev/null 2>&1 || { echo "SKIP: yq not available"; exit 0; }
 command -v jq >/dev/null 2>&1 || { echo "SKIP: jq not available"; exit 0; }
 [ -f "$RUN" ] || { echo "FAIL: missing $RUN" >&2; exit 1; }
 [ -x "$RUN" ] || chmod +x "$RUN"
-chmod +x "$ROOT/core/scripts/hq-job-notify.sh" "$ROOT/core/scripts/hq-job-remediate.sh" 2>/dev/null || true
+chmod +x "$ROOT/core/scripts/hq-job-remediate.sh" 2>/dev/null || true
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }

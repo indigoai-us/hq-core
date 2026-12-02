@@ -37,7 +37,7 @@ The checker confirms valid `.claude/settings.json` plus non-empty
 reference in those commands is quoted, and that the script each command actually
 runs exists. It applies the same command scan to `.claude/settings.local.json`
 when that optional overlay is present, since Claude Code loads its hooks too.
-It fails when that overlay contains `master-hook.sh` (rescue relocated the
+It fails when that overlay shadows the project hook dispatcher (rescue relocated the
 shipped dispatcher). It is an ordinary shell command, so it works even when
 every lifecycle hook is unavailable.
 
@@ -105,7 +105,7 @@ bash core/scripts/check-hq-hooks.sh --root "$PWD" --session-id "$SESSION_ID"
 ## Restore the released project settings
 
 If the checker fails because hook arrays are empty or `settings.local.json`
-carries `master-hook.sh`, restore wiring in place. This does not replace the
+carries legacy bash hook entries, restore wiring in place. This does not replace the
 `.claude` tree and keeps machine-local permissions and `env` overrides:
 
 ```bash
@@ -155,38 +155,24 @@ enforcement for safety-critical work.
 
 ## Hooks running through the `hq-hook` native engine
 
-HQ can run hooks through the compiled `hq-hook` binary in two modes:
+HQ runs hooks directly through the compiled `hq-hook` binary installed under
+`~/.hq/bin/hq-hook/<version>/` (linked at `~/.hq/bin/hq-hook/stable/`). The
+legacy shell dispatcher, per-hook bridge mode, and the local kill switches
+(`HQ_HOOK_ENGINE=off`, `~/.hq/hook-engine.off`, `HQ_CORE_NEXT=off`,
+`~/.hq/state/core-next.off`) were removed in US-027; hooks run via
+`hq-hook run --host <claude|codex|grok> <Event>` and setting removed kill
+switches has no effect.
 
-- **Per-hook bridge mode:** `master-hook.sh` runs an individual registry hook
-  through `hq-hook` when `hook-engine-port-<id>` is `shadow` or `on` and the
-  binary is installed (`HQ_HOOK_ENGINE_BIN` or `~/.hq/bin/hq-hook/current`).
-  `HQ_HOOK_TRACE=1` prints `master-hook: bridge <id> (<mode>)` for each bridged
-  hook.
-- **Direct native registration (`core.next`):** When `core.next` is enabled and
-  an event's evaluators and `master-hook:<Event>` are claimed, `hq reindex`
-  registers `~/.hq/bin/hq-hook/stable/hq-hook run --host <host> <Event>`
-  directly for that event.
-
-To inspect which core each host and event calls—and whether a kill switch is
-active—run:
+To inspect which core each host and event calls, run:
 
 ```bash
 hq doctor
 hq doctor --only hook-engine
 ```
 
-To bypass the native engine immediately without changing host config files:
-
-- Set `HQ_CORE_NEXT=off` (`0`, `false`, or `no`) or create
-  `~/.hq/state/core-next.off` to hand direct `core.next` registrations back to
-  the shell dispatcher (`master-hook.sh` or the host adapter).
-- Set `HQ_HOOK_ENGINE=off` or create `~/.hq/hook-engine.off` to bypass the
-  native engine across both direct registrations and per-hook bridging.
-
-To rewrite host configuration files back to the shell dispatcher completely
-(for example, if the `hq-hook` binary cannot start), disable `core.next` and
-run `hq reindex`. If the pinned binary itself is damaged, stop running hook
-processes and run `hq core hook-engine-path --repair`.
+If host configuration files are missing entries, run `hq reindex`. If the
+pinned binary itself is damaged, stop running hook processes and run
+`hq core hook-engine-path --repair`.
 
 ## Windows: core files unreadable (`Permission denied`)
 

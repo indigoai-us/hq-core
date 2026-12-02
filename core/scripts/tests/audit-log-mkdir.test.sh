@@ -28,7 +28,7 @@ if [[ -e "$TMP/workspace/metrics" ]]; then
   exit 1
 fi
 
-if ! HQ_ROOT="$TMP" bash "$SRC_ROOT/core/scripts/audit-log.sh" append \
+if ! hq core --hq-root "$TMP" audit-log append \
       --event task_started --project audit-log-mkdir-test >/dev/null 2>&1; then
   echo "FAIL: append exited non-zero on a clean tree (missing mkdir -p?)" >&2
   exit 1

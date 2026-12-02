@@ -1,5 +1,5 @@
 // hq-core: public
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, copyFileSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, copyFileSync, realpathSync, existsSync } from 'node:fs';
 import { dirname, resolve, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir, availableParallelism } from 'node:os';
@@ -66,7 +66,9 @@ export function runEngine(command, row, slot) {
   mkdirSync(temp, { recursive: true });
   for (const file of helpers) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
-    copyFileSync(join(source, file), join(root, file));
+    const src = existsSync(join(source, file)) ? join(source, file)
+      : join(source, 'core/scripts/tests/fixtures/us027-retired', file);
+    copyFileSync(src, join(root, file));
   }
   put(root, 'core/core.yaml', 'version: synthetic\n');
   put(root, '.claude/hooks/hook-registry.json', JSON.stringify(row.registry));

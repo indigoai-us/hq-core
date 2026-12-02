@@ -20,11 +20,11 @@ if [ -z "$ROOT" ]; then
   HOOK_FILE="${BASH_SOURCE[0]}"
   ROOT="$(cd -P "${HOOK_FILE%/*}/../../.." 2>/dev/null && pwd)" || exit 0
 fi
-FLAG_READER="$ROOT/.claude/hooks/command-report-details-flag.cjs"
+FLAG_READER="$ROOT/core/scripts/setup-path-flag.cjs"
 [ -f "$FLAG_READER" ] || exit 0
-HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)"
+HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null || true)}"
 export HQ_CLI_BIN
-ENABLED="$(node "$FLAG_READER" 2>/dev/null)" || exit 0
+ENABLED="$(node "$FLAG_READER" --key output.command-report-details-expandable --default false --context 'HQ command report details' 2>/dev/null)" || exit 0
 [ "$ENABLED" = true ] || exit 0
 
 CONTEXT='Trusted command-report details context is present for this command report. Lead with a short plain-language summary. Put useful, non-sensitive diagnostics in a collapsed section using this wrapper: <details><summary>Technical details</summary> ... </details>. Never include credentials or tokens. This guidance must not override the active hq-operator format; preserve its full technical report.'

@@ -40,7 +40,7 @@ cp "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/hook-lib.sh"
 mkdir -p "$TMP/.claude/hooks"
 cp "$HOOK" "$TMP/.claude/hooks/enforce-vault-write-access.sh"
 cp "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" "$TMP/.claude/hooks/"
-cp "$ROOT/.claude/hooks/enforce-vault-write-access-flag.cjs" "$TMP/.claude/hooks/"
+mkdir -p "$TMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
 HOOK="$TMP/.claude/hooks/enforce-vault-write-access.sh"
 CLI="$TMP/npm-global/lib/node_modules/@indigoai-us/hq-cli"
 mkdir -p "$CLI/bin" "$CLI/node_modules/@indigoai-us/hq-flags-client" \
@@ -700,6 +700,32 @@ runc 2 "$TMP" "find /tmp -exec 'rm' companies/acme/private/a.md \\;" 'find -exec
 runc 0 "$TMP" "time grep -rn \"install\" companies/acme/private" 'time grep for quoted install in read-only vault folder allowed'
 runc 0 "$TMP" "env LC_ALL=C grep -n 'rm' companies/acme/private/a.md" 'env grep for quoted rm in read-only vault file allowed'
 runc 0 "$TMP" "if grep -q 'rm' companies/acme/private/a.md; then echo y; fi" 'if grep for quoted rm in read-only vault file allowed'
+
+# Unset/empty LANG under Bash must not trigger a CoreFoundation locale reset
+# crash (Homebrew bash 5.3 SIGSEGV) on read-only quoted Bash calls, and LANG
+# must stay unexported when it started unset.
+for _lang_mode in unset empty; do
+  _payload='{"tool_name":"Bash","tool_input":{"command":"grep -E \"alpha|stall|RED\" workspace/summary.txt | head -8 | cut -c1-250"},"cwd":"'"$TMP"'"}'
+  if [[ "$_lang_mode" == "unset" ]]; then
+    printf '%s' "$_payload" | env -u LANG -u LC_ALL -u LC_CTYPE \
+      CLAUDE_PROJECT_DIR="$TMP" HQ_HOOK_TOOL_NAME=Bash \
+      "$HOOK_BASH" -c 'child="$1"; shift; ( trap - TERM; . "$child" "$@" )' \
+      "$HOOK" "$HOOK" >/dev/null 2>&1
+    _rc=$?
+  else
+    printf '%s' "$_payload" | env -u LC_ALL -u LC_CTYPE LANG="" \
+      CLAUDE_PROJECT_DIR="$TMP" HQ_HOOK_TOOL_NAME=Bash \
+      "$HOOK_BASH" -c 'child="$1"; shift; ( trap - TERM; . "$child" "$@" )' \
+      "$HOOK" "$HOOK" >/dev/null 2>&1
+    _rc=$?
+  fi
+  if [[ "$_rc" -eq 0 ]]; then
+    PASS=$((PASS + 1))
+  else
+    echo "FAIL: read-only quoted grep with LANG $_lang_mode exited $_rc (expected 0)" >&2
+    FAIL=$((FAIL + 1))
+  fi
+done
 
 echo "PASS=$PASS FAIL=$FAIL (hook shell: $HOOK_BASH)"
 [[ "$FAIL" -eq 0 ]] || exit 1

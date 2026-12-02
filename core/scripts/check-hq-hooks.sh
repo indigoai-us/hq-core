@@ -456,26 +456,29 @@ check_local_hook_shadow() {
 
   # With the hook-engine-launcher flag on, the shipped dispatcher is the pinned
   # engine in exec form ({command: ~/.hq/bin/hq-hook/<semver>/..., args: [...]})
-  # rather than the master-hook.sh bash line, so both count as the dispatcher.
+  # or portable stable shell command; fail when settings.local.json carries it.
   if jq -e '
     [
       .hooks | .. | objects | select((.command? | type) == "string")
-      | select((.command | test("master-hook\\.sh"))
-          or ((.args | type) == "array"
-              and (.command | test("[\\\\/]\\.hq[\\\\/]+bin[\\\\/]+hq-hook[\\\\/]+[0-9]+\\.[0-9]+\\.[0-9]+[^\\\\/]*[\\\\/]"))))
+      | select(
+          ((.args | type) == "array"
+            and (.command | test("[\\\\/]\\.hq[\\\\/]+bin[\\\\/]+hq-hook[\\\\/]+")))
+          or ((.command | contains("/.hq/bin/hq-hook/stable/"))
+            and (.command | contains("run --host claude")))
+        )
     ] | length > 0
   ' "$local_settings" >/dev/null 2>&1; then
-    LOCAL_HOOK_SHADOW_ISSUES+=(".claude/settings.local.json shadows project hook registrations with master-hook.sh")
+    LOCAL_HOOK_SHADOW_ISSUES+=(".claude/settings.local.json shadows project hook registrations with hq-hook")
   fi
 
   # A second, quieter failure of the same relocate: the overlay keeps the
   # pre-consolidation per-hook `hook-gate.sh <id>` lines while settings.json
-  # routes through master-hook.sh, whose registry dispatches those same ids.
+  # routes through hq-hook, whose registry dispatches those same ids.
   # Claude Code unions both files, so every such hook fires twice per event:
   # doubled policy reminders, doubled startup context, doubled latency.
   local registry="$HQ_ROOT/.claude/hooks/hook-registry.json"
   [ -f "$registry" ] || return 0
-  grep -Eq 'master-hook\.sh|\.hq[\\/]+bin[\\/]+hq-hook[\\/]+[0-9]' "$HQ_ROOT/.claude/settings.json" 2>/dev/null || return 0
+  grep -Eq '\.hq[\\/]+bin[\\/]+hq-hook[\\/]+' "$HQ_ROOT/.claude/settings.json" 2>/dev/null || return 0
   local dup_count
   dup_count="$(jq -r --slurpfile reg "$registry" '
     ([$reg[0].hooks // {} | .. | objects | .id? | select(type == "string")] | unique) as $ids
@@ -485,7 +488,7 @@ check_local_hook_shadow() {
         | select(. as $i | $ids | index($i)) ]
     | length' "$local_settings" 2>/dev/null || echo 0)"
   if [ "${dup_count:-0}" -gt 0 ] 2>/dev/null; then
-    LOCAL_HOOK_SHADOW_ISSUES+=(".claude/settings.local.json re-registers $dup_count hook(s) that master-hook.sh already dispatches, so each fires twice per event")
+    LOCAL_HOOK_SHADOW_ISSUES+=(".claude/settings.local.json re-registers $dup_count hook(s) that hq-hook already dispatches, so each fires twice per event")
   fi
 }
 check_local_hook_shadow

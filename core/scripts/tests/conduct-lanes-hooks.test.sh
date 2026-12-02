@@ -124,12 +124,12 @@ member_steps() { awk -v tag="    - name: \"[$1] " 'index($0, tag) == 1 { on = 1;
 linux_job="$(job_block skill-script-refs)"
 linux_member="$(member_steps skill-script-refs)"
 macos_job="$(job_block shell-smoke-macos)"
-for suite in conduct-lanes-hooks conduct-lanes-link-deliver-root-only hq-grok-hook-adapter; do
+for suite in conduct-lanes-hooks conduct-lanes-link-deliver-root-only; do
   grep -Fxq "        run: bash core/scripts/tests/$suite.test.sh" <<<"$linux_job" \
     || grep -Fxq "      run: bash core/scripts/tests/$suite.test.sh" <<<"$linux_member" \
     || fail "skill-script-refs CI job does not run $suite.test.sh"
 done
-for suite in conduct-lanes-link-deliver-root-only hq-grok-hook-adapter; do
+for suite in conduct-lanes-link-deliver-root-only; do
   grep -Fxq "        run: /bin/bash core/scripts/tests/$suite.test.sh" <<<"$macos_job" || fail "shell-smoke-macos CI job does not run $suite.test.sh under /bin/bash"
 done
 grep -Fq "':(glob).claude/hooks/**'" "$ROOT/core/scripts/ci/should-run-macos-shell-smoke.sh" \
@@ -141,7 +141,7 @@ legacy_calls='conduct-pool\.sh|conduct-inbox\.sh|conduct-link\.sh|conduct-reap\.
 if grep -En "$legacy_calls" \
   "$ROOT/.claude/hooks/conduct-lanes-session-start.sh" \
   "$ROOT/.claude/hooks/conduct-lanes-link-deliver.sh" \
-  "$ROOT/.grok/hooks/hq-grok-hook-adapter.sh"; then
+  "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh"; then
   fail 'conduct hook migration source calls a legacy conduct script'
 fi
 pass 'migrated hook source calls no legacy conduct scripts'

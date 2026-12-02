@@ -6,7 +6,8 @@ name: pr-checks
 #   core/policies/hq-cmd-promote-hq-core-*.md (in HQ)
 
 # When each job runs (kept small to hold Actions cost down):
-#   - Ready (non-draft) pull requests on hq-core-staging: the Tier A checks
+#   - Pull requests on hq-core-staging (ready, and same-repository drafts on
+#     the self-hosted jobs; see the draft note below): the Tier A checks
 #     (hook block/allow parity, credential and scope guards, core-write
 #     protection, hook dispatcher, secret/PII/denylist scanners, auth, tenant
 #     isolation, billing, data integrity, security) and every required check.
@@ -41,7 +42,18 @@ name: pr-checks
 #     no before SHA, so the gates fail open. On hq-core a tag runs nothing.
 #   - Nothing runs on a push to any other branch, and nothing runs on an
 #     hq-core main push.
-#   - Draft pull requests run nothing.
+#   - Draft pull requests: on hq-core-staging, a same-repository draft runs
+#     the same self-hosted jobs a ready PR runs, so its checks can go green
+#     before it is marked ready. The term matches the self-hosted runs-on
+#     guard (staging repo, head repo is the base repo, no ci-hosted-runners
+#     label, the AWS runner switch not off) and also requires the Linux ARM
+#     runner variable to be set: with it unset, runs-on falls back to a
+#     GitHub-hosted label, so the draft term is false and the draft runs
+#     nothing. A draft never lands on a GitHub-hosted runner. The two
+#     hq-core-only jobs keep their ready-only condition. GitHub-hosted jobs (denylist-scan, company-jobs,
+#     codex-pii-rubric) still skip drafts. Fork drafts and hq-core drafts run
+#     nothing. ready_for_review starts a new run; the concurrency group
+#     (refs/pull/N/merge) cancels a draft run still in progress.
 # On staging, macOS has no pull_request leg at all. It runs on the nightly
 # schedule, release tags and workflow_dispatch only. A PR that needs macOS
 # coverage asks Corey's conductor for a run, or uses the local-run path once
@@ -165,6 +177,8 @@ jobs:
             "$base_sha" "$GITHUB_SHA" "$GITHUB_WORKSPACE" "$GATE_MODE" >> "$GITHUB_OUTPUT"
       - name: Shell smoke platform path filter regression test
         run: bash core/scripts/tests/shell-smoke-macos-paths.test.sh
+      - name: Path gates run everything on CI, lockfile, unknown-path and empty diffs
+        run: bash core/scripts/tests/ci-gate-full-run.test.sh
       - name: Shell smoke timeout runner overlap and failure regression test
         run: bash core/scripts/tests/shell-smoke-timeout-runner.test.sh
       - name: No tracked references to deleted script paths
@@ -213,7 +227,7 @@ jobs:
         run: bash .leak-scan/scan.sh denylist --warn
 
   policy-rationale-scan:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: policy-rationale-scan
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -226,7 +240,7 @@ jobs:
         run: bash .leak-scan/scan.sh policy-rationale --warn
 
   users-path-tripwire:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: users-path-tripwire
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -239,7 +253,7 @@ jobs:
         run: bash .leak-scan/scan.sh users-path --warn
 
   provenance-stripped:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: provenance-stripped
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -252,7 +266,7 @@ jobs:
         run: bash .leak-scan/scan.sh provenance --warn
 
   vendor-public-ok:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: vendor-public-ok
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -265,7 +279,7 @@ jobs:
         run: bash .leak-scan/scan.sh vendor-public-ok --warn
 
   public-frontmatter-revalidate:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: public-frontmatter-revalidate
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -278,7 +292,7 @@ jobs:
         run: bash .leak-scan/scan.sh public-frontmatter --warn
 
   settings-local-not-ignored:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: settings-local-not-ignored
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -293,7 +307,7 @@ jobs:
         run: bash core/scripts/tests/gitignore-secret-paths.test.sh
 
   skill-command-refs:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     # DEV-1716: a core skill must not instruct a slash-command that isn't
     # resolvable on the install it is shown to. Engineering commands
     # (/run-project, /execute-task, ...) live in the separately-installed
@@ -309,7 +323,7 @@ jobs:
         run: bash core/scripts/lint-skill-command-refs.sh
 
   install-deps:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     # DEV-1727: HQ's install/setup surface must not install or dependency-check
     # a third-party CLI that HQ itself never calls. The /setup wizard used to
     # `which vercel` + offer `npm install -g vercel`, gating setup on a tool
@@ -326,7 +340,7 @@ jobs:
         run: bash core/scripts/tests/install-deps.test.sh
 
   hq-cowork-mcp-secret-guard:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: hq-cowork-mcp-secret-guard
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -354,7 +368,7 @@ jobs:
   # US-001: canonical YAML-backed validation for shipped skill metadata and
   # generated agents/openai.yaml contracts.
   agent-runtime-skill-metadata:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: agent-runtime-skill-metadata
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -389,8 +403,6 @@ jobs:
         run: bash core/scripts/tests/outpost-host-app.test.sh
       - name: HQ Anywhere hook flag cache regression test
         run: bash core/scripts/tests/hqd-hook-flag-cache.test.sh
-      - name: master-hook bounds the hq-anywhere flag read and keeps flag-off live
-        run: bash core/scripts/tests/master-hook-flag-reader-bounded.test.sh
       - name: Claude Code plugin build regression test
         run: bash core/scripts/tests/build-claude-plugin.test.sh
       - name: Agent bootstrap cloud sync guidance regression test
@@ -432,7 +444,6 @@ jobs:
             core/scripts/tests/fixtures/legacy-job-run.sh \
             core/scripts/release-pr-auto-merge.sh \
             core/scripts/tests/release-pr-auto-merge.test.sh \
-            core/scripts/hq-job-notify.sh \
             core/scripts/outpost-jobs-reconcile.sh \
             core/scripts/tests/handoff-run-cli-compat.test.sh \
             core/scripts/hq-job-probe.sh \
@@ -476,14 +487,12 @@ jobs:
             core/scripts/tests/lanes-senior-monitor-stop-gate.test.sh \
             .claude/hooks/hook-gate.sh \
             .claude/hooks/check-claude-desktop-bridge-health.sh \
-            .claude/skills/deploy/scripts/tests/guardrails-tar-failure.test.sh \
-            .codex/hooks/hq-codex-hook-adapter.sh \
-            .grok/hooks/hq-grok-hook-adapter.sh
+            .claude/skills/deploy/scripts/tests/guardrails-tar-failure.test.sh
       - name: Claude Codex Grok Cowork runtime contract matrix
         run: bash core/scripts/tests/agent-runtime-contracts-e2e.test.sh
 
   git-mutation-guard:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     # DEV-1765: the HQ-root git-mutation guard must FIRE correctly under BOTH
     # harnesses. Under Codex the adapter used to resolve HQ_ROOT from the cwd's
     # git toplevel, which collapses into a nested repo (repos/*), missed the
@@ -499,16 +508,6 @@ jobs:
         run: bash core/scripts/tests/block-hq-root-git-mutation.test.sh
       - name: US-146 positional gh repository anchors
         run: bash core/scripts/tests/us146-gh-positional-repo-anchors.test.sh
-      - name: Codex-harness git-mutation guard fires
-        run: bash core/scripts/tests/codex-git-mutation-firing.test.sh
-      - name: Codex explicit shell paths guard
-        run: bash core/scripts/tests/codex-explicit-path-guard.test.sh
-      - name: Codex explicit-path flag reader
-        run: node --test core/scripts/tests/codex-explicit-path-flag.test.cjs
-      - name: Company repo creation and Git metadata guards
-        run: bash .claude/hooks/tests/block-company-code-repos.test.sh
-      - name: Repo guard common-path process budget
-        run: bash core/scripts/tests/repogit-guard-spawn-budget.test.sh
       - name: Scope authorizer checks long inline commands inside its budget or fails closed with a script-file message
         run: bash core/scripts/tests/mandatory-scope-authorizer-long-command.test.sh
       - name: Scope authorizer folds only the path for file tools, so long Write and Edit content stays fast
@@ -529,26 +528,16 @@ jobs:
         run: bash core/scripts/tests/scope-guard-single-quoted-dollar.test.sh
       - name: Scope authorizer loads a bare skill name that only a company mirror folder suffix shares
         run: bash core/scripts/tests/scope-skill-bare-names.test.sh
-      - name: Repo guard command survives master-hook parsing
-        run: bash core/scripts/tests/master-hook-repogit-command-roundtrip.test.sh
       - name: Bash guards collapse simulated jq.exe CRLF in the stdin fallback
         run: bash core/scripts/tests/hook-stdin-crlf-fallback.test.sh
       - name: Git-mutation guard blocks GIT_DIR, eval, sh -c, $VAR, and quote-split spellings
         run: bash core/scripts/tests/block-hq-root-git-mutation-spellings.test.sh
-      - name: Master-hook prefilter routes quote-split git spellings to the git-mutation guard
-        run: bash core/scripts/tests/master-hook-git-spellings-prefilter.test.sh
       - name: Guards that read raw stdin strip jq.exe CRLF through hq_crlf_to_lf
         run: bash core/scripts/tests/hook-stdin-crlf-guards.test.sh
       - name: Dotenv content guard blocks a bad first line followed by more than a pipe buffer
         run: bash core/scripts/tests/env-file-guard-large-content.test.sh
       - name: hq_crlf_to_lf avoids per-byte reads on Windows
         run: bash core/scripts/tests/hook-crlf-windows-no-byte-reads.test.sh
-      - name: Hook adapter settings walk expands HQ_ROOT without eval
-        run: bash core/scripts/tests/hook-adapter-settings-root-no-eval.test.sh
-      - name: Registry prefilter sees git at the start of a line
-        run: bash core/scripts/tests/prefilter-line-start-git.test.sh
-      - name: Codex hook adapter routes mandatory scope authorizer
-        run: bash core/scripts/test-codex-hook-adapter.sh
 
   # ---------------------------------------------------------------------------
   # B4 (feedback_b16e277b): the autocommit hook ended every git call with
@@ -577,7 +566,7 @@ jobs:
   # makes splitting these legs safe to do again later.
   # ---------------------------------------------------------------------------
   autosave-failure-visibility-handoff:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: autosave-failure-visibility (handoff)
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 31
@@ -624,7 +613,7 @@ jobs:
         run: bash core/scripts/tests/handoff-followups-runtime.test.sh
 
   autosave-failure-visibility-handoff-2:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: autosave-failure-visibility (handoff-2)
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -696,7 +685,7 @@ jobs:
       - autosave-failure-visibility-handoff
       - autosave-failure-visibility-handoff-2
       - autosave-failure-visibility-qmd-reindex
-    if: ${{ always() && ((github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging')) }}
+    if: ${{ always() && ((github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging')) }}
     # A results-only gate (no checkout). It runs on the AWS pool like its legs; the warm org-arm64 runners keep the
     # boot wait short.
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
@@ -722,7 +711,7 @@ jobs:
           fi
 
   auto-checkpoint-cmds:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     # Item 2: /brainstorm and /plan must auto-checkpoint at command end so users
     # do not have to manually /handoff before a fresh session. Structural guard.
     name: auto-checkpoint-cmds
@@ -750,7 +739,7 @@ jobs:
         run: bash core/scripts/tests/knowledge-repo-glob-shells.test.sh
 
   dm-people-resolve:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     # feature-dm-skill-email-confirm: the /dm skill must CONFIRM a recipient's
     # email via `hq people resolve` (single-company, tenancy-safe) before
     # sending — never send to an unconfirmed name. Structural guard over the
@@ -764,7 +753,7 @@ jobs:
         run: bash core/scripts/tests/dm-people-resolve-integration.test.sh
 
   auto-acl-share-hooks:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: auto-acl-share-hooks
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -798,7 +787,7 @@ jobs:
         run: bash core/scripts/tests/scan-packages-id-collision.test.sh
 
   outpost-instance-token-argv:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: outpost-instance-token-argv
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -875,7 +864,7 @@ jobs:
         run: bash core/scripts/tests/company-jobs-install-helper-failure.test.sh
 
   hook-dispatcher-contract:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: hook-dispatcher-contract
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -888,7 +877,7 @@ jobs:
         run: bash core/scripts/tests/credential-read-guard-fastpath.test.sh
 
   hook-dispatcher-contract-2:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: hook-dispatcher-contract-2
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -905,17 +894,13 @@ jobs:
         run: bash core/scripts/tests/bash-arith-guard.test.sh
       - name: Credential guard blocks a command it cannot check within its time budget
         run: bash core/scripts/tests/credential-read-guard-time-budget.test.sh
-      - name: fail_closed PreToolUse guard blocks on timeout; redaction survives sibling exits
-        run: bash core/scripts/tests/master-hook-fail-closed-timeout.test.sh
-      - name: HQ_MASTER_CHILD_TIMEOUT cuts only folder hooks that cannot block
-        run: bash core/scripts/tests/master-hook-blocking-child-timeout.test.sh
       - name: Policy enforcement gate receipts, draft approval and send blocks
         run: bash core/scripts/tests/policy-enforcement-gate.test.sh
       - name: Policy enforcement gate UserPromptSubmit path parses and runs
         run: bash core/scripts/tests/policy-enforcement-gate-bash32.test.sh
 
   hook-dispatcher-contract-3:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: hook-dispatcher-contract-3
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -924,15 +909,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-      - name: Full synthetic corpus differential, identical bash engines (US-003)
-        run: node core/scripts/hook-corpus/differential.mjs --engine-a 'bash .claude/hooks/master-hook.sh' --engine-b 'bash .claude/hooks/master-hook.sh'
       - name: PostToolUse redactor removes credential values from tool output
         run: bash core/scripts/tests/redact-credential-output.test.sh
       - name: Safe-store helper refuses planted links, FIFOs and open modes
         run: bash core/scripts/tests/safe-store.test.sh
 
   core-write-protection-1:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: core-write-protection-1
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -968,22 +951,10 @@ jobs:
       - name: Work Mesh scratch files live under workspace/ and are cleaned up
         # Drainers finish in about a second; the bound is a hang guard.
         run: timeout 90s bash core/scripts/tests/work-mesh-scratch-under-workspace.test.sh
-      - name: Master-hook success path process budget
-        env:
-          # Empty on workflow_dispatch and schedule; the resolver then uses
-          # the merge base with origin/main instead of fetching an empty ref.
-          HQ_HOOK_PERF_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          set -euo pipefail
-          HQ_HOOK_PERF_BASE_SHA="$(bash core/scripts/ci/resolve-hook-perf-base.sh "$GITHUB_WORKSPACE")"
-          export HQ_HOOK_PERF_BASE_SHA
-          timeout 60s bash core/scripts/tests/master-hook-hot-path-process-budget.test.sh
       - name: Hooks skip setsid on MSYS/Cygwin without forking uname
         run: timeout 60s bash core/scripts/tests/hook-detach-msys-console.test.sh
       - name: Hook-perf base resolver handles workflow_dispatch (no event base sha)
         run: bash core/scripts/tests/resolve-hook-perf-base.test.sh
-      - name: Master-hook bash start count per Bash tool call (Windows nested bash.exe)
-        run: timeout 180s bash core/scripts/tests/master-hook-bash-spawn-count.test.sh
       - name: check-hq-update gates repeated failed network checks
         run: bash core/scripts/tests/check-hq-update-attempt-stamp.test.sh
       - name: check-hq-update caches unchanged CLI probes
@@ -996,16 +967,8 @@ jobs:
         run: sh core/scripts/tests/hqd-hook-shim-locale.test.sh
       - name: Codex and Grok adapters ignore CRLF from Windows jq.exe
         run: bash core/scripts/tests/hook-adapter-jq-crlf.test.sh
-      - name: Master-hook registry dispatch preserves blocking exits
-        run: bash core/scripts/tests/master-hook-registry-dispatch.test.sh
-      - name: Master-hook removes old completion markers of killed runs, at most once per interval
-        run: timeout 300s bash core/scripts/tests/master-hook-stale-completion-markers.test.sh
-      - name: Master-hook leaves no completion marker and never starts the hook engine for registry hooks
-        run: timeout 300s bash core/scripts/tests/master-hook-completion-marker-leak.test.sh
       - name: Git-mutation guard blocks a 10,000-line HQ-root commit well under the safety cap
         run: timeout 600s bash core/scripts/tests/block-hq-root-git-mutation-long-command.test.sh
-      - name: Hook corpus benchmark same-session replay
-        run: bash core/scripts/tests/bench-hook-corpus-replay.test.sh
       - name: Parallel test runner keeps every log, exit code and HOME separate
         run: bash core/scripts/tests/run-tests-parallel.test.sh
       - name: hq-anywhere hook and resolver regressions
@@ -1021,25 +984,11 @@ jobs:
         run: |
           rc=0
           bash core/scripts/ci/run-tests-parallel.sh -j 4 -t 600 \
-            core/scripts/tests/master-hook-hqd-adapter-skip.test.sh \
-            core/scripts/tests/master-hook-cursor-session.test.sh \
-            core/scripts/tests/master-hook-registry-fail-closed.test.sh \
-            core/scripts/tests/master-hook-hqd-single-check.test.sh \
-            core/scripts/tests/master-hook-replay-recorder.test.sh \
-            core/scripts/tests/codex-grok-hqd-single-guard.test.sh \
             core/scripts/tests/resolve-hq-root.test.sh \
             core/scripts/tests/hq-agent-session-hooks.test.sh \
-            core/scripts/tests/master-hook-double-dispatch.test.sh \
-            core/scripts/tests/master-hook-foreign-bind.test.sh \
-            core/scripts/tests/master-hook-empty-json-outputs.test.sh \
-            core/scripts/tests/master-hook-pretooluse-valid-json.test.sh \
             core/scripts/tests/sessionstart-repo-rooted-hq-skills.test.sh \
-            core/scripts/tests/master-hook-stop-schema.test.sh \
-            core/scripts/tests/master-hook-library-fail-open.test.sh \
             core/scripts/tests/hq-anywhere-runtime-flag.test.sh \
             core/scripts/tests/nested-hq-root-isolation.test.sh \
-            core/scripts/tests/master-hook-missing-dependencies.test.sh \
-            core/scripts/tests/master-hook-hqd-socket-path.test.sh \
             core/scripts/anywhere-parity-test.test.sh || rc=1
           bash core/scripts/ci/run-tests-parallel.sh -j 1 -t 600 \
             sh:core/scripts/hqd-hook-shim.test.sh || rc=1
@@ -1048,12 +997,8 @@ jobs:
         run: bash core/scripts/tests/refresh-vault-access-session-start.test.sh
       - name: Gated hook IDs have profile coverage (US-157)
         run: bash core/scripts/tests/gated-hook-profile-coverage.test.sh
-      - name: Bare Monitor expiry skips prompt-path maintenance enrichers
-        run: bash core/scripts/tests/master-hook-monitor-notification-fast-path.test.sh
       - name: Warm lane Monitor cache process budget
         run: bash core/scripts/tests/lanes-senior-monitor-cache-budget.test.sh
-      - name: Hook guards assert their own tool scope
-        run: bash core/scripts/tests/hook-tool-scope-self-assert.test.sh
       - name: Runtime adapters repair hooks or emit bounded diagnostics
         run: bash core/scripts/tests/hook-runtime-diagnostics.test.sh
       - name: hook-gate defaults HQ Anywhere on for GA
@@ -1066,22 +1011,12 @@ jobs:
         run: bash core/scripts/tests/output-style-task-specific-prompts.test.sh
       - name: new-hire CLI onboarding guidance regression
         run: bash core/scripts/tests/new-hire-cli-onboarding-guidance.test.sh
-      - name: block-core-writes-bash exempts repos/ checkouts, still guards live root
-        run: bash core/scripts/tests/block-core-writes-repos-exempt.test.sh
       - name: shell lexer reads ANSI-C strings and $$ like Bash
         run: bash core/scripts/tests/hook-lib-ansi-c-lexer.test.sh
       - name: shell lexer skips comments and shows words before an unterminated quote
         run: bash core/scripts/tests/hook-lib-comment-lexer.test.sh
       - name: shell lexer decodes ANSI-C escapes and reads backtick substitutions and heredoc bodies like Bash
         run: bash core/scripts/tests/hook-lib-lexer-escapes-backticks-heredocs.test.sh
-      - name: block-core-writes-bash avoids grep/sed process fanout
-        run: bash core/scripts/tests/block-core-writes-bash-fanout.test.sh
-      - name: block-core-writes-bash skips cold-path work and parses once
-        run: bash core/scripts/tests/block-core-writes-bash-fast-path.test.sh
-      - name: block-core-writes permits only the durable native personal context
-        run: bash core/scripts/tests/block-core-writes-native-context.test.sh
-      - name: block-core-writes keeps package contribution links immutable
-        run: bash core/scripts/tests/block-core-writes-package-mount.test.sh
       - name: HQ worktree guard preserves multi-worktree denial parity
         env:
           HQ_HOOK_GUARD_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -1095,8 +1030,6 @@ jobs:
         run: bash core/scripts/tests/hook-lib-normpath.test.sh
       - name: enforce-vault-write-access avoids parsing unmatched tools twice
         run: bash core/scripts/tests/enforce-vault-write-access-spawn-budget.test.sh
-      - name: protect-core compares locked paths case-insensitively
-        run: bash core/scripts/tests/protect-core-case-insensitive.test.sh
       - name: ontology-candidate existing-file lookup drains find under pipefail
         run: bash core/scripts/tests/ontology-candidate.test.sh
       - name: run-project work-mesh notes use options the hq CLI accepts (--session-id)
@@ -1107,7 +1040,7 @@ jobs:
         run: bash core/scripts/tests/run-project-dry-run-no-write.test.sh
 
   core-write-protection-2:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: core-write-protection-2
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -1138,40 +1071,14 @@ jobs:
         run: bash core/scripts/tests/hooks-bash-env-neutralize.test.sh
       - name: Hook timeout attribution tags and compact sequence
         run: HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/hook-timeout-watchdog-attribution.test.sh
-      - name: Master-hook per-event process budget
-        env:
-          HQ_HOOK_PERF_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          set -euo pipefail
-          HQ_HOOK_PERF_BASE_SHA="$(bash core/scripts/ci/resolve-hook-perf-base.sh "$GITHUB_WORKSPACE")"
-          export HQ_HOOK_PERF_BASE_SHA
-          timeout 240s bash core/scripts/tests/master-hook-event-process-budget.test.sh | tail -200
-      - name: Master-hook per-event budget handles equal and pre-optimization bases
-        run: timeout 600s bash core/scripts/tests/master-hook-event-process-budget-base-equal.test.sh
       - name: check-hq-update bounds GitHub network calls
         run: bash core/scripts/tests/check-hq-update-bounded-network.test.sh
-      - name: Codex and Grok adapters dispatch engine exec entries to master-hook.sh (US-015)
-        run: bash core/scripts/tests/hook-adapter-exec-form.test.sh
-      - name: Golden dispatcher contract and synthetic corpus integrity (US-003)
-        run: |
-          bash core/scripts/tests/hook-contract/run-contract.sh --engine 'bash .claude/hooks/master-hook.sh'
-          node --test core/scripts/hook-corpus/corpus.test.mjs
-      - name: Codex and Grok adapters block a safety guard that exits anything but 0 or 2
-        run: timeout 300s bash core/scripts/tests/adapter-safety-guard-exit.test.sh
-      - name: Advisory hooks are hard-capped and fail open; guards are never capped
-        run: timeout 600s bash core/scripts/tests/advisory-hook-hard-cap.test.sh
+      - name: Synthetic hook corpus integrity (US-003)
+        run: node --test core/scripts/hook-corpus/corpus.test.mjs
       - name: Local turn timing uses wrapper measurements and bounded private storage
         run: timeout 300s bash core/scripts/tests/turn-timing.test.sh
-      - name: Master-hook prunes the timeout journal directory and does not read it on every event
-        run: timeout 300s bash core/scripts/tests/master-hook-timeout-journal-prune.test.sh
-      - name: Master-hook and the policy injector keep a running session's timeout journal and metadata file small
-        run: timeout 300s bash core/scripts/tests/master-hook-timeout-journal-size-bound.test.sh
       - name: Dispatcher order, budget, fail-open and watchdog tests with HQ_HOOK_PARALLEL=1
         run: |
-          HQ_HOOK_PARALLEL=1 timeout 600s bash core/scripts/tests/master-hook-safety-guard-timeout.test.sh
-          HQ_HOOK_PARALLEL=1 bash core/scripts/tests/master-hook-library-fail-open.test.sh
-          HQ_HOOK_PARALLEL=1 bash core/scripts/tests/master-hook-monitor-notification-fast-path.test.sh
-          HQ_HOOK_PARALLEL=1 bash core/scripts/tests/master-hook-dispatch-process-budget.test.sh
           HQ_HOOK_PARALLEL=1 timeout 900s bash core/scripts/tests/hook-timeout-watchdog-attribution.test.sh
       - name: SessionStart lists usable integrations for the active company only
         run: bash core/scripts/tests/usable-integrations.test.sh
@@ -1179,19 +1086,13 @@ jobs:
         run: bash core/scripts/tests/hook-gate-path-augment.test.sh
       - name: pr-fingerprint-footer hook edits raw gh pr create bodies (US-008)
         run: bash core/scripts/tests/pr-fingerprint-footer.test.sh
-      - name: block-core-writes-bash target-aware write detection
-        run: bash core/scripts/tests/block-core-writes-bash.test.sh
-      - name: block-core-writes-bash reads the command behind sudo options
-        run: bash core/scripts/tests/block-core-writes-bash-sudo-options.test.sh
-      - name: block-core-writes-bash masks only whole always-writable paths
-        run: bash core/scripts/tests/block-core-writes-bash-writable-mask.test.sh
       - name: enforce-vault-write-access blocks mutations without vault write permission
         run: bash core/scripts/tests/enforce-vault-write-access.test.sh
       - name: refresh-vault-access builds the manifest the write-access hook consumes
         run: bash core/scripts/tests/refresh-vault-access.test.sh
 
   core-write-protection-3:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: core-write-protection-3
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -1228,36 +1129,12 @@ jobs:
         # dispatches, so a normal pass takes ~27s; per-dispatch bounds are
         # asserted inside the test.
         run: timeout 90s bash core/scripts/tests/sessionstart-slow-work-bounded.test.sh
-      - name: Master-hook dispatch process budget and session-id prefilters
-        run: timeout 120s bash core/scripts/tests/master-hook-dispatch-process-budget.test.sh
       - name: Perl timeout wrappers hand the caller's locale to the child they start
         run: bash core/scripts/tests/perl-child-locale.test.sh
       - name: Native hook registration and rollback (US-015)
         run: bash core/scripts/tests/restore-hook-engine.test.sh
-      - name: Master-hook bounds turn-start hook context and keeps task context first
-        run: timeout 120s bash core/scripts/tests/master-hook-context-budget.test.sh
-      - name: Timed-out safety guards block; slow non-safety hooks stay non-blocking
-        run: timeout 600s bash core/scripts/tests/master-hook-safety-guard-timeout.test.sh
-      - name: Master-hook starts at most two clock processes per child without EPOCHREALTIME
-        run: timeout 300s bash core/scripts/tests/master-hook-legacy-clock-process-budget.test.sh
-      - name: Master-hook starts no clock perl and at most one perl per child on a stock Mac toolset
-        run: timeout 300s bash core/scripts/tests/master-hook-stock-macos-perl-budget.test.sh
-      - name: Master-hook parallel dispatch (HQ_HOOK_PARALLEL=1) matches sequential output and keeps blocks
-        run: timeout 600s bash core/scripts/tests/master-hook-parallel-dispatch.test.sh
-      - name: Master-hook parallel dispatch removes result files on SIGTERM and SIGINT
-        run: timeout 300s bash core/scripts/tests/master-hook-parallel-signal-cleanup.test.sh
-      - name: Advisory hook cap holds with HQ_HOOK_PARALLEL=1
-        run: HQ_HOOK_PARALLEL=1 timeout 600s bash core/scripts/tests/advisory-hook-hard-cap.test.sh
-      - name: Golden dispatcher contract with HQ_HOOK_PARALLEL=1
-        run: HQ_HOOK_PARALLEL=1 bash core/scripts/tests/hook-contract/run-contract.sh --engine 'bash .claude/hooks/master-hook.sh'
-      - name: Hook benchmarks dispatch through every supported runtime
-        run: bash core/scripts/tests/bench-hooks-runtime.test.sh
-      - name: Master-hook output writes preserve deny decisions and plain bytes
-        run: bash core/scripts/tests/master-hook-output-write-bound.test.sh
       - name: shell lexer reads command substitutions in double quotes and backticks at a word start as commands
         run: bash core/scripts/tests/hook-lib-lexer-substitutions.test.sh
-      - name: block-core-writes-bash blocks chained protected-path variables
-        run: bash core/scripts/tests/block-core-writes-bash-chained-vars.test.sh
       - name: block-repo-edits admits only workspace/worktrees, no exemptions
         run: bash core/scripts/tests/block-repo-edits-strict.test.sh
       - name: active-run guard blocks cross-session edits with the shipped registry
@@ -1275,7 +1152,7 @@ jobs:
       - core-write-protection-1
       - core-write-protection-2
       - core-write-protection-3
-    if: ${{ always() && ((github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging')) }}
+    if: ${{ always() && ((github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging')) }}
     # A results-only gate (no checkout). It runs on the AWS pool like its legs; the warm org-arm64 runners keep the
     # boot wait short.
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
@@ -1360,10 +1237,8 @@ jobs:
             core/scripts/cli-hosted.yaml
       - name: Native hook registration and rollback (US-015)
         run: bash core/scripts/tests/restore-hook-engine.test.sh
-      - name: Golden dispatcher contract and synthetic corpus integrity (US-003)
-        run: |
-          bash core/scripts/tests/hook-contract/run-contract.sh --engine 'bash .claude/hooks/master-hook.sh'
-          node --test core/scripts/hook-corpus/corpus.test.mjs
+      - name: Synthetic hook corpus integrity (US-003)
+        run: node --test core/scripts/hook-corpus/corpus.test.mjs
       - name: Install pinned mikefarah/yq for jobs-validate parity
         shell: bash
         run: |
@@ -1406,18 +1281,10 @@ jobs:
         run: bash core/scripts/tests/credential-read-guard-windows-backslash.test.sh
       - name: Pipeline Windows path and lock identity
         run: bash core/scripts/tests/pipeline-windows-path-lock.test.sh
-      - name: block-core-writes keeps package links immutable across long and 8.3 spellings (US-022)
-        run: bash core/scripts/tests/block-core-writes-package-mount-83.test.sh
-      - name: block-core-writes blocks protected writes across long and 8.3 root spellings (US-022)
-        run: bash core/scripts/tests/block-core-writes-scope-83.test.sh
-      - name: block-core-writes ignores letter case on Windows and rewrites both paths or neither (US-022)
-        run: bash core/scripts/tests/block-core-writes-case-windows.test.sh
       - name: Session journal cross-PID lock diagnostic and regression test
         run: bash core/scripts/tests/checkpoint-journal-noise.test.sh
       - name: Policy hook resolves the npm hq shim without starting node (US-001)
         run: bash .claude/hooks/tests/inject-policy-fact-helper-windows-shim.test.sh
-      - name: Master hook checks the hqd daemon socket path (US-001)
-        run: bash core/scripts/tests/master-hook-hqd-socket-path.test.sh
       - name: Verify Windows hook benchmark workflow wiring
         run: bash core/scripts/tests/windows-hook-benchmark-workflow.test.sh
       - name: Measure hook benchmark on Git Bash
@@ -1513,67 +1380,22 @@ jobs:
         run: timeout 600s bash .claude/hooks/tests/hq-monitor-guard-large-command.test.sh
       - name: SessionStart monitor and updater subprocess budget
         run: bash core/scripts/tests/sessionstart-monitor-update-budget.test.sh
-      - name: policy/core write guards PATH-shim process budget
-        run: bash .claude/hooks/tests/block-policy-writes-bash-process-budget.test.sh
       - name: Hook timeout attribution tags and compact sequence
         run: HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/hook-timeout-watchdog-attribution.test.sh
       - name: check-hq-update bounds GitHub network calls
         run: bash core/scripts/tests/check-hq-update-bounded-network.test.sh
-      - name: block-core-writes-bash avoids grep/sed process fanout
-        run: bash core/scripts/tests/block-core-writes-bash-fanout.test.sh
-      - name: Master-hook registry dispatch preserves blocking exits
-        run: bash core/scripts/tests/master-hook-registry-dispatch.test.sh
-      - name: Timed-out safety guards block on Git Bash
-        run: timeout 600s bash core/scripts/tests/master-hook-safety-guard-timeout.test.sh
       - name: Git-mutation guard blocks a 10,000-line HQ-root commit on Git Bash
         run: timeout 600s bash core/scripts/tests/block-hq-root-git-mutation-long-command.test.sh
-      - name: Repo git command roundtrip, including the 40 KB Windows env cap
-        run: bash core/scripts/tests/master-hook-repogit-command-roundtrip.test.sh
       - name: Bash guards collapse jq.exe CRLF in the stdin fallback
         run: bash core/scripts/tests/hook-stdin-crlf-fallback.test.sh
       - name: Git-mutation guard spelling bypasses stay blocked on Git Bash
         run: timeout 900s bash core/scripts/tests/block-hq-root-git-mutation-spellings.test.sh
-      - name: Master-hook prefilter routes quote-split git spellings to the git-mutation guard on Git Bash
-        run: timeout 900s bash core/scripts/tests/master-hook-git-spellings-prefilter.test.sh
       - name: Guards that read raw stdin strip jq.exe CRLF on Git Bash
         run: bash core/scripts/tests/hook-stdin-crlf-guards.test.sh
       - name: hq_crlf_to_lf avoids per-byte reads on Git Bash
         run: bash core/scripts/tests/hook-crlf-windows-no-byte-reads.test.sh
-      - name: Hook adapter settings walk expands HQ_ROOT without eval on Git Bash
-        run: bash core/scripts/tests/hook-adapter-settings-root-no-eval.test.sh
-      - name: Main's master hook no longer exports the 40 KB command
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin main
-          runner_temp="$(cygpath -u "$RUNNER_TEMP")"
-          main_hook="$runner_temp/main-master-hook.sh"
-          # git show writes the blob bytes. Do not checkout main's hook through
-          # the worktree; core.autocrlf would rewrite it.
-          git show FETCH_HEAD:.claude/hooks/master-hook.sh > "$main_hook"
-          log="$runner_temp/roundtrip-main.log"
-          set +e
-          MASTER_HOOK_SOURCE_OVERRIDE="$main_hook" \
-            bash core/scripts/tests/master-hook-repogit-command-roundtrip.test.sh >"$log" 2>&1
-          rc=$?
-          set -e
-          cat "$log"
-          test "$rc" -eq 0
-          grep -F 'PASS oversized command leaves HQ_HOOK_COMMAND unset' "$log"
-          grep -F 'PASS multiline-clone denied' "$log"
-          if grep -F 'oversized command exported' "$log"; then
-            echo "main's master hook exports the 40 KB command again" >&2
-            exit 1
-          fi
-          if grep -F 'Argument list too long' "$log"; then
-            echo 'jq argv limit still hides the 40 KB case' >&2
-            exit 1
-          fi
-      - name: Registry prefilter sees git at the start of a line
-        run: bash core/scripts/tests/prefilter-line-start-git.test.sh
       - name: Gated hook IDs have profile coverage (US-157)
         run: bash core/scripts/tests/gated-hook-profile-coverage.test.sh
-      - name: Codex hook adapter routes mandatory scope authorizer
-        run: bash core/scripts/test-codex-hook-adapter.sh
       - name: install pinned YAML parser for agent runtime contracts
         run: |
           set -euo pipefail
@@ -1698,10 +1520,6 @@ jobs:
         run: /bin/bash core/scripts/tests/credential-read-guard-time-budget.test.sh
       - name: Credential output redactor under stock macOS Bash
         run: /bin/bash core/scripts/tests/redact-credential-output.test.sh
-      - name: fail_closed guard timeout under stock macOS Bash
-        run: /bin/bash core/scripts/tests/master-hook-fail-closed-timeout.test.sh
-      - name: HQ_MASTER_CHILD_TIMEOUT scope under stock macOS Bash
-        run: PATH="/bin:$PATH" /bin/bash core/scripts/tests/master-hook-blocking-child-timeout.test.sh
       - name: Policy enforcement gate UserPromptSubmit under stock macOS Bash 3.2
         run: /bin/bash core/scripts/tests/policy-enforcement-gate-bash32.test.sh
       - name: exec-bit index
@@ -1725,45 +1543,24 @@ jobs:
         env:
           HQ_CLI_REQUIRED_IN_CI: '1'
         run: bash core/scripts/ci/run-shell-smoke-timeout-tests.sh
-      - name: Timed-out safety guards block under Homebrew Bash and stock /bin/bash 3.2
-        run: bash core/scripts/tests/master-hook-safety-guard-timeout.test.sh
-      - name: Codex and Grok adapters block a crashed safety guard under stock /bin/bash 3.2
-        run: /bin/bash core/scripts/tests/adapter-safety-guard-exit.test.sh
-      - name: Advisory hooks are hard-capped under Homebrew Bash and stock /bin/bash 3.2
-        run: bash core/scripts/tests/advisory-hook-hard-cap.test.sh
-      - name: Master-hook clock reads stay at two processes per child under stock /bin/bash 3.2
-        run: HQ_TEST_BASH_BIN=/bin/bash bash core/scripts/tests/master-hook-legacy-clock-process-budget.test.sh
-      - name: Master-hook perl launches stay off the clock under stock /bin/bash 3.2 without coreutils timeout
-        run: HQ_TEST_BASH_BIN=/bin/bash bash core/scripts/tests/master-hook-stock-macos-perl-budget.test.sh
       - name: Git-mutation guard blocks a 10,000-line HQ-root commit under Homebrew Bash and /bin/bash 3.2
         run: bash core/scripts/tests/block-hq-root-git-mutation-long-command.test.sh
       - name: check-hq-update bounds GitHub network calls
         run: bash core/scripts/tests/check-hq-update-bounded-network.test.sh
-      - name: block-core-writes-bash avoids grep/sed process fanout
-        run: bash core/scripts/tests/block-core-writes-bash-fanout.test.sh
-      - name: policy Bash write guard handles empty arrays under Bash 3.2 nounset
-        run: POLICY_TEST_BASH=/bin/bash bash core/scripts/tests/block-policy-writes-bash.test.sh
       - name: Bash guards collapse simulated jq.exe CRLF in the stdin fallback (Bash 3.2)
         run: PATH="/bin:$PATH" /bin/bash core/scripts/tests/hook-stdin-crlf-fallback.test.sh
       - name: Git-mutation guard spelling bypasses stay blocked under Homebrew Bash and /bin/bash 3.2
         run: bash core/scripts/tests/block-hq-root-git-mutation-spellings.test.sh
-      - name: Master-hook prefilter routes quote-split git spellings under Homebrew Bash and /bin/bash 3.2
-        run: bash core/scripts/tests/master-hook-git-spellings-prefilter.test.sh
       - name: Guards that read raw stdin strip jq.exe CRLF (Bash 3.2)
         run: PATH="/bin:$PATH" /bin/bash core/scripts/tests/hook-stdin-crlf-guards.test.sh
       - name: hq_crlf_to_lf Windows branch stays correct under Homebrew Bash and /bin/bash 3.2
         run: bash core/scripts/tests/hook-crlf-windows-no-byte-reads.test.sh
-      - name: Hook adapter settings walk expands HQ_ROOT without eval (Bash 3.2)
-        run: bash core/scripts/tests/hook-adapter-settings-root-no-eval.test.sh
       - name: hq monitor guard stays fast on a 96 KB command under Homebrew Bash and /bin/bash 3.2
         run: bash .claude/hooks/tests/hq-monitor-guard-large-command.test.sh
       - name: active-run guard blocks cross-session edits (BSD date, Bash 3.2)
         run: /bin/bash core/scripts/tests/block-on-active-run.test.sh
       - name: Conduct link messages reach only the root session under stock macOS Bash
         run: /bin/bash core/scripts/tests/conduct-lanes-link-deliver-root-only.test.sh
-      - name: Grok hook adapter contracts under stock macOS Bash (run_advisory empty args)
-        run: /bin/bash core/scripts/tests/hq-grok-hook-adapter.test.sh
-
   hook-helper-forwarders:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.repository != 'indigoai-us/hq-core-staging')) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: hook-helper-forwarders
@@ -1794,7 +1591,6 @@ jobs:
           bash core/scripts/tests/derive-trigger-facts-library-fail-closed.test.sh
           bash core/scripts/tests/derive-trigger-facts-synthetic.test.sh
           bash core/scripts/tests/eval-triggers-hooks.test.sh
-          bash core/scripts/tests/harness-settings-dispatch.test.sh
           bash core/scripts/tests/hook-helper-simple-failures.test.sh
           bash core/scripts/tests/hq-agent-session-policy.test.sh
           bash core/scripts/tests/hq-agent-session-skill-dispatch.test.sh
@@ -1816,7 +1612,7 @@ jobs:
         run: bash .claude/hooks/tests/inject-policy-on-trigger-emit.test.sh
 
   prefer-native-capabilities:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     # hq-prefer-native-capabilities must inject at session start (always-on
     # baseline) and on canvas/share/secret prompts, stay untruncated in the
     # policy-reminder, and pass frontmatter validation (US-001).
@@ -1913,7 +1709,7 @@ jobs:
 
   collect-policy-changes:
     name: collect-policy-changes
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     outputs:
@@ -2010,7 +1806,7 @@ jobs:
   # Toolchain is bash + jq only (both preinstalled on ubuntu-latest), per the
   # story's constraint -- no node, no package install, nothing to drift.
   provider-adapter-contract:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     name: provider-adapter-contract
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
@@ -2051,10 +1847,6 @@ jobs:
       - name: codex sandbox danger-full-access (finding 2.3)
         if: steps.filter.outputs.run == 'true'
         run: bash core/scripts/tests/codex-sandbox-danger-full-access.test.sh
-
-      - name: codex Windows hook launcher (feedback_d0c2f082)
-        if: steps.filter.outputs.run == 'true'
-        run: bash core/scripts/tests/codex-windows-hook-launcher.test.sh
 
       - name: grok adapter suite
         if: steps.filter.outputs.run == 'true'
@@ -2119,16 +1911,9 @@ jobs:
         with:
           node-version: '22'
 
-      - name: codex Windows hook launcher runtime (cmd.exe /C)
-        run: node core/scripts/tests/codex-windows-hook-launcher-runtime.test.mjs
-
-  # Grouped Linux checks (1 former job): part 1 of the scope authorizer suite; part 2 runs in linux-checks-9.
-  # Each step is prefixed with its former job name; a failure skips the
-  # rest of that job's steps only, and the last step lists results per job.
-  # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-1:
     name: linux-checks-1
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps:
@@ -2174,7 +1959,7 @@ jobs:
   # split from mandatory-scope-authorizer.test.sh so the two halves run in parallel.
   linux-checks-9:
     name: linux-checks-9
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps:
@@ -2222,7 +2007,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-2:
     name: linux-checks-2
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 73
     steps:
@@ -2310,7 +2095,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-3:
     name: linux-checks-3
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 36
     steps:
@@ -2378,13 +2163,9 @@ jobs:
       id: t_skill_script_refs__12
       if: "${{ !cancelled() && steps.t_skill_script_refs__11.outcome == 'success' }}"
       run: bash core/scripts/tests/conduct-lanes-link-deliver-root-only.test.sh
-    - name: "[skill-script-refs] Grok hook adapter contracts"
-      id: t_skill_script_refs__13
-      if: "${{ !cancelled() && steps.t_skill_script_refs__12.outcome == 'success' }}"
-      run: bash core/scripts/tests/hq-grok-hook-adapter.test.sh
     - name: "[skill-script-refs] Conduct SessionStart preserves Codex model and effort payload"
       id: t_skill_script_refs__14
-      if: "${{ !cancelled() && steps.t_skill_script_refs__13.outcome == 'success' }}"
+      if: "${{ !cancelled() && steps.t_skill_script_refs__12.outcome == 'success' }}"
       run: bash core/scripts/tests/conduct-session-start-payload.test.sh
     - name: "[skill-script-refs] /conduct session links use hq runners"
       id: t_skill_script_refs__15
@@ -2722,7 +2503,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-4:
     name: linux-checks-4
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 31
     steps:
@@ -2788,15 +2569,6 @@ jobs:
       id: t_setup_skill_direct_install__7
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' && steps.t_setup_skill_direct_install__6a.outcome == 'success' }}"
       run: bash core/scripts/tests/billing-state-wording.test.sh
-    - name: "[skill-command-script] reset checkout"
-      if: "${{ !cancelled() }}"
-      run: |
-        git reset -q --hard
-        git clean -qffdx
-    - name: "[skill-command-script] UserPromptSubmit command.sh dispatch (scope, isolation, bounds)"
-      id: t_skill_command_script__1
-      if: "${{ !cancelled() }}"
-      run: bash core/scripts/tests/skill-command-script.test.sh
     - name: "[identity-resolve] reset checkout"
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' }}"
       run: |
@@ -2964,22 +2736,19 @@ jobs:
           core/scripts/tests/block-unsafe-package-install.test.sh
           core/scripts/tests/hook-process-budget-common.sh
           core/scripts/tests/block-unsafe-package-install-process-budget.test.sh
-          core/scripts/tests/block-core-writes-bash-process-budget.test.sh
           core/scripts/tests/block-guard-hooks-parity.test.sh
-          core/scripts/tests/block-hq-glob-diagnostic-order.test.sh
-          core/scripts/tests/block-hq-glob-root-normalize.test.sh
-          .claude/hooks/block-hq-glob.sh
           core/scripts/tests/knowledge-pulse-policy-schema.test.sh
           core/scripts/remove-stray-gate-hooks.sh
           core/scripts/remove-retired-core-hooks.sh
           core/scripts/tests/remove-retired-core-hooks.test.sh
+          .claude/hooks/master-hook.sh
+          core/scripts/tests/master-hook-compat-stub.test.sh
+          core/scripts/tests/migrate-retired-core-callers.test.sh
           core/scripts/tests/stop-path-timing.test.sh
           core/scripts/tests/remove-registry-duplicate-hooks.test.sh
-          core/scripts/tests/hook-adapter-duplicate-cleanup-parity.test.sh
           core/scripts/bench-hooks.sh
           core/scripts/bench-hook-corpus.sh
           core/scripts/lib/bench-runtime.sh
-          core/scripts/tests/bench-hooks-runtime.test.sh
           core/scripts/tests/us146-gh-positional-repo-anchors.test.sh
           core/scripts/tests/hook-timeout-sentry.test.sh
           core/scripts/tests/hook-gate-event-watchdog.test.sh
@@ -3001,9 +2770,6 @@ jobs:
           core/scripts/tests/setup-completeness-nag.test.sh
           core/scripts/tests/setup-nag-daily-check.test.sh
           core/scripts/tests/hook-lib-strip-exclude-tokens.test.sh
-          core/scripts/tests/block-core-writes-bash-fanout.test.sh
-          core/scripts/tests/block-core-writes-bash-fast-path.test.sh
-          core/scripts/tests/block-policy-writes-bash.test.sh
           core/scripts/tests/block-agent-secrets-reveal.test.sh
           core/scripts/tests/lanes-hold-check-shim.test.sh
           core/scripts/tests/hq-cli-floor.test.sh
@@ -3011,16 +2777,12 @@ jobs:
           .claude/hooks/block-agent-secrets-reveal.sh
           .claude/hooks/lanes-repo-merge-hold.sh
           .claude/hooks/block-unsafe-package-install.sh
-          .claude/hooks/block-core-writes-bash.sh
-          .claude/hooks/block-policy-writes-bash.sh
           .claude/hooks/check-hq-update.sh
           core/hooks/SessionStart/20-setup-completeness-nag.sh
           .claude/hooks/hook-timeout-probe.sh
           .claude/hooks/hook-timeout-watchdog.sh
-          .claude/hooks/master-hook.sh
           core/scripts/lib/portable.sh
           core/scripts/lint-shell-portability.sh
-          core/scripts/rebuild-threads-index.sh
           core/scripts/tests/rebuild-threads-index.test.sh
           core/scripts/skill-installed.sh
           core/scripts/tests/handoff-followups-runtime.test.sh
@@ -3028,8 +2790,6 @@ jobs:
           core/scripts/check-hq-hooks.sh
           core/scripts/lib/hq-cli-floor.sh
           core/scripts/repo-run-registry.sh
-          core/scripts/rebuild-social-drafts-index.sh
-          core/scripts/audit-log.sh
           .claude/hooks/hook-gate.sh \
           .claude/hooks/block-hq-root-git-mutation.sh \
           .claude/hooks/lanes-senior-monitor-stop-gate.sh
@@ -3073,7 +2833,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-5:
     name: linux-checks-5
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps:
@@ -3433,7 +3193,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-6:
     name: linux-checks-6
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps:
@@ -3501,6 +3261,7 @@ jobs:
       run: |
         bash core/scripts/tests/restore-hook-settings.test.sh
         bash core/scripts/tests/restore-hook-engine.test.sh
+        bash core/scripts/tests/restore-hook-mixed-layout.test.sh
     - name: "[hook-path-resolution] ensure-hq-cli hook detects/install/PATH-fixes the CLI"
       id: t_hook_path_resolution__4
       if: "${{ !cancelled() && steps.t_hook_path_resolution__3.outcome == 'success' }}"
@@ -3596,17 +3357,9 @@ jobs:
       id: t_hook_health_prevention__5b
       if: "${{ !cancelled() && steps.t_hook_health_prevention__5.outcome == 'success' }}"
       run: bash core/scripts/tests/block-raw-temp-home.test.sh
-    - name: "[hook-health-prevention] Unbounded search guard"
-      id: t_hook_health_prevention__5c
-      if: "${{ !cancelled() && steps.t_hook_health_prevention__5.outcome == 'success' }}"
-      run: bash core/scripts/tests/block-hq-unbounded-search.test.sh
-    - name: "[hook-health-prevention] Adapter prefilter and watchdog contract"
-      id: t_hook_health_prevention__6
-      if: "${{ !cancelled() && steps.t_hook_health_prevention__5.outcome == 'success' }}"
-      run: bash core/scripts/tests/hook-adapter-prefilter-watchdog.test.sh
     - name: "[hook-health-prevention] walk_up_to_hq_root and is_hq_root form no //core path"
       id: t_hook_health_prevention__7
-      if: "${{ !cancelled() && steps.t_hook_health_prevention__6.outcome == 'success' }}"
+      if: "${{ !cancelled() && steps.t_hook_health_prevention__5b.outcome == 'success' }}"
       run: bash core/scripts/tests/walk-root-no-double-slash.test.sh
     - name: "[client-health-hook] reset checkout"
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' }}"
@@ -3659,10 +3412,6 @@ jobs:
       id: t_policy_forwarders__8
       if: "${{ !cancelled() && steps.t_policy_forwarders__7.outcome == 'success' }}"
       run: bash core/scripts/tests/record-policy-retrieval.test.sh
-    - name: "[policy-forwarders] Policy write guard keeps sanctioned script-path compatibility"
-      id: t_policy_forwarders__9
-      if: "${{ !cancelled() && steps.t_policy_forwarders__8.outcome == 'success' }}"
-      run: bash core/scripts/tests/block-policy-writes-bash.test.sh
     - name: "[forwarder-ci-contract] reset checkout"
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' }}"
       run: |
@@ -3684,7 +3433,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-7:
     name: linux-checks-7
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps:
@@ -3725,15 +3474,8 @@ jobs:
         set -euo pipefail
         command -v strace
         timeout 240s bash core/scripts/tests/block-unsafe-package-install-process-budget.test.sh | tail -200
-        timeout 240s bash core/scripts/tests/block-core-writes-bash-process-budget.test.sh | tail -200
-        timeout 60s bash .claude/hooks/tests/block-policy-writes-bash-process-budget.test.sh | tail -200
         timeout 60s bash core/scripts/tests/ensure-hq-desktop-process-budget.test.sh | tail -200
         timeout 600s bash core/scripts/tests/block-guard-hooks-parity.test.sh | tail -200
-    - name: Glob concurrent diagnostic order
-      run: |
-        bash core/scripts/tests/block-hq-glob-diagnostic-order.test.sh
-        GLOB_TEST_UMASK=0777 bash core/scripts/tests/block-hq-glob-diagnostic-order.test.sh
-        bash core/scripts/tests/block-hq-glob-root-normalize.test.sh
     - name: "[hooks-no-python] reset checkout"
       if: "${{ !cancelled() }}"
       run: |
@@ -3777,9 +3519,16 @@ jobs:
       id: t_hooks_no_python__6
       if: "${{ !cancelled() && steps.t_hooks_no_python__5.outcome == 'success' }}"
       run: bash core/scripts/tests/remove-retired-core-hooks.test.sh
+    - name: "[hooks-no-python] master-hook.sh stub keeps sessions on old settings on hq-hook (fails closed)"
+      if: "${{ !cancelled() }}"
+      run: bash core/scripts/tests/master-hook-compat-stub.test.sh
+    - name: "[hooks-no-python] Retired core script callers in personal/ and companies/ are migrated"
+      id: t_hooks_no_python__6b
+      if: "${{ !cancelled() && steps.t_hooks_no_python__6.outcome == 'success' }}"
+      run: bash core/scripts/tests/migrate-retired-core-callers.test.sh
     - name: "[hooks-no-python] Stop path stays under its time budget and skips retired leaves"
       id: t_hooks_no_python__7
-      if: "${{ !cancelled() && steps.t_hooks_no_python__6.outcome == 'success' }}"
+      if: "${{ !cancelled() && steps.t_hooks_no_python__6b.outcome == 'success' }}"
       run: bash core/scripts/tests/stop-path-timing.test.sh
     - name: "[hooks-no-python] Deferred Stop hooks return while queued work still runs"
       id: t_hooks_no_python__7b
@@ -3789,10 +3538,6 @@ jobs:
       id: t_hooks_no_python__8
       if: "${{ !cancelled() && steps.t_hooks_no_python__7b.outcome == 'success' }}"
       run: bash core/scripts/tests/remove-registry-duplicate-hooks.test.sh
-    - name: "[hooks-no-python] Adapter hook ids are stable across local cleanup"
-      id: t_hooks_no_python__9
-      if: "${{ !cancelled() && steps.t_hooks_no_python__8.outcome == 'success' }}"
-      run: bash core/scripts/tests/hook-adapter-duplicate-cleanup-parity.test.sh
     - name: "[policy-trigger-coverage] reset checkout"
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' }}"
       run: |
@@ -3912,14 +3657,6 @@ jobs:
       id: t_previously_unrun_suites__3
       if: "${{ !cancelled() && steps.t_previously_unrun_suites__2.outcome == 'success' }}"
       run: bash core/scripts/tests/skill-command-refs.test.sh
-    - name: "[previously-unrun-suites] Merged write-guard shadow is flag-off inert and record-only"
-      id: t_previously_unrun_suites__4
-      if: "${{ !cancelled() && steps.t_previously_unrun_suites__3.outcome == 'success' }}"
-      run: bash core/scripts/tests/merged-write-guard-shadow.test.sh
-    - name: "[previously-unrun-suites] Merged write-guard shadow refresh avoids extra process launches"
-      id: t_previously_unrun_suites__5
-      if: "${{ !cancelled() && steps.t_previously_unrun_suites__4.outcome == 'success' }}"
-      run: core/scripts/tests/merged-write-guard-shadow-refresh-process-count.test.sh
     - name: "[update-hq-install-offer] reset checkout"
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' }}"
       run: |
@@ -3941,7 +3678,7 @@ jobs:
   # Groups are packed across jobs by measured step time (median of recent runs).
   linux-checks-8:
     name: linux-checks-8
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'indigoai-us/hq-core-staging') }}
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps:
@@ -4269,6 +4006,14 @@ jobs:
       id: t_free_disk_space__1
       if: "${{ !cancelled() }}"
       run: bash core/scripts/tests/free-disk-space.test.sh
+    - name: "[free-disk-space] hq-headless-screenshot uses a throwaway profile"
+      id: t_free_disk_space__2
+      if: "${{ !cancelled() }}"
+      run: bash core/scripts/tests/hq-headless-screenshot.test.sh
+    - name: "[restart-sessions] restart-sessions copies, scans and filters a fixture session store"
+      id: t_restart_sessions__1
+      if: "${{ !cancelled() }}"
+      run: bash core/scripts/tests/restart-sessions.test.sh
     - name: "[cli-hosted-forwarders] Install pinned hq CLI for forwarded scaffold scripts"
       id: t_cli_hosted_forwarders__1
       if: "${{ !cancelled() && env.HQ_PR_TIER != 'p0' }}"

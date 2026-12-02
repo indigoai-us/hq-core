@@ -41,7 +41,7 @@ for f in session-authz.sh session-scope-capability.sh hook-caller-lineage.sh ses
   cp "$ROOT/core/scripts/lib/$f" "$TMP/core/scripts/lib/"
 done
 cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/"
-cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+mkdir -p "$TMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
 printf 'companies:\n  alpha:\n    name: alpha\n  beta:\n    name: beta\n' > "$C/manifest.yaml"
 printf 'SYNTHETIC-CANARY alpha\n' > "$C/alpha/knowledge/canary.md"
 printf 'SYNTHETIC-CANARY beta\n' > "$C/beta/knowledge/canary.md"

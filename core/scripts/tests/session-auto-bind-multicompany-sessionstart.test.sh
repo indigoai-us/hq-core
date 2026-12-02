@@ -28,7 +28,7 @@ cp "$SOURCE_ROOT/core/scripts/lib/session-id.sh" "$SOURCE_ROOT/core/scripts/lib/
   "$SOURCE_ROOT/core/scripts/lib/session-auto-bind.sh" "$SOURCE_ROOT/core/scripts/lib/work-mesh-enqueue.sh" \
   "$FIX/core/scripts/lib/"
 cp "$SOURCE_ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$FIX/core/scripts/"
-cp "$SOURCE_ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$FIX/.codex/hooks/"
+mkdir -p "$FIX/core/scripts" && cp "$SOURCE_ROOT/core/scripts/setup-path-flag.cjs" "$FIX/core/scripts/"
 
 export HOME HQ_HQ_SESSION_NO_CLI=1 HQ_ROOT="$FIX" HQ_SESSION_ID=multi-company-session
 export WORK_MESH_SEQ_DIR="$TMP/mesh-seq" HQ_WORK_MESH_RECONCILE_LOG="$TMP/reconcile.log"

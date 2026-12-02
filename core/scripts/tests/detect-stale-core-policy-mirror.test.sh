@@ -13,8 +13,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRIPT="$ROOT/core/scripts/detect-stale-core-policy-mirror.sh"
-[ -f "$SCRIPT" ] || { echo "FAIL: $SCRIPT not found" >&2; exit 1; }
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
 
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "ok: $1"; }
@@ -56,15 +55,9 @@ policy "$FIX/core/policies" core-only-shipped "release-shipped rule"
 # 5) personal-only policy with NO core twin — must never appear.
 policy "$FIX/personal/policies" personal-only "operator rule"
 
-run() { HQ_ROOT="$FIX" bash "$SCRIPT" "$@"; }
+run() { hq core --hq-root "$FIX" detect-stale-core-policy-mirror "$@"; }
 
-# The bundled rollback companion in the pinned CLI package owns the shell help
-# bytes. The staging path itself is a generated forwarder and intentionally has
-# no implementation body to inspect.
-CLI_GLOBAL_ROOT="${HQ_CLI_ROOT:-$(npm root -g)/@indigoai-us/hq-cli}"
-BUNDLED_SCRIPT="$CLI_GLOBAL_ROOT/assets/scaffold/core/scripts/detect-stale-core-policy-mirror.sh"
-[ -f "$BUNDLED_SCRIPT" ] || { bad "pinned hq CLI shell companion is missing: $BUNDLED_SCRIPT"; exit 1; }
-HELP="$(bash "$BUNDLED_SCRIPT" --help)"
+HELP="$(run --help)"
 case "$HELP" in
   *"set -euo pipefail"*) bad "--help includes the shell implementation instead of stopping at the comment header" ;;
   *) ok "--help stops at the comment header" ;;

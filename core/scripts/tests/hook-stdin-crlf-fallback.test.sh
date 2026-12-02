@@ -134,11 +134,13 @@ run_guard() {
   printf '%s' "$command_text" > "$TMP/$label.command"
   payload="$(jq -cn --rawfile cmd "$TMP/$label.command" --arg cwd "$TMP/elsewhere" \
     '{tool_name:"Bash",cwd:$cwd,tool_input:{command:$cmd}}')"
+  local hook_file="$ROOT/.claude/hooks/$hook"
+  [ -f "$hook_file" ] || hook_file="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/$hook"
   printf '%s' "$payload" | (
     cd "$TMP/elsewhere"
     env -u HQ_HOOK_COMMAND -u HQ_HOOK_CWD -u HQ_HOOK_TOOL_NAME -u HQ_ALLOW_HQ_ROOT_GIT \
       HQ_TEST_REAL_JQ="$REAL_JQ" PATH="$path" CLAUDE_PROJECT_DIR="$FIXTURE" \
-      bash "$ROOT/.claude/hooks/$hook" > "$TMP/$label.out" 2> "$TMP/$label.err"
+      bash "$hook_file" > "$TMP/$label.out" 2> "$TMP/$label.err"
   ) || rc=$?
   printf '%s\n' "$rc" > "$TMP/$label.rc"
 }

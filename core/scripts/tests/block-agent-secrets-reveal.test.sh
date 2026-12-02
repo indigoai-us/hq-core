@@ -7,8 +7,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 HOOK="$ROOT/.claude/hooks/block-agent-secrets-reveal.sh"
 REGISTRY="$ROOT/.claude/hooks/hook-registry.json"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
-CODEX_ADAPTER="$ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
+CODEX_ADAPTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-secret-reveal.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -272,7 +272,7 @@ fi
 
 # Drive the helper's real AbortSignal.timeout deadline through its injected
 # fetch seam. This avoids shell or process watchdogs masking the lookup result.
-timeout_result="$(node - "$ROOT/.claude/hooks/block-agent-secrets-reveal-flag.cjs" 2>&1 <<'JS'
+timeout_result="$(node - "$ROOT/core/scripts/setup-path-flag.cjs" 2>&1 <<'JS'
 const assert = require("node:assert/strict");
 const { secretRevealFlagEnabled } = require(process.argv[2]);
 

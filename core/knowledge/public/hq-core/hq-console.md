@@ -8,7 +8,7 @@ relates_to:
   - quick-reference.md
   - work-mesh-live.md
 verified_against:
-  - hq-console@a227a042 (2026-09-27)
+  - hq-console@0ba37a65
   - hq-deploy@9e42c1e (2026-09-27)
   - hq-pro@563bf1f39 (2026-09-27)
 ---
@@ -82,7 +82,7 @@ cannot see a page listed here, a flag or role is the likely reason.
 | `/personal/vault` | Your personal files (read-only) | |
 | `/personal/secrets` | Your personal secrets | |
 | `/personal/integrations` | Connect Google and personal Slack | Email forwarding: flag `integrations.forwarding-email` plus staff |
-| `/personal/profile` | Name, avatar, secondary emails, sign-in methods | |
+| `/personal/profile` | Account deletion only | Flag `console.account-delete`. With the flag off, the nav item is hidden and a direct visit goes to the landing page. Name and avatar are in the HQ desktop app Settings. Secondary emails are not edited here. |
 | `/personal/outpost` | Manage your Outpost | Staff only today; others see "coming soon" |
 | `/account/billing` | Personal plan and Stripe billing portal | |
 | `/signup/team` | Self-serve HQ Workforce signup, then first-bot setup (legacy: Workforce is closed to new signups from 2026-10-16) | Can be disabled server-side |

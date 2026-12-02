@@ -35,12 +35,12 @@ log_line() {
 
 # Missing flag context, missing rows, false values, and lookup errors all keep
 # the Bash sweep off. A canary requires an explicit company-scoped true value.
-FLAG_READER="$SCRIPT_DIR/hq-autocommit-bash-flag.cjs"
+FLAG_READER="$SCRIPT_DIR/../../core/scripts/setup-path-flag.cjs"
 FLAG_ENABLED=false
 if command -v node >/dev/null 2>&1 && [[ -f "$FLAG_READER" ]]; then
-  HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)"
+  HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null || true)}"
   export HQ_CLI_BIN
-  FLAG_ENABLED="$(node "$FLAG_READER")" || FLAG_ENABLED=false
+  FLAG_ENABLED="$(node "$FLAG_READER" --key hooks.hq-autocommit-bash-sweep --default false --context 'HQ autocommit bash sweep')" || FLAG_ENABLED=false
 fi
 [[ "$FLAG_ENABLED" == true ]] || exit 0
 

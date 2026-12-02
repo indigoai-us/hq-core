@@ -13,6 +13,11 @@
 #   anything under .ssh/   except *.pub, known_hosts*, config, authorized_keys*
 #                          and backups of those (config.bak)
 #   id_rsa id_dsa id_ecdsa id_ed25519 *_sk (private keys, anywhere)
+#   HQ local state: .hq/cognito-tokens.json at any depth under .hq/ (and its
+#   .cognito-tokens.json.restore.* temp copies), .hq/deploy-passwords.json,
+#   .hq-agent/[<name>/]machine-creds.json and .hq-agent/[<name>/]host-key;
+#   recursive and archive readers may not take .hq-agent or any folder
+#   under .hq
 #   .env .env.* .envrc *.env
 #     allowed: .env.example .env.sample .env.template .env.schema .env.dist,
 #     upstream-pin.env (non-secret pin file, exact basename),
@@ -97,6 +102,17 @@
 # Exit 2 + short plain stderr. The message names the path, never contents.
 
 set -o pipefail
+
+# Give this shell an explicit LANG when it has none (see #1910). Under
+# Homebrew bash 5.3 on macOS, a locale reset that resolves to "" (such as
+# `local LC_ALL=C` unwinding in bash-arith-subst-guard-lib.sh, with LANG empty)
+# makes libintl's setlocale("") call CoreFoundation in a forked subshell,
+# killing the guard intermittently with SIGSEGV (exit 139). LANG stays
+# unexported when unset so child processes see the same environment.
+if [ -z "${LANG:-}" ]; then
+  export -n LANG 2>/dev/null || true
+  LANG=C
+fi
 # bash 5.2+ turns on patsub_replacement: an unquoted & in the replacement of
 # ${v/pat/rep} stands for the matched text. The guard never wants that, and
 # with it the SAFE_TMP_VARS scan put the match back and looped until the hook
@@ -300,6 +316,9 @@ is_cred_name_at() {
       */.gem/credentials|*/.docker/config.json|*/.config/gh/hosts.yml|*/.config/gh/hosts.yaml|*/.aws/*) r=0 ;;
       # hq secrets cache: every file in it is a secret value.
       */.hq/secrets-cache/*) r=0 ;;
+      # hq sign-in and deploy state, and agent machine credentials.
+      */.hq/cognito-tokens.json|*/.hq/*/cognito-tokens.json|*/.hq/.cognito-tokens.json.restore.*|*/.hq/*/.cognito-tokens.json.restore.*|*/.hq/deploy-passwords.json) r=0 ;;
+      */.hq-agent/machine-creds.json|*/.hq-agent/*/machine-creds.json|*/.hq-agent/host-key|*/.hq-agent/*/host-key) r=0 ;;
       */.ssh/*)
         case "$b" in
           *.pub|known_hosts|known_hosts.*|known_hosts2|config|authorized_keys|authorized_keys2) ;;
@@ -343,6 +362,8 @@ is_secret_dir() {
   shopt -s nocasematch
   case "$1" in
     */.ssh|*/.aws|*/.docker|*/.gem|*/.config/gh|*/.hq/secrets-cache) r=0 ;;
+    # agent machine credentials and host keys.
+    */.hq-agent) r=0 ;;
   esac
   [ "$nc" -eq 1 ] || shopt -u nocasematch
   return $r
@@ -359,6 +380,8 @@ is_cred_dir() {
   shopt -s nocasematch
   case "$p" in
     */.ssh|*/.ssh/*|*/.aws|*/.aws/*|*/.docker|*/.docker/*|*/.gem|*/.gem/*|*/.config|*/.config/gh|*/.config/gh/*|*/.hq|*/.hq/secrets-cache|*/.hq/secrets-cache/*) r=0 ;;
+    # hq sign-in state can sit in any folder under .hq; agent credentials.
+    */.hq/*|*/.hq-agent|*/.hq-agent/*) r=0 ;;
   esac
   [ "$nc" -eq 1 ] || shopt -u nocasematch
   return $r
@@ -722,7 +745,7 @@ fi
 #     and no component of it is a symlink, so realpath would return it
 #     unchanged.
 
-CRED_WORD_RE='npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh/hosts|\.env|credentials|secrets-cache'
+CRED_WORD_RE='npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh/hosts|\.env|credentials|secrets-cache|cognito-tokens|deploy-passwords|machine-creds|host-key'
 # Also wake for home references and recursive readers: `grep -r token ~`
 # reaches credential files without naming one.
 PREFILTER_RE="${CRED_WORD_RE}|identity|config\\.json|hosts\\.y|(^|[^a-z])(cd|pushd)([^a-z]|$)|[*?[{]|~|home|(^|[^a-z])(rg|ag|ack|rsync|scp)([^a-z]|$)|(^|[[:space:]])-[A-Za-z]*r|--recursive|--archive|(xargs|parallel|-exec|-ok).*git.*(show|cat-file|archive)|cat-file|alias\\.|git[^;&|]*[[:space:]](archive|grep)([[:space:]]|$)|(^|[^a-z])read([^a-z]|$).*git|git[^;&|]*[[:space:]]-L|git[^;&|]*[[:space:]](show|diff|difftool|format-patch|diff-tree|diff-index|diff-files|fast-export|reflog|stash|bundle)([[:space:]]|$)|git[^;&|]*[[:space:]](log|whatchanged)[^;&|]*[[:space:]]-(p|u|U|c|-patch|-unified|-cc|-word-diff|-color-words)|git[^;&|]*[[:space:]](log|show|diff|whatchanged)([[:space:]]+-[^[:space:];&|]*)*[[:space:]]+([^-[:space:];&|:][^[:space:];&|:]*([[:space:];&|]|$)|:)"
@@ -2428,7 +2451,7 @@ function enc(x) { gsub(/\n/, "\003", x); gsub(/\t/, " ", x); return x }
 function credword(x,  y) {
   y = tolower(x)
   gsub(/["'\\]/, "", y)
-  return (y ~ /npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh\/hosts|\.env|credentials|secrets-cache/)
+  return (y ~ /npmrc|netrc|pypirc|yarnrc|git-credentials|\.gem|\.docker|\.aws|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|gh\/hosts|\.env|credentials|secrets-cache|cognito-tokens|deploy-passwords|machine-creds|host-key/)
 }
 function err(m) { print "E\tf-\to-\tx" m; failed = 1 }
 function emit_s(inner, kind) {
@@ -4153,6 +4176,8 @@ is_interpreter() {
 # settings.env are never followed by a quote (feedback 166f01a7).
 CODE_CRED_RE='(^|[^A-Za-z0-9_.$])\.env([^A-Za-z0-9_]|$)|npmrc|netrc|pypirc|yarnrc|git-credentials|\.aws([^A-Za-z0-9_]|$)|\.ssh([^A-Za-z0-9_]|$)|id_(rsa|dsa|ecdsa|ed25519)([^.A-Za-z0-9_]|$)|\.docker/config|gh/hosts|\.gem/credentials'
 CODE_CRED_RE+='|[A-Za-z0-9_-]\.env\\?["'"'"'`]|\.envrc([^A-Za-z0-9_]|$)'
+# hq sign-in and deploy state, and agent machine credentials.
+CODE_CRED_RE+='|cognito-tokens\.json|deploy-passwords\.json|machine-creds\.json|\.hq-agent/([^/[:space:]]+/)?host-key([^.]|$|\.($|[^p]|p$|p[^u]|pu$|pu[^b]|pub[.A-Za-z0-9_~-]))'
 
 # subst_code_check <word...> <command>: code that comes from a $(...) or
 # backtick (sh -c "$(cat <<'EOF' ... EOF)", eval "$(...)") runs whatever the
@@ -6461,14 +6486,20 @@ analyze_simple() {
       ;;
     find)
       # The starting paths (after -H, -L, -P, -D <x>, -O<n>); . when none.
-      local f_start=()
+      local f_start=() f_cred=0
       k=$a
       while [ $k -lt $e ]; do
         case "${CW[$k]}" in -H|-L|-P|-O*) k=$((k + 1)) ;; -D) k=$((k + 2)) ;; *) break ;; esac
       done
       while [ $k -lt $e ]; do
         case "${CW[$k]}" in -*|'('|')'|'!'|,) break ;; esac
-        f_start+=("${CW[$k]}"); k=$((k + 1))
+        f_start+=("${CW[$k]}")
+        # A starting folder that holds credentials (not HOME or above it).
+        resolve_dir "${CW[$k]}" "${CF[$k]}" "$CUR_CWD"
+        if [ -n "$NP" ] && [ "$NP" != / ] && [ "$NP" != "$H" ] && is_cred_dir "$NP"; then
+          case "$H/" in "$NP"/*) ;; *) f_cred=1 ;; esac
+        fi
+        k=$((k + 1))
       done
       [ ${#f_start[@]} -gt 0 ] || f_start=(.)
       for ((k = a; k < e; k++)); do
@@ -6477,6 +6508,9 @@ analyze_simple() {
             fed_git_read $((k + 1)) "$e" "{}" 0 "find -exec" "${f_start[@]}"
             if [ $((k + 1)) -lt $e ] && [ "$CRED_ANY" -eq 1 ] && { lc_word "${CW[$((k + 1))]##*/}"; ! { cg_trusted_word "${CW[$((k + 1))]}" && is_safe_cmd "$LCW"; }; }; then
               block "find -exec in a command line that names a credential file"
+            fi
+            if [ $((k + 1)) -lt $e ] && [ "$f_cred" -eq 1 ] && { lc_word "${CW[$((k + 1))]##*/}"; ! { cg_trusted_word "${CW[$((k + 1))]}" && is_safe_cmd "$LCW"; }; }; then
+              block "find -exec under a directory that holds credentials"
             fi
             local fe
             for ((fe = k + 1; fe < e; fe++)); do
@@ -6601,6 +6635,16 @@ analyze_simple() {
             [ "$cmd" = gh ] && td_next=1; check_generic "$tk" $((tk + 1)) "$CUR_CWD"; continue ;;
         esac
         case "$tw" in -*) ;; *) pos=$((pos + 1)) ;; esac
+        # gh api <endpoint>: the word right after api is a REST path or
+        # GraphQL name sent to the GitHub API, never a file gh opens, so a
+        # computed run or job id inside it
+        # (`gh api repos/o/r/actions/runs/$(...)/jobs`) passes. The
+        # substitution's own script is still analyzed as a command, and the
+        # files gh api reads (--input, -F k=@file) are other words that keep
+        # the operand check.
+        if [ "$cmd" = gh ] && [ "$sub1" = api ] && [ "$tk" -eq $((a + 1)) ]; then
+          case "$tw" in -*|@*) ;; *) continue ;; esac
+        fi
         if [ "$tw" = $'\001' ]; then
           case "${CF[$tk]}" in *s*)
             # hq dm send <recipient> <message>: the second word after send.

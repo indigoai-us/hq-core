@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 HOOK_LIB="$ROOT/core/scripts/hook-lib.sh"
 BRIDGE_HEALTH="$ROOT/.claude/hooks/check-claude-desktop-bridge-health.sh"
-CODEX_ADAPTER_SRC="$ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
-GROK_ADAPTER_SRC="$ROOT/.grok/hooks/hq-grok-hook-adapter.sh"
+CODEX_ADAPTER_SRC="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
+GROK_ADAPTER_SRC="$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh"
 GATE_SRC="$ROOT/.claude/hooks/hook-gate.sh"
 
 fail() {

@@ -372,6 +372,8 @@ done
 DISPATCH_HQ="$OUTSIDE/dispatch-hq"
 mkdir -p "$DISPATCH_HQ"
 cp -R "$ROOT/.claude" "$ROOT/core" "$DISPATCH_HQ/"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$DISPATCH_HQ/.claude/hooks/master-hook.sh"
+chmod +x "$DISPATCH_HQ/.claude/hooks/master-hook.sh"
 mkdir -p "$DISPATCH_HQ/companies/indigo/settings" "$DISPATCH_HQ/companies/otherco/settings" \
   "$DISPATCH_HQ/workspace/sessions/sess-bound"
 cp "$TMP/companies/manifest.yaml" "$DISPATCH_HQ/companies/manifest.yaml"

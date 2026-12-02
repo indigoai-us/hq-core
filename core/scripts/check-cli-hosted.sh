@@ -113,6 +113,8 @@ is_explicitly_allowed_cli_source() {
     # Settings healer queries an optional offline capability; it does not forward
     # its implementation to the CLI and retains bash when the probe is absent.
     core/scripts/restore-hook-settings.sh) return 0 ;;
+    # Upgrade migrator rewrites retired script paths in personal/ and companies/*/ to `hq core` text.
+    core/scripts/migrate-retired-core-callers.mjs) return 0 ;;
     *) return 1 ;;
   esac
 }

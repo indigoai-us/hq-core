@@ -134,7 +134,9 @@ while read -r rel _; do
   fi
   sum="$(sha256_of "$file")"
   [ -n "$sum" ] || continue
-  if ! printf '%s\n' "$RETIRED" | grep -qxF "$rel $sum"; then
+  # Here-string, not a pipe: under pipefail, grep -q exits on the first match
+  # and the writer can die of SIGPIPE, which turns a match into a miss.
+  if ! grep -qxF "$rel $sum" <<<"$RETIRED"; then
     echo "remove-retired-core-hooks: kept $rel (local edits; HQ no longer runs it, delete it by hand)" >&2
     continue
   fi

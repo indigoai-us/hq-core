@@ -50,22 +50,11 @@ NON_EXECUTING_REFERENCE_ALLOWLIST = {
     # startwork-context.test.sh only compares the printed worktree.sh command
     # text from `startwork-context.sh edit-target`; it never runs worktree.sh.
     ("core/scripts/tests/startwork-context.test.sh", "worktree.sh"),
-    # US-044: the former shell job runner, kept as a test fixture. It runs only
-    # from hq-job-run, hq-job-run-approval-mode, personal-job-oncalendar,
-    # outpost-job-failure-alerts and hq-job-alerts tests, which pr-checks runs
-    # in outpost-instance-token-argv after the pinned hq CLI install.
-    ("core/scripts/tests/fixtures/legacy-job-run.sh", "hq-job-notify.sh"),
     # Copies worktree.sh into a throwaway HQ root and runs it against a stub
     # `hq` that only records --source; it never reaches the real CLI.
     ("core/scripts/tests/worktree-relative-source.test.sh", "worktree.sh"),
     # US-043: the caller-rewrite test feeds helper paths to the rewriter as
     # text and checks the rewritten text; it never runs a helper.
-    ("core/scripts/tests/rewrite-core-callers.test.mjs", "audit-log.sh"),
-    ("core/scripts/tests/rewrite-core-callers.test.mjs", "generate-workers-registry.sh"),
-    ("core/scripts/tests/rewrite-core-callers.test.mjs", "hq-dm-bind.sh"),
-    ("core/scripts/tests/rewrite-core-callers.test.mjs", "hq-pin.sh"),
-    ("core/scripts/tests/rewrite-core-callers.test.mjs", "read-policy-frontmatter.sh"),
-    ("core/scripts/tests/rewrite-core-callers.test.mjs", "rebuild-threads-index.sh"),
     ("core/scripts/tests/rewrite-core-callers.test.mjs", "refresh-vault-access.sh"),
     ("core/scripts/tests/rewrite-core-callers.test.mjs", "worktree.sh"),
 }
@@ -73,22 +62,11 @@ NON_EXECUTING_REFERENCE_ALLOWLIST = {
 # This test's own allowlist contains forwarder names as Python metadata. The
 # analyzer does not execute those scripts, so account for those references too.
 ANALYZER_METADATA_ALLOWLIST = {
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "archive-old-threads.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "hq-status-summary.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "rebuild-orchestrator-index.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "rebuild-threads-index.sh"),
     ("core/scripts/tests/forwarder-ci-contract.test.sh", "qmd-reindex-bg.sh"),
-    # Named by the legacy-job-run.sh fixture entry above.
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "hq-job-notify.sh"),
     # Named in references_forwarder()'s docstring as the worked example of the
     # suffix false positive it exists to prevent. Prose, not execution.
     ("core/scripts/tests/forwarder-ci-contract.test.sh", "worktree.sh"),
     # Named by the rewrite-core-callers.test.mjs allowlist entries above.
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "audit-log.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "generate-workers-registry.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "hq-dm-bind.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "hq-pin.sh"),
-    ("core/scripts/tests/forwarder-ci-contract.test.sh", "read-policy-frontmatter.sh"),
     ("core/scripts/tests/forwarder-ci-contract.test.sh", "refresh-vault-access.sh"),
 }
 ALLOWLISTED_REFERENCES = (

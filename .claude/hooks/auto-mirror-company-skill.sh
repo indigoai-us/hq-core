@@ -72,10 +72,13 @@ PREFIX=$(cd "$PROJECT_DIR" && yq -r ".companies.\"$CO\".prefix // \"\"" companie
 [ "$PREFIX" = "null" ] && PREFIX=""
 
 if [[ -z "$PREFIX" ]]; then
-  HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)"
+  HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null || true)}"
   export HQ_CLI_BIN
-  FLAG_READER="$HOOK_ROOT/.claude/hooks/auto-mirror-company-skill-flag.cjs"
-  FLAG_ENABLED="$(node "$FLAG_READER")" || FLAG_ENABLED=false
+  FLAG_READER="$HOOK_ROOT/core/scripts/setup-path-flag.cjs"
+  FLAG_ENABLED=false
+  if command -v node >/dev/null 2>&1 && [[ -f "$FLAG_READER" ]]; then
+    FLAG_ENABLED="$(node "$FLAG_READER" --key hooks.company-skill-slug-fallback --default false --require-company-uid --context 'HQ company skill mirror')" || FLAG_ENABLED=false
+  fi
   if [[ "$FLAG_ENABLED" != "true" ]]; then
     echo "auto-mirror: no prefix in manifest for company '$CO' — skipping mirror for $REL" >&2
     exit 0

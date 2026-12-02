@@ -1,0 +1,1 @@
+- Flipped the remaining 27 retiring manifest entries (26 deprecated CLI commands and daemon op policy.index) in core/functions.yaml from retiring to removed.

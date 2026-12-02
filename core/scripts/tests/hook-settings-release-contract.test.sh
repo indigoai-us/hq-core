@@ -77,13 +77,9 @@ for matcher in Write Edit MultiEdit; do
   dup="$(jq '[.hooks.PostToolUse[]? | .hooks[] | select(.command | contains("/.claude/hooks/reindex.sh"))] | length' "$SETTINGS")"
   [ "$dup" -eq 0 ] || fail "settings.json must not also register reindex.sh (got $dup)"
 done
-for runtime_wiring in "$SETTINGS" "$CODEX_ADAPTER" "$GROK_ADAPTER"; do
+for runtime_wiring in "$SETTINGS" "$CODEX_CONFIG"; do
   grep -Fq 'auto-mirror-company-skill' "$runtime_wiring" \
     && fail "legacy company-skill mirror remains wired in ${runtime_wiring#$ROOT/}"
-done
-for adapter in "$CODEX_ADAPTER" "$GROK_ADAPTER"; do
-  grep -Fq 'hqad_iter_settings' "$adapter" \
-    || fail "${adapter#$ROOT/} does not dispatch the canonical settings hook list"
 done
 pass "all runtimes inherit canonical reindexing without the legacy prefix mirror"
 

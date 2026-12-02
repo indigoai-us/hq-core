@@ -298,7 +298,7 @@ cp "$SRC_ROOT/core/schemas/"*.json "$FIXTURE/core/schemas/"
 cp "$SESSION_SH" "$FIXTURE/core/scripts/"
 cp -R "$SRC_ROOT/core/scripts/lib" "$FIXTURE/core/scripts/lib"
 cp "$SRC_ROOT/core/scripts/hq-session.sh" "$FIXTURE/core/scripts/"
-cp "$SRC_ROOT/.claude/hooks/master-hook.sh" "$FIXTURE/.claude/hooks/"
+cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$FIXTURE/.claude/hooks/"
 cp "$SRC_ROOT/.claude/hooks/hook-timeout-probe.sh" "$FIXTURE/.claude/hooks/"
 cp "$SRC_ROOT/core/knowledge/public/hq-core/channel-writing-formats.md" \
   "$FIXTURE/core/knowledge/public/hq-core/" 2>/dev/null || \
@@ -333,7 +333,7 @@ STUBEOF
 chmod +x "$STUB/claude"
 
 set +e
-( cd "$FIXTURE" && PATH="$STUB:$PATH" HQ_AGENT_WORKDIR="$FIXTURE" \
+( cd "$FIXTURE" && PATH="$STUB:$PATH" HQ_AGENT_WORKDIR="$FIXTURE" HQ_HOOK_BIN="$FIXTURE/.claude/hooks/master-hook.sh" \
   bash core/scripts/hq-agent-session.sh < "$REQ" > "$TMP/engine.out" 2> "$TMP/engine.err" )
 rc=$?
 set -e
@@ -353,7 +353,7 @@ exit 1
 STUBEOF
 chmod +x "$STUB/claude"
 set +e
-( cd "$FIXTURE" && PATH="$STUB:$PATH" HQ_AGENT_WORKDIR="$FIXTURE" \
+( cd "$FIXTURE" && PATH="$STUB:$PATH" HQ_AGENT_WORKDIR="$FIXTURE" HQ_HOOK_BIN="$FIXTURE/.claude/hooks/master-hook.sh" \
   bash core/scripts/hq-agent-session.sh < "$REQ" > "$TMP/engine.out" 2> "$TMP/engine.err" )
 rc=$?
 set -e

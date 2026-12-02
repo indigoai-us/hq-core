@@ -61,8 +61,8 @@ if printf '%s' "$warning" | grep >/dev/null -F 'token-must-not-leak'; then
 fi
 
 if grep -Eq '\[ -x "\$script" \] \|\| return 0' \
-  "$ROOT/.codex/hooks/hq-codex-hook-adapter.sh" \
-  "$ROOT/.grok/hooks/hq-grok-hook-adapter.sh"; then
+  "$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh" \
+  "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh"; then
   fail "runtime adapter still silently skips a non-executable hook before recovery"
 fi
 

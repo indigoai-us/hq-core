@@ -227,12 +227,12 @@ if [ -z "$HQ_BIN" ]; then
   printf '%s\n' 'Work Mesh reconcile skipped: hq CLI not found on PATH.' >&2
   rm -f -- "$OBS_FILE" 2>/dev/null || true
 else
-  flag_reader="$ROOT/.claude/hooks/work-mesh-daemon-not-loaded-flag.cjs"
+  flag_reader="$ROOT/core/scripts/setup-path-flag.cjs"
   daemon_warning_enabled=false
   if [[ -n "${HQ_FLAGS_API_URL:-}" \
     && "${HQ_COMPANY_UID:-}" =~ ^cmp_[A-Za-z0-9]{3,128}$ ]] \
     && command -v node >/dev/null 2>&1 && [[ -f "$flag_reader" ]]; then
-    daemon_warning_enabled="$(HQ_CLI_BIN="$HQ_BIN" node "$flag_reader")" || daemon_warning_enabled=false
+    daemon_warning_enabled="$(HQ_CLI_BIN="$HQ_BIN" node "$flag_reader" --key hooks.work-mesh-daemon-not-loaded-warning --default false --require-company-uid --context 'HQ work mesh daemon warning')" || daemon_warning_enabled=false
   fi
   if [ "$daemon_warning_enabled" = "true" ]; then
     # Status only reads the installed service and its live state. Keep this hook

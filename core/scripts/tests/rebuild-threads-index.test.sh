@@ -2,8 +2,7 @@
 # Regression test: changeset sidecars must not be indexed as thread records.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRIPT="$ROOT/core/scripts/rebuild-threads-index.sh"
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -25,7 +24,7 @@ for n in $(seq -w 1 16); do
     > "$THREADS/T-$n.changeset.json"
 done
 
-HQ_ROOT="$TMP" bash "$SCRIPT" --both >/dev/null
+hq core --hq-root "$TMP" rebuild-index threads --both >/dev/null
 INDEX="$THREADS/INDEX.md"
 RECENT="$THREADS/recent.md"
 
@@ -54,7 +53,7 @@ done
 
 # A non-zero status here is the regression: the forwarder/CLI path must finish
 # --both and leave a complete 15-row recent index behind.
-HQ_ROOT="$LARGE_ROOT" bash "$SCRIPT" --both >/dev/null
+hq core --hq-root "$LARGE_ROOT" rebuild-index threads --both >/dev/null
 LARGE_RECENT="$LARGE_THREADS/recent.md"
 [[ -f "$LARGE_RECENT" ]] || fail "large recent.md was not written"
 assert_eq "large recent rows capped at 15" "15" "$(grep -c '^| T-large-' "$LARGE_RECENT" || true)"

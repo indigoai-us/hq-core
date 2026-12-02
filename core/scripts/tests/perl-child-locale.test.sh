@@ -236,23 +236,29 @@ HQ_CHECKPOINT_FIND_TIMEOUT=@SECS@ bash '$FX/core/scripts/checkpoint-recent-auto.
     "$TMP/fakebin-report/find" "$TMP/fakebin-sleep/find"
 
   # bench-runtime.sh bench_runtime_dispatch (claude runtime): the entrypoint is a
-  # fake master-hook that reports its locale on stdout (or sleeps).
-  mkdir -p "$FX/core/scripts/lib" "$TMP/benchroot-report-$MODE/.claude/hooks" "$TMP/benchroot-sleep-$MODE/.claude/hooks"
+  # fake hq-hook on PATH that reports its locale on stdout (or sleeps).
+  mkdir -p "$FX/core/scripts/lib" "$TMP/benchroot-$MODE" "$TMP/fakebin-report" "$TMP/fakebin-sleep"
   cp "$ROOT/core/scripts/lib/bench-runtime.sh" "$FX/core/scripts/lib/bench-runtime.sh"
-  cp "$REPORT" "$TMP/benchroot-report-$MODE/.claude/hooks/master-hook.sh"
-  cp "$SLEEPER" "$TMP/benchroot-sleep-$MODE/.claude/hooks/master-hook.sh"
+  cp "$REPORT" "$TMP/fakebin-report/hq-hook"
+  cp "$SLEEPER" "$TMP/fakebin-sleep/hq-hook"
   add_wrapper "bench-runtime.sh bench_runtime_dispatch" \
-    ". '$FX/core/scripts/lib/bench-runtime.sh'
-bench_runtime_dispatch claude '@CMD@' PreToolUse '{}' '$TMP/bench.out' '$TMP/bench.err' '$TMP' @SECS@ || true
+    "PATH='@CMDDIR@':\"$PATH\"
+. '$FX/core/scripts/lib/bench-runtime.sh'
+bench_runtime_dispatch claude '$TMP/benchroot-$MODE' PreToolUse '{}' '$TMP/bench.out' '$TMP/bench.err' '$TMP' @SECS@ || true
 cat '$TMP/bench.out'" \
-    "$TMP/benchroot-report-$MODE" "$TMP/benchroot-sleep-$MODE"
+    "$TMP/fakebin-report/hq-hook" "$TMP/fakebin-sleep/hq-hook"
 
   # master-hook.sh perl fallback, end to end. The registry hook is the child.
   local MR="$TMP/mhroot-$MODE"
   mkdir -p "$MR/.claude/hooks" "$MR/core/scripts/lib"
-  for f in master-hook.sh hook-gate.sh hook-timeout-probe.sh; do
-    cp "$ROOT/.claude/hooks/$f" "$MR/.claude/hooks/$f"
+  for f in hook-gate.sh hook-timeout-probe.sh; do
+    if [ -f "$ROOT/.claude/hooks/$f" ]; then
+      cp "$ROOT/.claude/hooks/$f" "$MR/.claude/hooks/$f"
+    else
+      cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/$f" "$MR/.claude/hooks/$f"
+    fi
   done
+  cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$MR/.claude/hooks/master-hook.sh"
   cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$MR/core/scripts/lib/"
   [ "$MODE" = lib ] && [ -f "$LIB_SRC" ] && cp "$LIB_SRC" "$MR/core/scripts/lib/"
   cat >"$MR/.claude/hooks/locale-probe.sh" <<SH
@@ -273,34 +279,6 @@ HQ_HOOK_TIMEOUT_SENTRY=0 CLAUDE_PROJECT_DIR='$MR' '$BASH_BIN' '$MR/.claude/hooks
 cat '$TMP/mh.out' 2>/dev/null || echo 'probe-did-not-run'" \
     locale-probe.sh sleeper-hook.sh
 
-  # 40-skill-command-script.sh, end to end. The hook runs from a copy under the
-  # fixture root, so its script-relative lib lookup is the one under test.
-  local SR="$TMP/skillroot-$MODE" b SKILL_BASH=""
-  mkdir -p "$SR/core/scripts/lib" "$SR/core/hooks/UserPromptSubmit" "$SR/core/skills/loc" "$SR/core/skills/slow" \
-    "$SR/.codex/hooks" "$SR/workspace/sessions" "$SR/personal/skills" "$SR/companies" "$SR/.claude/skills"
-  cp "$ROOT/core/scripts/hook-lib.sh" "$SR/core/scripts/hook-lib.sh"
-  cp "$ROOT/core/scripts/lib/session-scope-capability.sh" "$SR/core/scripts/lib/"
-  [ "$MODE" = lib ] && [ -f "$LIB_SRC" ] && cp "$LIB_SRC" "$SR/core/scripts/lib/"
-  cp "$ROOT/core/hooks/UserPromptSubmit/40-skill-command-script.sh" "$SR/core/hooks/UserPromptSubmit/"
-  printf '%s\n' 'process.stdout.write("true")' >"$SR/.codex/hooks/codex-explicit-path-flag.cjs"
-  printf '%s\n' 'if [ "${LC_ALL+set}" = set ]; then echo "LC_ALL=[$LC_ALL]"; else echo "LC_ALL=unset"; fi' >"$SR/core/skills/loc/command.sh"
-  printf '%s\n' 'exec sleep 30' >"$SR/core/skills/slow/command.sh"
-  chmod +x "$SR/core/skills/loc/command.sh" "$SR/core/skills/slow/command.sh"
-  jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"s-loc",prompt:"/loc"}' >"$TMP/skill-loc.payload"
-  jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"s-loc",prompt:"/slow"}' >"$TMP/skill-slow.payload"
-  # The hook trips `set -u` on an empty array under bash 3.2 (macOS /bin/bash),
-  # independent of this fix, so run it with a bash >= 4 when one is installed.
-  for b in "$BASH_BIN" /opt/homebrew/bin/bash /usr/local/bin/bash; do
-    [ -x "$b" ] || continue
-    if "$b" -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then SKILL_BASH="$b"; break; fi
-  done
-  if [ -n "$SKILL_BASH" ]; then
-    add_wrapper "40-skill-command-script.sh perl bound" \
-      "HQ_ROOT='$SR' HQ_SKILL_COMMAND_TIMEOUT=@SECS@ '$SKILL_BASH' '$SR/core/hooks/UserPromptSubmit/40-skill-command-script.sh' <'@CMD@' | jq -r '.systemMessage // \"no-systemMessage\"' | grep -o 'LC_ALL=[^ ]*' | head -1" \
-      "$TMP/skill-loc.payload" "$TMP/skill-slow.payload"
-  else
-    echo "skip 40-skill-command-script.sh: needs bash >= 4 (the hook fails under bash 3.2 before this change too)"
-  fi
 }
 
 exercise lib

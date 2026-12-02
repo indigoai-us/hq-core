@@ -54,8 +54,8 @@ SESSION_END="$REPO_ROOT/core/hooks/SessionEnd/35-work-mesh-session-end.sh"
 TOOL_WRITES="$REPO_ROOT/core/hooks/PostToolUse/35-work-mesh-tool-writes.sh"
 ENQUEUE_LIB="$REPO_ROOT/core/scripts/lib/work-mesh-enqueue.sh"
 CLI_ENQUEUE="/home/yousuf/hq/repos/private/hq-cli-wt-work-mesh-live/assets/scaffold/core/scripts/lib/work-mesh-enqueue.sh"
-CODEX_ADAPTER="$REPO_ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
-GROK_ADAPTER="$REPO_ROOT/.grok/hooks/hq-grok-hook-adapter.sh"
+CODEX_ADAPTER="$REPO_ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
+GROK_ADAPTER="$REPO_ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh"
 
 PASS=0
 FAIL=0

@@ -63,7 +63,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 HOOK="$ROOT/.claude/hooks/block-credential-file-read.sh"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 
 pass=0
 fail=0
@@ -1004,6 +1004,65 @@ bash_case 2 "recursive grep of the secrets cache" 'grep -r KEY ~/.hq/secrets-cac
 bash_case 2 "secrets cache glob" 'cat ~/.hq/secrets-cache/*/*'
 bash_case 0 "listing the secrets cache" 'ls ~/.hq/secrets-cache'
 bash_case 0 "test -f on a secrets cache file" 'test -f ~/.hq/secrets-cache/indigo/API_KEY && echo exists'
+# 5. hq sign-in, deploy and agent state files under ~/.hq and ~/.hq-agent
+mkdir -p "$FH/.hq/work-mesh/daemon" "$FH/.hq-agent/bot1"
+for f in .hq/cognito-tokens.json .hq/work-mesh/daemon/cognito-tokens.json .hq/deploy-passwords.json \
+  .hq-agent/machine-creds.json .hq-agent/host-key .hq-agent/bot1/machine-creds.json .hq-agent/bot1/host-key; do
+  printf '%s\n' "$CANARY" > "$FH/$f"
+done
+printf '{}\n' > "$FH/.hq/config.json"
+printf 'pub\n' > "$FH/.hq-agent/host-key.pub"
+read_case 2 "hq sign-in state" "$FH/.hq/cognito-tokens.json"
+read_case 2 "hq machine sign-in state" "$FH/.hq/work-mesh/daemon/cognito-tokens.json"
+read_case 2 "hq deploy passwords" "$FH/.hq/deploy-passwords.json"
+read_case 2 "agent machine creds" "$FH/.hq-agent/machine-creds.json"
+read_case 2 "agent host key" "$FH/.hq-agent/bot1/host-key"
+read_case 0 "hq config stays readable" "$FH/.hq/config.json"
+read_case 0 "agent host public key stays readable" "$FH/.hq-agent/host-key.pub"
+bash_case 2 "cat of hq sign-in state" 'cat ~/.hq/cognito-tokens.json'
+bash_case 2 "cat of hq sign-in state by absolute path" "cat $FH/.hq/cognito-tokens.json"
+bash_case 2 "jq of hq sign-in state via \$HOME" 'jq . $HOME/.hq/cognito-tokens.json'
+bash_case 2 "cat of hq machine sign-in state" 'cat ~/.hq/work-mesh/daemon/cognito-tokens.json'
+bash_case 2 "cat of a sign-in restore temp copy" 'cat ~/.hq/.cognito-tokens.json.restore.123'
+bash_case 2 "cat of a sign-in state backup" 'cat ~/.hq/cognito-tokens.json.bak'
+bash_case 2 "cat of hq deploy passwords" 'cat ~/.hq/deploy-passwords.json'
+bash_case 2 "cat of agent machine creds" 'cat ~/.hq-agent/machine-creds.json'
+bash_case 2 "cat of a named agent host key" 'cat ~/.hq-agent/bot1/host-key'
+bash_case 2 "python read of hq sign-in state" "python3 -c 'print(open(\"$FH/.hq/cognito-tokens.json\").read())'"
+bash_case 2 "interpreter env value names hq deploy passwords" "F=$FH/.hq/deploy-passwords.json python3 -c 'import os; print(open(os.environ[\"F\"]).read())'"
+bash_case 0 "python read of hq config stays allowed" "python3 -c 'print(open(\"$FH/.hq/config.json\").read())'"
+bash_case 0 "cat of hq config stays allowed" 'cat ~/.hq/config.json'
+bash_case 0 "jq of hq config stays allowed" 'jq . ~/.hq/config.json'
+bash_case 0 "cat of agent host public key stays allowed" 'cat ~/.hq-agent/host-key.pub'
+bash_case 0 "test -f on hq sign-in state" 'test -f ~/.hq/cognito-tokens.json && echo signed-in'
+# recursive and archive readers of the folders that hold them
+printf '{}\n' > "$FH/.hq-agent/kit.json"
+printf 'pub\n' > "$FH/.hq-agent/bot1/host-key.pub"
+for d in '~/.hq-agent' '~/.hq-agent/bot1' '~/.hq/work-mesh' '~/.hq/work-mesh/daemon'; do
+  bash_case 2 "tar of $d" "tar c $d"
+  bash_case 2 "zip -r of $d" "zip -r /tmp/z $d"
+  bash_case 2 "cp -r of $d" "cp -r $d /tmp/x"
+  bash_case 2 "rsync -a of $d" "rsync -a $d/ /tmp/x/"
+  bash_case 2 "grep -r in $d" "grep -r token $d"
+  bash_case 2 "rg in $d" "rg token $d"
+  bash_case 2 "find -exec cat in $d" "find $d -type f -exec cat {} +"
+done
+bash_case 0 "listing the agent folder" 'ls ~/.hq-agent'
+bash_case 0 "cat of the agent kit config" 'cat ~/.hq-agent/kit.json'
+# interpreter code and environment values naming a per-agent host key
+bash_case 2 "python reads a per-agent host key" "python3 -c 'print(open(\"$FH/.hq-agent/bot1/host-key\").read())'"
+bash_case 2 "node reads a per-agent host key" "node -e 'console.log(require(\"fs\").readFileSync(\"$FH/.hq-agent/bot1/host-key\",\"utf8\"))'"
+bash_case 2 "python heredoc reads a per-agent host key" "python3 <<'EOF'"$'\n'"print(open('$FH/.hq-agent/bot1/host-key').read())"$'\n'"EOF"
+bash_case 2 "env value names a per-agent host key" "K=$FH/.hq-agent/bot1/host-key python3 -c 'import os; print(open(os.environ[\"K\"]).read())'"
+bash_case 2 "python reads a host key backup" "python3 -c 'print(open(\"$FH/.hq-agent/host-key.bak\").read())'"
+bash_case 2 "python reads a per-agent host key editor copy" "python3 -c 'print(open(\"$FH/.hq-agent/bot1/host-key~\").read())'"
+bash_case 2 "python reads a host key .p name" "python3 -c 'print(open(\"$FH/.hq-agent/host-key.pem\").read())'"
+for n in host-key-old host-key_1 host-key2 host-key.pub.bak; do
+  bash_case 2 "python reads host key variant $n" "python3 -c 'print(open(\"$FH/.hq-agent/$n\").read())'"
+done
+bash_case 2 "python names a bare host key at the end of its code" "python3 -c 'import sys; open(sys.argv[1])' $FH/.hq-agent/host-key"
+bash_case 0 "python reads the agent host public key" "python3 -c 'print(open(\"$FH/.hq-agent/host-key.pub\").read())'"
+bash_case 0 "python reads a per-agent host public key" "python3 -c 'print(open(\"$FH/.hq-agent/bot1/host-key.pub\").read())'"
 # review: archivers, alias bodies, ~ after a glob character
 bash_case 2 "tar of ~/.hq" 'tar c ~/.hq'
 bash_case 2 "zip -r of ~/.hq" 'zip -r /tmp/z ~/.hq'
