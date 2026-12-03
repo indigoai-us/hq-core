@@ -126,19 +126,6 @@ entries:
     path_operands: options:--source
     note: |
       The wrapper captures CLI stdout and writes a worktree creation stamp after a successful call.
-  - path: core/scripts/outpost-jobs-reconcile.sh
-    command: jobs reconcile
-    kind: hybrid
-    root: live
-    interpreter: bash
-    min_cli: 5.292.0
-    state: forwarded
-    path_operands: none
-    note: |
-      US-043: hands the reconcile to hq core jobs reconcile once the installed
-      hq-cli writes units that start hq core job run (the script's
-      HQ_JOB_RECONCILE_NATIVE_MIN_CLI); an older or missing hq keeps the shell
-      body until US-044. 5.292.0 is the first release with the command.
   - path: core/scripts/startwork-context.sh
     command: work-mesh-bind-trusted
     kind: hybrid

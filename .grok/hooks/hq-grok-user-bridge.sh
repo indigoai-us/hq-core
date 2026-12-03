@@ -1,79 +1,138 @@
 #!/bin/bash
-# Hosts like Claude Code export BASH_ENV to a user profile; each non-interactive
-# bash on the hook path then pays nvm (~1-11s). Measured 2026-09-21 macOS:
-# adapter 18-32s, bridge 28s, master-hook 4.5s; with BASH_ENV=/dev/null: 4.0s / 3.5s.
 export BASH_ENV=/dev/null
 # hq-core: public
-# hq-grok-user-bridge.sh — user-global Grok hook bridge for HQ trees.
-#
-# Installed by `hq reindex` (hq-cli hook-trust step) into ~/.grok/hooks/ so HQ guards
-# enforce even when Grok fails to load project-scoped `.grok/hooks/*.json`
-# (observed on Grok Build 0.2.93: project hooks never appear in `grok inspect`,
-# while ~/.grok/hooks/ always does).
-#
-# Behavior:
-#   1. Prefer GROK_WORKSPACE_ROOT / CLAUDE_PROJECT_DIR if they contain an HQ tree.
-#   2. Else walk up from cwd looking for .grok/hooks/hq-grok-hook-adapter.sh
-#      next to a .claude/hooks/hook-gate.sh (HQ root signature).
-#   3. If found, exec the project adapter with the original stdin payload.
-#   4. If not found, fail-open (allow for PreToolUse; no-op for other events).
-set -uo pipefail
+# Managed by hq-cli (hq reindex / sync-core) — fail-closed user-global Grok hook bridge.
 
-INPUT_RAW="$(cat 2>/dev/null || echo '{}')"
-
-find_adapter() {
-  local cand walk base
-  for base in "${GROK_WORKSPACE_ROOT:-}" "${CLAUDE_PROJECT_DIR:-}"; do
-    [ -n "$base" ] || continue
-    cand="$base/.grok/hooks/hq-grok-hook-adapter.sh"
-    if [ -x "$cand" ] && [ -x "$base/.claude/hooks/hook-gate.sh" ]; then
-      printf '%s\n' "$cand"
-      return 0
-    fi
-  done
-
-  walk="$(pwd -P 2>/dev/null || pwd)"
-  while [ -n "$walk" ] && [ "$walk" != "/" ]; do
-    cand="$walk/.grok/hooks/hq-grok-hook-adapter.sh"
-    if [ -x "$cand" ] && [ -x "$walk/.claude/hooks/hook-gate.sh" ]; then
-      printf '%s\n' "$cand"
-      return 0
-    fi
-    walk="$(dirname "$walk")"
-  done
+_hq_is_root() {
+  [ -n "$1" ] || return 1
+  if [ -f "$1/core/core.yaml" ] && [ -f "$1/companies/manifest.yaml" ]; then
+    return 0
+  fi
+  if [ -f "$1/.grok/hooks/hq-grok-hook-adapter.sh" ] && [ -f "$1/.claude/hooks/hook-gate.sh" ]; then
+    return 0
+  fi
   return 1
 }
 
-ADAPTER="$(find_adapter || true)"
-if [ -n "${ADAPTER:-}" ] && [ -x "$ADAPTER" ]; then
-  # Propagate a STABLE session key to the adapter. Grok spawns a fresh
-  # `bash hq-hq-bridge.sh` per hook call, so THIS bridge process is short-lived
-  # and its own PID changes every call — but its PARENT ($PPID) is the
-  # long-lived Grok CLI process, stable for the whole session. The adapter's
-  # last-resort session id is `grok-${GROK_SESSION_ID:-$PPID}`; on the bridge
-  # path the adapter's $PPID is THIS bridge (per-call, unstable), which would
-  # give every call a different per-session debounce/dedupe key and defeat the
-  # policy-scan debounce on exactly the global-bridge path that carries the
-  # latency. Export the Grok parent PID as the fallback so consecutive bridge
-  # calls in one session share a key. A real session id in the payload/env
-  # still wins (adapter checks those first; we only set the fallback if unset).
-  export GROK_SESSION_ID="${GROK_SESSION_ID:-bridge-$PPID}"
-  # Do NOT use `exec` on the RHS of a pipeline — it does not replace this shell,
-  # so fall-through would emit a second allow after a deny.
-  set +e
-  printf '%s' "$INPUT_RAW" | "$ADAPTER"
-  st=$?
-  set -e
-  exit "$st"
+_hq_is_lifecycle() {
+  case "$1" in
+    Stop|StopCancelled|StopFailure|SessionStart|SessionEnd|SubagentStart|SubagentStop|Notification|PostToolUseFailure|PermissionDenied|PostCompact) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+HQ_ROOT=""
+for candidate in "${GROK_WORKSPACE_ROOT:-}" "${CLAUDE_PROJECT_DIR:-}"; do
+  if _hq_is_root "$candidate"; then
+    HQ_ROOT="$(cd "$candidate" 2>/dev/null && pwd -P)"
+    break
+  fi
+done
+
+if [ -z "$HQ_ROOT" ]; then
+  dir="$(pwd -P 2>/dev/null || pwd)"
+  while [ -n "$dir" ] && [ "$dir" != "/" ]; do
+    if _hq_is_root "$dir"; then
+      HQ_ROOT="$dir"
+      break
+    fi
+    parent="$(dirname "$dir")"
+    [ "$parent" != "$dir" ] || break
+    dir="$parent"
+  done
 fi
 
-# Outside HQ: allow PreToolUse, ignore everything else.
-EVENT="$(printf '%s' "$INPUT_RAW" | jq -r '.hookEventName // .hook_event_name // empty' 2>/dev/null || true)"
-case "$EVENT" in
-  PreToolUse|pre_tool_use|"")
-    # Empty event + tool payload still treated as PreToolUse by the adapter;
-    # outside HQ we only need a safe allow for blocking events.
-    echo '{"decision":"allow"}'
-    ;;
+if [ -z "$HQ_ROOT" ]; then
+  cat >/dev/null 2>&1 || true
+  exit 0
+fi
+
+ADAPTER="$HQ_ROOT/.grok/hooks/hq-grok-hook-adapter.sh"
+if [ -f "$ADAPTER" ]; then
+  exec /bin/bash "$ADAPTER"
+fi
+
+PAYLOAD="$(cat)"
+RAW_EVENT=""
+if command -v jq >/dev/null 2>&1; then
+  if [ -z "$PAYLOAD" ]; then
+    RAW_EVENT="${GROK_HOOK_EVENT:-}"
+  elif jq -e 'type == "object"' <<< "$PAYLOAD" >/dev/null 2>&1; then
+    # Payload hookEventName/hook_event_name first, ignore top-level .event, then
+    # GROK_HOOK_EVENT. Intentionally stricter than hq-grok-hook-adapter.sh: any
+    # payload carrying toolName/tool_name (unless already an explicit tool event)
+    # is forced to PreToolUse so GROK_HOOK_EVENT cannot downgrade a tool call.
+    RAW_EVENT="$(jq -r '((.hookEventName // .hook_event_name // "") | tostring) as $ev | if ($ev == "PostToolUse" or $ev == "post_tool_use" or $ev == "PostToolUseFailure" or $ev == "post_tool_use_failure" or $ev == "PermissionDenied" or $ev == "permission_denied" or $ev == "PreToolUse" or $ev == "pre_tool_use") then $ev elif (.toolName // .tool_name // null) != null then "PreToolUse" else $ev end' <<< "$PAYLOAD" 2>/dev/null || true)"
+    if [ -z "$RAW_EVENT" ]; then
+      RAW_EVENT="${GROK_HOOK_EVENT:-}"
+    fi
+  fi
+else
+  case "$PAYLOAD" in
+    *'"tool_name"'*|*'"toolName"'*) RAW_EVENT="PreToolUse" ;;
+    "") RAW_EVENT="${GROK_HOOK_EVENT:-}" ;;
+    *) RAW_EVENT="" ;;
+  esac
+fi
+
+case "$RAW_EVENT" in
+  PreToolUse|pre_tool_use) EVENT="PreToolUse" ;;
+  PostToolUse|post_tool_use) EVENT="PostToolUse" ;;
+  PostToolUseFailure|post_tool_use_failure) EVENT="PostToolUseFailure" ;;
+  PermissionDenied|permission_denied) EVENT="PermissionDenied" ;;
+  UserPromptSubmit|user_prompt_submit) EVENT="UserPromptSubmit" ;;
+  PreCompact|pre_compact) EVENT="PreCompact" ;;
+  PostCompact|post_compact) EVENT="PostCompact" ;;
+  Stop|stop) EVENT="Stop" ;;
+  StopCancelled|stop_cancelled) EVENT="StopCancelled" ;;
+  StopFailure|stop_failure) EVENT="StopFailure" ;;
+  SessionStart|session_start) EVENT="SessionStart" ;;
+  SessionEnd|session_end) EVENT="SessionEnd" ;;
+  SubagentStart|subagent_start) EVENT="SubagentStart" ;;
+  SubagentStop|subagent_stop) EVENT="SubagentStop" ;;
+  Notification|notification) EVENT="Notification" ;;
+  *) EVENT="" ;;
 esac
-exit 0
+
+if [ -n "$EVENT" ] && [ -z "${HQ_GROK_BRIDGE_STUB:-}" ]; then
+  BIN_DIR="${HOME:-}/.hq/bin/hq-hook/stable"
+  ENGINE=""
+  for c in "$BIN_DIR/hq-hook.app/Contents/MacOS/hq-hook" "$BIN_DIR/hq-hook" "$BIN_DIR/hq-hook.exe"; do
+    if [ -f "$c" ] && [ -x "$c" ]; then ENGINE="$c"; break; fi
+  done
+  if [ -n "$ENGINE" ]; then
+    export HQ_GROK_BRIDGE_STUB=1
+    TIMEOUT_SEC="${HQ_GROK_BRIDGE_TIMEOUT_SEC:-15}"
+    # Probe for GNU timeout (`timeout --version`) so Windows Git Bash does not
+    # accidentally invoke System32/timeout.exe with incompatible flags.
+    if command -v timeout >/dev/null 2>&1 && timeout --version >/dev/null 2>&1; then
+      timeout "${TIMEOUT_SEC}s" "$ENGINE" run --host grok "$EVENT" --hq-root "$HQ_ROOT" --in-hq-tree <<< "$PAYLOAD"
+      RC=$?
+    elif command -v perl >/dev/null 2>&1; then
+      LC_ALL=C perl -e 'my $t = shift; alarm $t; exec @ARGV or exit 127' "$TIMEOUT_SEC" "$ENGINE" run --host grok "$EVENT" --hq-root "$HQ_ROOT" --in-hq-tree <<< "$PAYLOAD"
+      RC=$?
+    else
+      "$ENGINE" run --host grok "$EVENT" --hq-root "$HQ_ROOT" --in-hq-tree <<< "$PAYLOAD"
+      RC=$?
+    fi
+    if [ "$RC" -eq 0 ]; then
+      exit 0
+    fi
+    if _hq_is_lifecycle "$EVENT"; then
+      # Preserve exit 2 from hq-hook (e.g. Stop checkpoint gate; note that CLI
+      # usage errors also exit 2 and pass through); map other non-0 exits
+      # (crashes, timeouts, exit 1) to 0 on lifecycle events.
+      if [ "$RC" -eq 2 ]; then
+        exit 2
+      fi
+      exit 0
+    fi
+    exit 2
+  fi
+fi
+
+echo "HQ grok hook adapter and hq-hook not found for ${EVENT:-unknown} in $HQ_ROOT; failing closed on guard events." >&2
+if _hq_is_lifecycle "$EVENT"; then
+  exit 0
+fi
+exit 2

@@ -1,0 +1,1 @@
+Removed core/scripts/outpost-jobs-reconcile.sh. Scheduled jobs on Outposts are reconciled by hq core jobs reconcile, which the hq daemon, the sync Stop hook and the Outpost reconcile timer already run. The company job installer no longer requires the script, and its shell-only tests are gone with it; the reconcile tests live with hq core jobs reconcile in hq-cli.
