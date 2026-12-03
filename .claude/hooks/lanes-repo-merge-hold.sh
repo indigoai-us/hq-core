@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Ask hq-cli to enforce the company-gated repo merge hold before Bash calls.
-# hq-cli intentionally treats every check error as allow; this shim does too,
-# with two exceptions that deny: a merge command too large to pass to hq, and
-# an hq that has no `hq runners hold check` command (an hq older than core's
-# requiresHqCli floor), because that hq can never report a hold.
+# Once a command looks like a merge, the shim fails closed: only an explicit
+# "no hold" answer from `hq runners hold check` allows it, that is exit 0 with
+# one JSON object that has ok:true and no check_error. A timeout, any other
+# exit code, a crash, an exit 0 that reports a check error or cannot be read,
+# an unreadable exit-3 response, a missing hq, no way to bound the check, or a
+# failed temp folder blocks the merge (indigo-safety-probe-timeout-fails-closed). Failures before the merge
+# prefilter (no jq, an unreadable payload) still allow, because they cannot
+# tell a merge from any other command.
 set -uo pipefail
 
 readonly HOOK_ID="lanes-repo-merge-hold"
@@ -54,7 +58,7 @@ case "$COMMAND_TEXT" in
     # One linear tr into grep. The stripped text is only tested, never
     # stored, so no second copy of a large command is held.
     if ! command -v tr >/dev/null 2>&1 || ! command -v grep >/dev/null 2>&1; then
-      allow_with_notice "quote prefilter could not run"
+      deny "$HOOK_ID: refused this command because the quote-split merge prefilter could not run (tr or grep is missing), so the merge hold could not be checked."
     fi
     # grep without -q reads the whole stream. grep -q under pipefail
     # returns 141 when tr is still writing, and this test would allow a
@@ -98,13 +102,42 @@ if [ "${word_pipe[0]:-1}" -eq 0 ] && [ "${word_pipe[1]:-0}" -eq 1 ]; then
 fi
 
 HQ_BIN="$(command -v hq 2>/dev/null || true)"
-[ -n "$HQ_BIN" ] || allow_with_notice "hq is unavailable"
+[ -n "$HQ_BIN" ] || deny "$HOOK_ID: refused merge because hq is unavailable and the merge hold could not be confirmed."
 
+# Bound the check at 5 s. GNU timeout (or gtimeout) when present; stock macOS
+# has neither, so fall back to perl's alarm, as check-hq-update.sh does
+# (hq-bash-no-gnu-coreutils-date-timeout). Perl's alarm does not reliably
+# interrupt exec'd children under Git Bash, which ships GNU timeout anyway.
+# With no way to bound the check, the merge is refused.
 TIMEOUT_BIN="$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || true)"
-[ -n "$TIMEOUT_BIN" ] || allow_with_notice "a bounded timeout command is unavailable"
+BOUND_WITH=""
+if [ -n "$TIMEOUT_BIN" ]; then
+  BOUND_WITH="timeout"
+elif command -v perl >/dev/null 2>&1; then
+  case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*|"") ;;
+    *) BOUND_WITH="perl" ;;
+  esac
+fi
+[ -n "$BOUND_WITH" ] || deny "$HOOK_ID: refused merge because a bounded timeout command is unavailable and the merge hold could not be confirmed."
+if [ "$BOUND_WITH" = perl ]; then
+  # shellcheck source=../../core/scripts/lib/perl-child-locale.sh
+  . "${BASH_SOURCE[0]%/*}/../../core/scripts/lib/perl-child-locale.sh" 2>/dev/null \
+    || hq_perl_spawn() { local p="$1"; shift; LC_ALL=C "${HQ_PERL_BIN:-perl}" -e "$p" "$@"; }
+fi
+
+# bounded_hold_check <hq> <args...>: runs hq for at most 5 s. A timeout ends as
+# 124 or 137 (GNU timeout, -k 1s) or 142 (SIGALRM from perl's alarm).
+bounded_hold_check() {
+  if [ "$BOUND_WITH" = timeout ]; then
+    "$TIMEOUT_BIN" -k 1s 5s "$@"
+  else
+    hq_perl_spawn 'alarm shift; exec { $ARGV[0] } @ARGV' 5 "$@"
+  fi
+}
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lanes-repo-merge-hold.XXXXXX" 2>/dev/null || true)"
-[ -n "$TMP" ] && [ -d "$TMP" ] || allow_with_notice "temporary output files could not be created"
+[ -n "$TMP" ] && [ -d "$TMP" ] || deny "$HOOK_ID: refused merge because temporary output files could not be created and the merge hold could not be confirmed."
 trap 'rm -rf "$TMP"' EXIT
 
 # Linux rejects any single exec argument over MAX_ARG_STRLEN (131072 bytes
@@ -241,11 +274,21 @@ fi
 status=0
 # Keep HQ_NO_UPDATE_CHECK on every bounded hq invocation: startup must not
 # trigger a global install while the five-second hook deadline is running.
-HQ_NO_UPDATE_CHECK=1 "$TIMEOUT_BIN" -k 1s 5s "$HQ_BIN" runners hold check \
+HQ_NO_UPDATE_CHECK=1 bounded_hold_check "$HQ_BIN" runners hold check \
   --command "$HOLD_COMMAND" --json >"$TMP/stdout" 2>"$TMP/stderr" || status=$?
 
 if [ "$status" -eq 0 ]; then
-  exit 0
+  # Exit 0 allows only a clear "no hold": hq-cli before 5.345.289 also exits 0
+  # with check_error when it could not check at all.
+  if jq -e -s '
+    length == 1
+    and (.[0] | type == "object")
+    and (.[0].ok == true)
+    and ((.[0].check_error // null) == null)
+  ' "$TMP/stdout" >/dev/null 2>&1; then
+    exit 0
+  fi
+  deny "$HOOK_ID: refused merge because hq runners hold check exited 0 without a clear no-hold answer (it reported a check error or its output could not be read), so the merge hold could not be confirmed."
 fi
 
 if [ "$status" -eq 3 ]; then
@@ -255,7 +298,7 @@ if [ "$status" -eq 3 ]; then
     and (.[0].ok == false)
     and (.[0].error | type == "string" and length > 0)
   ' "$TMP/stdout" >/dev/null 2>&1; then
-    allow_with_notice "hq runners hold check returned an invalid exit-3 response"
+    deny "$HOOK_ID: the merge check refused this command but its explanation could not be read. Check the merge hold before retrying."
   fi
 
   error="$(jq -r '.error' "$TMP/stdout")"
@@ -290,14 +333,18 @@ fi
 # report a hold, so allowing would turn every hold off without a word. Core's
 # requiresHqCli floor is above the release that added `hq runners`, so this
 # only happens on an hq older than core supports: deny and say how to fix it.
-# Only Commander's own wording counts, so a check that ran and then failed
-# still takes the fail-open path below.
+# Only Commander's own wording gets this upgrade hint; every other failure is
+# blocked below with its exit code.
 if [ "$status" -eq 1 ] \
   && LC_ALL=C command grep -Eq "^error: unknown command ['\"]?(runners|hold|check)['\"]?" "$TMP/stderr" 2>/dev/null; then
   deny "$HOOK_ID: this hq has no 'hq runners hold check' command, so the repo merge hold cannot be checked and the merge is blocked. Update hq to the version core requires (requiresHqCli in core/core.yaml), then run the merge again."
 fi
 
-# Every other error fails open by design to match hq-cli, which treats check
-# errors as allow. Capture child stderr so a timeout wrapper still produces
-# only one line.
-allow_with_notice "hq runners hold check did not confirm a hold (exit $status)"
+# Every other result fails closed (indigo-safety-probe-timeout-fails-closed):
+# a timeout (124, or 137 when timeout -k had to kill hq, or 142 from perl's
+# alarm), a crash, or any exit code other than 0 and 3 means the hold was not
+# checked.
+if [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || [ "$status" -eq 142 ]; then
+  deny "$HOOK_ID: refused merge because hq runners hold check timed out (exit $status) and the merge hold could not be confirmed. Run the merge again; if it keeps timing out, check hq with: hq runners hold check --command '<merge command>' --json."
+fi
+deny "$HOOK_ID: refused merge because hq runners hold check failed (exit $status) and the merge hold could not be confirmed. Run the merge again; if it keeps failing, check hq with: hq runners hold check --command '<merge command>' --json."

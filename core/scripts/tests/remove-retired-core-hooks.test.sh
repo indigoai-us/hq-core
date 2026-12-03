@@ -250,17 +250,7 @@ else
   fi
 fi
 
-# 11b. Retired Grok hook files carry released_sha256 so remove-retired-core-hooks.sh removes them.
-grok_missing=""
-# Read the paths once, then grep a here-string: piping into grep -q under
-# pipefail fails at random when the writer is killed by SIGPIPE.
-retired_paths="$(printf '%s\n' "$RETIRED_LIST" | awk '{print $1}')"
-for rel in .grok/hooks/hq-grok-hook-adapter.sh .grok/hooks/hq-grok-user-bridge.json \
-  .grok/hooks/hq-grok-user-bridge.sh .grok/hooks/hq-grok.json; do
-  grep -qxF "$rel" <<<"$retired_paths" || grok_missing="$grok_missing $rel"
-done
-[ -z "$grok_missing" ] && ok "retired .grok/hooks files are on the retired list with released_sha256" \
-  || fail "retired .grok/hooks list" "missing:$grok_missing"
+# 11b. (Retired Grok hook check removed: the .grok/hooks adapters are live again while hooks run through master-hook.sh.)
 
 # 12. The legacy Codex hook layer is on the retired list, and shipped .codex
 #     files are not.

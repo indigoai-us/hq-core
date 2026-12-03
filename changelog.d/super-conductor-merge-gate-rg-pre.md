@@ -1,0 +1,1 @@
+- super-conductor merge gate: an rg line with --pre or --pre-glob is no longer read as text only, so merge text in it gets the full merge check.

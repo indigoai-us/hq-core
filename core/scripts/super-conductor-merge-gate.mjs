@@ -83,7 +83,8 @@ const VALUE_FLAGS = new Set(['-R', '--repo', '--match-head-commit', '-b', '--bod
 // command word is a text command (or cd), there is no substitution,
 // subshell, redirection or brace group anywhere ($ ` ( ) < > { }), no alias,
 // function, exec, eval or source word, sed has no e or w flag or command,
-// awk has no system, getline or in-place, and printf has no -v. Anything
+// awk has no system, getline or in-place, printf has no -v, and rg has no
+// --pre or --pre-glob. Anything
 // else — a launcher such as env, sudo, timeout 60, hq secrets exec ... --,
 // a pipe into sh, a wrapper this list has never heard of — keeps the gate,
 // so unknown shapes fail closed.
@@ -108,6 +109,9 @@ function textOnlyCommand(text, parts) {
     if (name === 'sed' && tok.some((t) => /(^|[^a-z])e[a-z]*$/.test(t) || /\/[a-zA-Z0-9#]*[eEwW]/.test(t))) return false;
     if (name === 'awk' && /system|getline|inplace|(^|\s)-i/.test(parts[p])) return false;
     if (name === 'printf' && tok.includes('-v')) return false;
+    // rg --pre COMMAND (and --pre-glob, which only works with it) runs
+    // COMMAND on every file searched, so the text can be run.
+    if (name === 'rg' && tok.some((t) => /^--pre(-glob)?(=|$)/.test(t))) return false;
   }
   return true;
 }

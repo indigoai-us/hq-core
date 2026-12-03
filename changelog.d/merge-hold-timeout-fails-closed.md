@@ -1,0 +1,1 @@
+The repo merge-hold check now blocks a merge when hq cannot confirm whether a hold is set, for example when the check times out, fails, or answers without a clear "no hold". On a Mac without GNU `timeout`, the check is bounded with perl instead.

@@ -1847,7 +1847,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/super-conductor/SKILL.md",
-      "hash": "sha256:f1289bd20de8b2a799fed1707cecbbc9d3a06156b49c375b8f2b4b824fae7c6f",
+      "hash": "sha256:71c00e60eb70de3bb4af0f63a7b5f079a2011bec15fe1f22824643ffa5d97e4e",
       "duplicates": {
         "exact": [],
         "drifted": [],

@@ -118,6 +118,16 @@ out="$(gate sid-lane "awk -i inplace '{print \"gh pr merge 7 -R x/y --squash\"}'
 check "gawk in-place then sh is still gated (rc $rc, got: $out)" "$([[ $rc -eq 3 ]]; echo $?)"
 out="$(gate sid-lane "cat notes.txt | gh pr merge 7 -R x/y --squash")"; rc=$?
 check "a merge after a pipe from cat is still gated (rc $rc, got: $out)" "$([[ $rc -eq 3 ]]; echo $?)"
+# rg --pre COMMAND runs COMMAND on every file it searches, so a text-only line
+# can write merge text to a file (sed -i) and then run that file with rg.
+out="$(gate sid-lane "sed -i '1i gh pr merge 7 -R x/y --squash' run.sh; rg --pre sh . run.sh")"; rc=$?
+check "sed -i then rg --pre sh is still gated (rc $rc, got: $out)" "$([[ $rc -eq 3 ]]; echo $?)"
+out="$(gate sid-lane "sed -i '1i gh pr merge 7 -R x/y --squash' run.sh; rg --pre=bash . run.sh")"; rc=$?
+check "rg --pre=bash after a sed -i write is still gated (rc $rc, got: $out)" "$([[ $rc -eq 3 ]]; echo $?)"
+out="$(gate sid-lane "rg --pre-glob '*.sh' --pre sh 'gh pr merge 7 -R x/y --squash' run.sh")"; rc=$?
+check "rg --pre-glob with --pre naming the merge is still gated (rc $rc, got: $out)" "$([[ $rc -eq 3 ]]; echo $?)"
+out="$(gate sid-lane "rg -n 'gh pr merge' core/hooks && cd core && grep -rn 'gh pr merge' . && cat notes.txt")"; rc=$?
+check "rg, cd, grep and cat lines naming the merge stay text only (rc $rc, got: $out)" "$([[ $rc -eq 0 ]]; echo $?)"
 
 out="$(gate sid-lane "gh pr merge 7 -R x/y --squash")"; rc=$?
 check "a gated merge without --match-head-commit is refused (rc $rc, got: $out)" "$([[ $rc -eq 3 && "$out" == *match-head-commit* ]]; echo $?)"

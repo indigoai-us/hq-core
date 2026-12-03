@@ -1,0 +1,1 @@
+- Bind every named `/super-conductor` profile to a company-scoped project (`companies/<company>/projects/<slug>/`, defaulting to `sc-<name>`) in `super-conductor-registry.mjs`, `/super-conductor` Step 2c, and `hq-multiple-named-super-conductors` Rule 9 for multiplayer lane tracking and handoff.

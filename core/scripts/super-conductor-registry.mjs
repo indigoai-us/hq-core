@@ -17,14 +17,14 @@
 //       startup and resume: a named profile; the profile whose session or desk
 //       matches --session; or, with no name, the one active profile (confirm:
 //       true) or the list to pick from.
-//   create --answers <file|-> [--dry-run]
+//   create --answers <file|-> [--project <slug>] [--dry-run]
 //       write a new profile from questionnaire answers; refuses a taken name,
-//       link, file path, or a session another profile adopts.
+//       link, file path, project path, or a session another profile adopts.
 //   set <name> <dotted.key> <value>    value is JSON when it parses, else text
 //   add <name> <dotted.key> <value>... append to a list (no duplicates)
 //   remove <name> <dotted.key> <value>...
-//   bind <name> --link <id> [--desktop <local_id>] [--transcript <id>]
-//       record the conduct link and session after `hq runners link open`;
+//   bind <name> --link <id> [--desktop <local_id>] [--transcript <id>] [--project <slug>]
+//       record the conduct link, session, and project after `hq runners link open`;
 //       derives the runtime file paths from the link.
 //   paths <name>                       runtime files and the rendered prefs file
 //   render-prefs <name>                write <name>.prefs.yaml (base settings +
@@ -62,6 +62,7 @@ const CONDUCT = process.env.SC_CONDUCT_DIR || path.join(ROOT, 'workspace/reports
 const BASE_PREFS = process.env.SC_BASE_PREFS || path.join(ROOT, 'personal/settings/super-conductor.yaml');
 const CLAIMS = path.join(CONDUCT, 'super-conductor-claims.json');
 const NAME_RE = /^[a-z][a-z0-9-]{1,31}$/;
+const PROJECT_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,127}$/;
 const RESERVED = new Set(['base', 'default', 'all', 'none', 'prefs', 'claims']);
 
 function die(msg, code = 2) { process.stderr.write(`super-conductor-registry: ${msg}\n`); process.exit(code); }
@@ -235,6 +236,7 @@ export const QUESTIONS = [
     { label: 'On the decision queue (Recommended)', value: 'queue', description: 'Every open question from an adopted session is queued and asked with the rest.' },
     { label: 'In that session', value: 'stay_in_window', description: 'It stays in the session\'s own window; the conductor raises it only after it waits too long (follow-up asks how long, default 2 hours of work time).' }] },
   { key: 'scope.not_watching', header: 'Hands off', multiSelect: true, question: 'Which sessions or areas must it NOT watch?', options_from: 'other conductors\' scopes and open sidebar groups', hint: 'Items listed here are forwarded to their owner, never acted on.' },
+  { key: 'project', header: 'Project', multiSelect: false, question: 'Which company project should track this conductor\'s lanes and handoff state?', options_from: 'active projects in the bound company, plus "Create sc-<name> (Recommended)"', hint: 'Defaults to companies/<company>/projects/sc-<name>/ so teammates and Outpost agents can inspect or take over the conductor.' },
   { key: 'name', header: 'Name', multiSelect: false, question: 'What should this conductor be called? Lowercase, unique, for example "acme" or "acme-infra".', options_from: 'suggested names from the scope answer, minus names already used' },
 ];
 
@@ -247,6 +249,19 @@ function setPath(obj, dotted, value) {
   o[keys[keys.length - 1]] = value;
 }
 function getPath(obj, dotted) { return dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+
+export function buildProject(name, company, raw) {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  const rawSlug = obj ? obj.slug : (typeof raw === 'string' ? raw.trim() : '');
+  const slug = String(rawSlug || `sc-${name}`).trim();
+  if (!PROJECT_SLUG_RE.test(slug)) die(`invalid project slug '${slug}': lowercase letters, digits and dashes, 1-128 chars`);
+  const co = (obj && obj.company) || company || null;
+  if (co && !PROJECT_SLUG_RE.test(String(co))) die(`invalid project company '${co}'`);
+  const projPath = co ? `companies/${co}/projects/${slug}` : null;
+  const res = { company: co, slug, path: projPath };
+  if (obj && obj.shared === true) res.shared = true;
+  return res;
+}
 
 export function profileFromAnswers(a) {
   const name = String(a.name || '').trim();
@@ -264,6 +279,7 @@ export function profileFromAnswers(a) {
     company: a.company || null,
     companies: asList(a.companies || a.company),
     primary_for_companies: asList(a.primary_for_companies),
+    project: buildProject(name, a.company || asList(a.companies)[0] || null, a.project),
     link: null,
     link_kind: a.link_kind || 'lanes-link',
     session: { desktop: a.session?.desktop || null, transcript: a.session?.transcript || null },
@@ -325,10 +341,20 @@ export function problems(profiles, claims = readClaims()) {
   const errs = [];
   const seen = (label) => { const m = new Map(); return (key, who) => { if (!key) return; if (m.has(key) && m.get(key) !== who) errs.push(`${label} '${key}' is used by both ${m.get(key)} and ${who}`); else m.set(key, who); }; };
   const name = seen('name'), link = seen('link'), file = seen('runtime file'), desk = seen('desk session'), desktop = seen('conductor session'), adopt = seen('adopted session');
+  const projUsers = new Map();
   for (const p of profiles) {
     if (!NAME_RE.test(p.name || '')) errs.push(`bad name '${p.name}'`);
+    if (p.project?.slug && !PROJECT_SLUG_RE.test(p.project.slug)) errs.push(`bad project slug '${p.project.slug}' on ${p.name}`);
     name(p.name, p.name);
     link(p.link, p.name);
+    if (p.project?.path) {
+      const prev = projUsers.get(p.project.path);
+      if (prev && prev.name !== p.name && !(prev.shared && p.project.shared === true)) {
+        errs.push(`project '${p.project.path}' is used by both ${prev.name} and ${p.name}`);
+      } else if (!prev) {
+        projUsers.set(p.project.path, { name: p.name, shared: p.project.shared === true });
+      }
+    }
     for (const f of Object.values(p.files || {})) file(f, p.name);
     desk(p.decisions?.desk_session, p.name);
     desktop(p.session?.desktop, p.name);
@@ -466,7 +492,9 @@ function main(argv) {
     case 'create': {
       if (!o.answers) die('create needs --answers <file|->');
       const raw = o.answers === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(o.answers, 'utf8');
-      const p = profileFromAnswers(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      if (o.project) parsed.project = o.project;
+      const p = profileFromAnswers(parsed);
       if (fs.existsSync(profilePath(p.name))) die(`a conductor named '${p.name}' already exists; pick another name or reuse it`, 4);
       const errs = problems([...loadAll(), p]);
       if (errs.length) die(`refused:\n- ${errs.join('\n- ')}`, 4);
@@ -496,12 +524,13 @@ function main(argv) {
       p.link = o.link;
       if (o.desktop) p.session = { ...(p.session || {}), desktop: o.desktop };
       if (o.transcript) p.session = { ...(p.session || {}), transcript: o.transcript };
+      if (o.project || !p.project) p.project = buildProject(p.name, p.company || asList(p.companies)[0] || null, o.project || null);
       p.files = runtimeFiles(p.name, o.link);
       if (p.decisions) p.decisions.queue = p.files.decisions;
       const errs = problems(loadAll().map((x) => (x.name === p.name ? p : x)));
       if (errs.length) die(`refused:\n- ${errs.join('\n- ')}`, 4);
       save(p);
-      return out({ bound: p.name, link: p.link, files: p.files });
+      return out({ bound: p.name, link: p.link, project: p.project, files: p.files });
     }
     case 'paths': { const p = load(o._[0]); return out({ ...p.files, prefs_abs: prefsPath(p.name) }); }
     case 'render-prefs': {
@@ -567,7 +596,7 @@ function main(argv) {
       return out({ deleted: name });
     }
     default:
-      die('usage: list | show <name> | questions | resolve [<name>] [--session <id>] | create --answers <file|-> [--dry-run] | set|add|remove <name> <key> <value>... | bind <name> --link <id> | paths <name> | render-prefs <name> | route [...] | claim|release <name> --session <id> | claims | validate [<name>] | delete <name> --yes');
+      die('usage: list | show <name> | questions | resolve [<name>] [--session <id>] | create --answers <file|-> [--project <slug>] [--dry-run] | set|add|remove <name> <key> <value>... | bind <name> --link <id> [--project <slug>] | paths <name> | render-prefs <name> | route [...] | claim|release <name> --session <id> | claims | validate [<name>] | delete <name> --yes');
   }
 }
 
