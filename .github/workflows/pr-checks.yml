@@ -444,20 +444,14 @@ jobs:
             core/scripts/tests/fixtures/legacy-job-run.sh \
             core/scripts/release-pr-auto-merge.sh \
             core/scripts/tests/release-pr-auto-merge.test.sh \
-            core/scripts/outpost-jobs-reconcile.sh \
             core/scripts/tests/handoff-run-cli-compat.test.sh \
             core/scripts/hq-job-probe.sh \
             core/scripts/tests/hq-job-run.test.sh \
             core/scripts/tests/hq-job-run-approval-mode.test.sh \
             core/scripts/tests/hq-job-probe.test.sh \
-            core/scripts/tests/outpost-jobs-reconcile.test.sh \
-            core/scripts/tests/outpost-jobs-reconcile-native-route.test.sh \
-            core/scripts/tests/personal-job-oncalendar.test.sh \
-            core/scripts/tests/outpost-cron-oncalendar.test.sh \
             core/scripts/company-jobs-install.sh \
             core/scripts/tests/fixtures/company-jobs-install.sh \
             core/scripts/tests/company-jobs-account.test.sh \
-            core/scripts/tests/outpost-job-failure-alerts.test.sh \
             core/scripts/tests/clean-worktree-reconcile-handoff.test.sh \
             core/scripts/tests/handoff-company-digit-slug.test.sh \
             core/scripts/retro-merge-deficiencies.sh \
@@ -824,15 +818,6 @@ jobs:
           bash core/scripts/tests/hq-job-run.test.sh
           bash core/scripts/tests/hq-job-run-approval-mode.test.sh
           bash core/scripts/tests/hq-job-probe.test.sh
-          bash core/scripts/tests/outpost-jobs-reconcile.test.sh
-          bash core/scripts/tests/outpost-jobs-reconcile-native-route.test.sh
-          bash core/scripts/tests/personal-job-oncalendar.test.sh
-          # Ubuntu runners ship systemd-analyze; require it so every
-          # rendered OnCalendar value is validated by systemd itself.
-          OUTPOST_CRON_REQUIRE_SYSTEMD_ANALYZE=1 bash core/scripts/tests/outpost-cron-oncalendar.test.sh
-          # macOS TMPDIR ends in "/", which doubles a slash in the HQ root.
-          TMPDIR="$RUNNER_TEMP/" bash core/scripts/tests/outpost-jobs-reconcile.test.sh
-          HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/outpost-job-failure-alerts.test.sh
           HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/hq-job-notify.test.sh
           HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/hq-job-alerts.test.sh
 
@@ -1429,12 +1414,8 @@ jobs:
         run: node core/scripts/tests/derive-trigger-facts-closed-stdin.test.mjs
       - name: portable-lib
         run: bash core/scripts/tests/portable-lib.test.sh
-      - name: outpost reconcile PATH normalizer under stock macOS Bash
-        run: /bin/bash core/scripts/tests/outpost-jobs-path-normalizer.test.sh
       - name: Session journal counter lock age under macOS stat
         run: bash core/scripts/tests/checkpoint-journal-noise.test.sh
-      - name: outpost cron to OnCalendar table under stock macOS Bash
-        run: /bin/bash core/scripts/tests/outpost-cron-oncalendar.test.sh
       - name: session-journal CLI port behavior
         run: bash core/scripts/tests/session-journal-cli-port.test.sh
       - name: identity-resolve USER key
@@ -1845,6 +1826,10 @@ jobs:
       - name: codex sandbox danger-full-access (finding 2.3)
         if: steps.filter.outputs.run == 'true'
         run: bash core/scripts/tests/codex-sandbox-danger-full-access.test.sh
+      - name: Codex config.toml guard hooks fail closed when adapter is missing
+        run: bash core/scripts/tests/codex-config-toml-fail-closed.test.sh
+      - name: Grok user bridge fails closed when adapter is missing
+        run: bash core/scripts/tests/grok-user-bridge-fail-closed.test.sh
 
       - name: grok adapter suite
         if: steps.filter.outputs.run == 'true'

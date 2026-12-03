@@ -59,7 +59,6 @@ export const TWINS = Object.freeze({
   "ontology-candidate.sh": { command: "ontology candidate", root: "live", minCli: "5.281.0" },
   "ontology-readme-drift.sh": { command: "ontology-readme-drift", root: "live", minCli: "5.78.0" },
   "ontology-source-worklist.sh": { command: "ontology source-worklist", root: "live", minCli: "5.281.0" },
-  "outpost-jobs-reconcile.sh": { command: "jobs reconcile", root: "live", minCli: "5.292.0" },
   "pipeline-conductor.sh": { command: "pipeline conductor", root: "live", minCli: "5.345.119" },
   "pipeline-driver.sh": { command: "pipeline driver", root: "live", minCli: "5.345.119" },
   "pipeline-worker-table.sh": { command: "pipeline workers", root: "live", minCli: "5.345.107" },

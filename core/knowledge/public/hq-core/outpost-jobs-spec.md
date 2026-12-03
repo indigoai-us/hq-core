@@ -245,9 +245,9 @@ Fixtures / suite: `core/scripts/tests/fixtures/jobs-probe/`,
 
 ## Reconcile + runner (US-004)
 
-`core/scripts/outpost-jobs-reconcile.sh` materializes disposable systemd **user**
-units from the synced registry. Each timer starts `hq core job run` as a
-oneshot service.
+`hq core jobs reconcile` materializes disposable systemd **user** units from
+the synced registry. Each timer starts `hq core job run` as a oneshot service.
+The hq daemon's `jobs-reconcile` service runs it every 10 minutes.
 
 ### Units
 
@@ -258,6 +258,9 @@ oneshot service.
 - Disabled / deleted / non-`ready` jobs: units removed and timers stopped
 - Idempotent: second reconcile with no registry/status change is a noop
 - Company jobs: only when `owner` matches this Outpost's identity (creator box)
+- Bot and agent jobs (`owner` is an `agt_` principal): never a unit. A local
+  bot's loop (`hq bot jobs`) or EventBridge (`hq agents jobs`) runs them, so a
+  job has one scheduler. A unit written for one earlier is removed.
 
 ### Readiness gate
 
@@ -295,21 +298,23 @@ Post-sync reconcile probes jobs that lack ready status, then re-reads cache.
 
 ### Sync hook
 
-`outpost-jobs-reconcile.sh --ensure-hook` installs
+`hq core jobs reconcile --ensure-hook` installs
 `personal/hooks/Stop/90-outpost-jobs-reconcile.sh` so `hq-sync-runner` runs
-reconcile after each sync cycle. On-demand: run the script directly.
+reconcile after each sync cycle. On demand: run `hq core jobs reconcile`.
 Provisioning (US-005) enables linger + ensures the hook on every box.
 
-The reconciler also runs from `outpost-jobs-reconcile.service`, a system unit
-with `User=ec2-user` and no login session. When `XDG_RUNTIME_DIR` is unset it
+Where the hq daemon does not yet own `jobs-reconcile`, the reconciler runs from
+`outpost-jobs-reconcile.service`, a system unit with `User=ec2-user` and no
+login session, whose wrapper runs `hq core jobs reconcile`. When
+`XDG_RUNTIME_DIR` is unset it
 uses `/run/user/<uid>` (and `$XDG_RUNTIME_DIR/bus` for
 `DBUS_SESSION_BUS_ADDRESS`) so `systemctl --user` reaches the lingering user
 manager; if that directory is missing it logs the `loginctl enable-linger`
 remedy. A pass with `errors>0` exits 1, and the Stop hook logs a warning to
 stderr and `after-sync.log` instead of discarding the failure.
 
-Fixtures / suites: `core/scripts/tests/hq-job-run.test.sh`,
-`core/scripts/tests/outpost-jobs-reconcile.test.sh`.
+Fixtures / suites: `core/scripts/tests/hq-job-run.test.sh`; the reconcile
+tests and the differential corpus live in hq-cli (`hq core jobs reconcile`).
 
 ## Remediation alerts (US-006)
 

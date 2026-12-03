@@ -404,7 +404,9 @@ test('an ec2-user owned core/scripts/lib is refused',()=>{
   assert.equal(installer.includes("require(process.argv[2]+'/core/scripts/lib/released-code-owner.cjs')"),true);
   assert.equal(installer.includes("root+'/core/scripts/lib/company-jobs.mjs'"),true);
   assert.equal(installer.includes("root+'/core/scripts/hq-agent-session.sh'"),true);
-  assert.equal(installer.includes("root+'/core/scripts/outpost-jobs-reconcile.sh'"),true);
+  // US-052: the company runner never ran the personal reconcile script, and
+  // the release no longer ships it, so the installer must not require it.
+  assert.equal(installer.includes('outpost-jobs-reconcile.sh'),false);
   assert.equal(installer.includes("root+'/core/scripts/company-job-with-credentials.sh'"),true);
   assert.match(installer,/config\.secretRuntimeDir = '\/run\/hq-company-jobs'/);
   assert.equal(installer.includes('fs.realpathSync(nodeBinary)'),true);
