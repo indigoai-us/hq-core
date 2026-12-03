@@ -1,0 +1,1 @@
+Changed (CI): the native-pin-check job runs on the staging self-hosted Linux ARM64 runners, with the same guarded runs-on form as pr-checks.yml. Fork pull requests, the ci-hosted-runners label and the AWS runner off switch keep the GitHub-hosted runner. read-hq-cli-pins stays GitHub-hosted.

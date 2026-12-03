@@ -1,0 +1,1 @@
+- Removed the obsolete hook replay recorder test, workflow entry, and CLI reference documentation lines.

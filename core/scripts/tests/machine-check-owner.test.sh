@@ -17,7 +17,10 @@ esac
 SH
 chmod +x "$TMP/bin/hq"
 export PATH="$TMP/bin:$PATH" CALLS="$TMP/calls"
-export REPO_ROOT="$ROOT" ACTIVE_COMPANY='' MODE=daemon
+PRECHECK_ROOT="$TMP/precheck-root"
+mkdir -p "$PRECHECK_ROOT/core/scripts"
+cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$PRECHECK_ROOT/core/scripts/"
+export REPO_ROOT="$PRECHECK_ROOT" ACTIVE_COMPANY='' MODE=daemon
 # Isolated home: the daemon results file, the native SessionStart registration
 # and the legacy-answer stamp all live under it.
 export HOME="$TMP/home"
@@ -91,10 +94,12 @@ reset_owner
 master_machine_check_owned_by_daemon UserPromptSubmit "$UPS"
 [ "$(calls)" = 1 ] || { echo 'FAIL: daemon answer needed one query' >&2; exit 1; }
 if ls "$HOME"/.hq/machine-check-owner.legacy.* >/dev/null 2>&1; then echo 'FAIL: daemon answer wrote a legacy stamp' >&2; exit 1; fi
+export REPO_ROOT="$ROOT"
 # Exercise both master dispatch paths with harmless scripts in an isolated tree.
 FIX="$TMP/root"
 mkdir -p "$FIX/.claude/hooks" "$FIX/core/scripts" "$FIX/core/hooks/SessionStart" "$FIX/workspace"
-for name in master-hook.sh hook-gate.sh hook-timeout-probe.sh hook-timeout-watchdog.sh machine-check-owner.sh; do
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$FIX/.claude/hooks/master-hook.sh"
+for name in hook-gate.sh hook-timeout-probe.sh hook-timeout-watchdog.sh machine-check-owner.sh; do
   cp "$ROOT/.claude/hooks/$name" "$FIX/.claude/hooks/$name"
 done
 cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$FIX/core/scripts/"
@@ -143,7 +148,7 @@ assert skill.index('hq rescue -y {mapped-flags}') < skill.index(mig_cmd) < skill
 assert '\nbash core/scripts/migrate-policy-triggers.sh' not in skill, 'the migration must target the selected --hq-root'
 assert '\nhq core migrate-policy-triggers' not in skill, 'the migration must target the selected --hq-root'
 assert 'Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*)' in skill
-master=(root/'.claude/hooks/master-hook.sh').read_text()
+master=(root/'core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh').read_text()
 assert 'master_machine_check_owned_by_daemon "$EVENT" "$rscript"' in master
 assert 'master_machine_check_owned_by_daemon "$EVENT" "${hook#"$REPO_ROOT/"}"' in master
 PY

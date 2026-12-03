@@ -1491,7 +1491,17 @@ same.
   `gh pr merge` in the conductor and in every lane on its link unless the
   command has `-R <owner/repo>` (or a PR URL) and `--match-head-commit <sha>`,
   and the queue holds an answered or relayed row with that ref whose answer
-  is a go. `gh api .../pulls/<n>/merge` is refused there. A standing rule the
+  is a go. `gh api .../pulls/<n>/merge` is refused there. A company can set a
+  standing merge order in `companies/<slug>/settings/merge-standing-order.yaml`
+  (`enabled: true`, `repos: ["owner/*"]`); for a covered repo the gate takes,
+  in place of the go row, a clean review marker
+  `workspace/merge-reviews/<owner>__<repo>-<pr>-<head sha>.json`
+  (`verdict: "clean"`, `critical: 0`, `checks: "green"`, and a
+  `reviewer_session` other than the merging session) plus one live
+  `gh pr view` showing that head, merge state `CLEAN` and every check green.
+  Rows are latest-wins: the newest answered row for the merge decides, so a
+  newest hold refuses even under a standing order. See the header of
+  `core/scripts/super-conductor-merge-gate.mjs`. A standing rule the
   owner set with `--irreversible` answers the row at `add` time; otherwise the
   desk asks it. A go given earlier in prose ("merge all when green") is not a
   row: queue the card, and offer "Always do this" so the desk can turn the

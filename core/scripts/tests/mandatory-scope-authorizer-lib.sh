@@ -51,7 +51,7 @@ install_fixture() {
   cp "$ROOT/core/scripts/lib/session-id.sh" "$TMP/core/scripts/lib/"
   cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$TMP/core/scripts/"
   mkdir -p "$TMP/.codex/hooks"
-  cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+  mkdir -p "$TMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
   cp "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/"
   chmod +x "$TMP/.claude/hooks/mandatory-scope-authorizer.sh"
 

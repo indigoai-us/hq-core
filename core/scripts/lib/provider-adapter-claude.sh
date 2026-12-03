@@ -132,12 +132,21 @@ _provider_claude_write_settings() {
     return 1
   fi
   tmp="${settings_file}.tmp"
-  # Each command string is kept once per event (Claude Code runs identical
-  # commands once), even when the two files register it under a different
-  # matcher or with a different timeout. A group left with no hooks is dropped.
+  # Each command is kept once per event (Claude Code runs identical commands
+  # once), even when the two files register it under a different matcher or with
+  # a different timeout. Exec-form hooks (`.command` + `.args` array) are folded
+  # into a single shell-quoted `.command` string after the CLAUDE_PROJECT_DIR
+  # prefix and `.args` is removed, because Claude Code executes hooks carrying
+  # `.args` without a shell. A group left with no hooks is dropped.
   if ! jq -s --arg root "$root" --arg sq "'" \
     --argjson events "$HQ_AGENT_SESSION_CLAUDE_HOOK_EVENTS" '
-      ($sq + ($root | gsub($sq; $sq + "\\" + $sq + $sq)) + $sq) as $quoted
+      def shquote: $sq + (tostring | gsub($sq; $sq + "\\" + $sq + $sq)) + $sq;
+      def norm_cmd:
+        if (.args | type) == "array"
+        then ([.command, (.args[] | tostring)] | map(shquote) | join(" "))
+        else .command
+        end;
+      ($root | shquote) as $quoted
       | ("CLAUDE_PROJECT_DIR=" + $quoted + "; export CLAUDE_PROJECT_DIR; ") as $prefix
       | [.[] | if (.hooks | type) == "object" then .hooks else {} end] as $all
       # disableAllHooks is pinned false: --settings outranks the project
@@ -148,7 +157,8 @@ _provider_claude_write_settings() {
                 if ($g.hooks | type) == "array" then
                   (reduce $g.hooks[] as $h ({seen: .seen, keep: []};
                     if ($h | type) == "object" and $h.type == "command" and ($h.command | type) == "string" then
-                      if .seen[$h.command] then . else (.seen[$h.command] = true | .keep += [$h]) end
+                      ($h | norm_cmd) as $key
+                      | if .seen[$key] then . else (.seen[$key] = true | .keep += [$h]) end
                     else .keep += [$h] end)) as $r
                   | .seen = $r.seen
                   | if ($r.keep | length) > 0 then .out += [$g | .hooks = $r.keep] else . end
@@ -158,8 +168,12 @@ _provider_claude_write_settings() {
               .[$event] = [$groups[]
                 | if (.hooks | type) == "array" then
                     .hooks |= map(
-                      if type == "object" and .type == "command" and (.command | type) == "string"
-                      then .command = $prefix + .command else . end)
+                      if type == "object" and .type == "command" and (.command | type) == "string" then
+                        if (.args | type) == "array"
+                        then .command = ($prefix + norm_cmd) | del(.args)
+                        else .command = ($prefix + .command)
+                        end
+                      else . end)
                   else . end]
             else . end))}
       | if ([.hooks.PreToolUse[]?.hooks[]? | select(.type == "command")] | length) > 0

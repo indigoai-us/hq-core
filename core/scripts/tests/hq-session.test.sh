@@ -73,7 +73,7 @@ cp "$SRC" "$TMP/core/scripts/hq-session.sh"
 cp "$LIB_SRC/session-scope-capability.sh" "$TMP/core/scripts/lib/"
 cp "$LIB_SRC/session-id.sh" "$TMP/core/scripts/lib/"
 cp "$(dirname "$LIB_SRC")/hqd-hook-flag-cache-lib.sh" "$TMP/core/scripts/"
-cp "$(dirname "$LIB_SRC")/../../.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+cp "$(dirname "$LIB_SRC")/../../core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
 chmod +x "$TMP/core/scripts/hq-session.sh"
 HS="$TMP/core/scripts/hq-session.sh"
 export HOME="$TMP/home"
@@ -134,7 +134,7 @@ pass "exact hq-session bind does not invoke case folding"
 # Only an explicit cached server false keeps the legacy singleton behavior.
 # The previous missing-cache assertion relied on the old default-off fallback;
 # default-on now requires the test to seed the kill-switch value it intends.
-flag_now="$(cut -d. -f1 /proc/uptime)"
+flag_now="$(if [ -r /proc/uptime ]; then cut -d. -f1 /proc/uptime; else date +%s; fi)"
 printf 'false %s\n' "$flag_now" >"$HOME/.hq/hook-flag.multi-company-session-lock.indigo"
 "$HS" --session-id sess-lock-off set company_slug indigo >/dev/null
 rc=0

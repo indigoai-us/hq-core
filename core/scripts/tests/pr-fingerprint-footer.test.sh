@@ -50,7 +50,12 @@ no_edit() { [ ! -f "$TMP/edits" ] && ok "$1" || no "$1"; }
 reset "Body text"
 payload "gh pr create -R o/r --title t --body x" "https://github.com/o/r/pull/9" | bash "$HOOK" >"$TMP/out" 2>&1
 rc=$?
-[ "$rc" -eq 0 ] && [ ! -s "$TMP/out" ] && ok "silent exit 0" || no "silent exit 0"
+# The only output is the one next-step hint line (pr-next-step-hint.test.sh
+# covers its wording): recommend /land or /ship, not the host app's Auto-fix.
+[ "$rc" -eq 0 ] && [ "$(wc -l <"$TMP/out" | tr -d ' ')" = 1 ] \
+  && [ "$(jq -r '.hookSpecificOutput.hookEventName' "$TMP/out" 2>/dev/null)" = PostToolUse ] \
+  && jq -r '.hookSpecificOutput.additionalContext' "$TMP/out" 2>/dev/null | grep -q 'https://github.com/o/r/pull/9: recommend HQ.s own /land' \
+  && ok "exit 0, only the next-step hint printed" || no "exit 0, only the next-step hint printed"
 grep -q 'pr edit https://github.com/o/r/pull/9 --body-file' "$TMP/edits" 2>/dev/null && ok "raw gh pr create gets edited" || no "raw gh pr create gets edited"
 [ "$(cat "$TMP/edited" 2>/dev/null)" = $'Body text\n\n---\nHQ-Fingerprint: hqfp1:abc123' ] && ok "footer appended" || no "footer appended"
 

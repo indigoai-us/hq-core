@@ -129,8 +129,8 @@ if [[ "$CMD" == *git* || "$CMD_GIT_QUOTE_SPLIT" -eq 1 ]]; then
     HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)"
     export HQ_CLI_BIN
   fi
-  if command -v node >/dev/null 2>&1; then
-    FLAG_ENABLED="$(node "$HOOK_ROOT/.claude/hooks/block-hq-root-git-mutation-flag.cjs")" || FLAG_ENABLED=false
+  if command -v node >/dev/null 2>&1 && [[ -f "$HOOK_ROOT/core/scripts/setup-path-flag.cjs" ]]; then
+    FLAG_ENABLED="$(node "$HOOK_ROOT/core/scripts/setup-path-flag.cjs" --key hooks.hq-root-git-guard-strict --default false --require-company-uid --context 'HQ root git-guard')" || FLAG_ENABLED=false
   else
     FLAG_ENABLED=false
   fi

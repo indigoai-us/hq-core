@@ -41,8 +41,8 @@ cp "$GUARD" "$TMP_ROOT/.claude/hooks/hq-monitor-guard.sh"
 cp "$SESSION" "$TMP_ROOT/.claude/hooks/hq-monitor-session-hook.sh"
 cp "$START" "$TMP_ROOT/.claude/hooks/hq-monitor-session-start.sh"
 cp "$ADAPTER_CORE" "$TMP_ROOT/core/scripts/lib/hook-adapter-core.sh"
-cp "$ROOT/.codex/hooks/hq-codex-hook-adapter.sh" "$TMP_ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
-cp "$ROOT/.grok/hooks/hq-grok-hook-adapter.sh" "$TMP_ROOT/.grok/hooks/hq-grok-hook-adapter.sh"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh" "$TMP_ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh" "$TMP_ROOT/.grok/hooks/hq-grok-hook-adapter.sh"
 # Other registry hooks stay absent and are skipped, except PreToolUse safety
 # guards: a missing one blocks every matching call, so each is an allow stub.
 for safety_script in $(jq -r '.hooks.PreToolUse[]?.hooks[]? | select(.safety == true) | .script' "$REGISTRY" | sort -u); do

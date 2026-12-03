@@ -6,6 +6,8 @@
 #   - a gated `gh pr merge` needs --match-head-commit and an answered or
 #     relayed row whose ref is "merge <owner/repo> <pr> <sha>";
 #   - an open, dropped, other-head, other-PR or other-repo row does not count;
+#   - a no-go word anywhere in an answer makes it a no-go, and a hold
+#     ("Yes. Hold.", "Yes, merge it, not urgent" are not a go);
 #   - `gh api .../pulls/<n>/merge` is refused in a gated session;
 #   - the hook prints a PreToolUse deny and nothing on allow;
 #   - the hook is registered for Bash in all three hook-gate profiles.
@@ -147,6 +149,34 @@ node "$DQ" claim --file "$Q" --id "$hid" --desk desk >/dev/null
 node "$DQ" answer --file "$Q" --id "$hid" --answer Hold --desk desk >/dev/null
 out="$(gate sid-lane "gh pr merge 10 -R x/y --match-head-commit $SHA")"; rc=$?
 check "an answered Hold row does not allow the merge (rc $rc)" "$([[ $rc -eq 3 ]]; echo $?)"
+# Free-text answers: a go needs a go word and no no-go word in any clause.
+answered() { # <pr> <answer>: queue, claim and answer a merge row for x/y <pr>
+  local rid
+  rid="$(node "$DQ" add --file "$Q" --source conductor --ref "merge x/y $1 $SHA" --question "Merge x/y $1?" --option Merge --option Hold --priority critical --no-standing)"
+  node "$DQ" claim --file "$Q" --id "$rid" --desk desk >/dev/null
+  node "$DQ" answer --file "$Q" --id "$rid" --answer "$2" --desk desk >/dev/null
+}
+pr=30
+for a in "Yes" "Merge" "Approve"; do
+  answered "$pr" "$a"
+  out="$(gate sid-lane "gh pr merge $pr -R x/y --match-head-commit $SHA")"; rc=$?
+  check "a go answer \"$a\" allows the merge (rc $rc, got: $out)" "$([[ $rc -eq 0 ]]; echo $?)"
+  pr=$((pr + 1))
+done
+for a in "Hold" "No" "Not yet" "Don't merge" "Don’t merge" "Yes but do not merge yet" \
+  "Merge it later" "Yes, but wait" "Yes, merge. Actually hold the merge" "Later, as planned" "Yes - not now" \
+  "Yes. Hold." "Approve, but hold" "Go. Actually wait" \
+  "Go with recommended approach, the follow-up can come later" "Yes, merge it, not urgent" \
+  "Never merge this" "Cancel the merge" "Abort merge" "Merge? Nope" "Nah" "Pause this merge" \
+  "Yes, but holding until tomorrow" "Merge after waiting on CI" "Approve, stopping for now" \
+  "Yes, cancelling" "Merge? aborting" "pausing" "skipping this one"; do
+  answered "$pr" "$a"
+  out="$(gate sid-lane "gh pr merge $pr -R x/y --match-head-commit $SHA")"; rc=$?
+  check "a no-go answer \"$a\" does not allow the merge (rc $rc, got: $out)" "$([[ $rc -eq 3 ]]; echo $?)"
+  check "a no-go answer \"$a\" counts as a hold (got: $out)" "$([[ "$out" == *hold* ]]; echo $?)"
+  pr=$((pr + 1))
+done
+
 did="$(node "$DQ" add --file "$Q" --source conductor --ref "merge x/y 11 $SHA" --question 'Merge x/y 11?' --option Merge --option Hold --priority critical --no-standing)"
 node "$DQ" drop --file "$Q" --id "$did" --note gone --by desk >/dev/null
 out="$(gate sid-lane "gh pr merge 11 -R x/y --match-head-commit $SHA")"; rc=$?

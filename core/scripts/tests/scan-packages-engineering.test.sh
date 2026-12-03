@@ -44,7 +44,7 @@ contributes:
     - e2e-testing-standards
 YAML
 
-run_scan() { ( cd "${HQ_ROOT}" && HQ_ROOT="${HQ_ROOT}" HQ_SCAN_QUIET=1 bash "${ROOT}/core/scripts/scan-packages.sh" ) ; }
+run_scan() { ( cd "${HQ_ROOT}" && HQ_SCAN_QUIET=1 hq core --hq-root "${HQ_ROOT}" scan-packages ) ; }
 
 # --- Case A: inline copy present -> collision, host content wins (no symlink) ---
 mkdir -p "${HQ_ROOT}/.claude/skills/tdd"

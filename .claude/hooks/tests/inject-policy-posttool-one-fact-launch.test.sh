@@ -9,13 +9,13 @@
 #   [a] a helper that knows the flag: one launch, both fact sets used
 #   [b] a helper that predates the flag: the old two launches, same policies
 #   [c] a failed paired call is not followed by a command-facts launch
-#   [d] the hq-hook bridge in `on` mode gets the flag in one engine call when
-#       the resolved CLI is at or above the release that adds it
+#   [d] resolved CLI at or above the flag's release: one paired companion call
+#       with --with-command-facts (legacy bridge env vars ignored)
 #   [e] UserPromptSubmit keeps its one paired --with-assistant-intent launch
 #   [f] no pair file is left behind
-#   [g] an older CLI's engine never sees the flag, so it answers natively
-#       instead of with a shell fallback (#1871 review)
-#   [h] bridge on with no resolved CLI version: no flag
+#   [g] older CLI below the flag's release: companion never receives the flag
+#       and uses two launches, firing the same policies
+#   [h] legacy bridge env vars with no resolved CLI version: bridge never starts
 set -uo pipefail
 
 TEST_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
@@ -254,20 +254,19 @@ run
 [ "$(count "$HELPER_LOG")" = "1" ] && ok "helper launched once" || bad "helper calls: $(cat "$HELPER_LOG" 2>/dev/null)"
 ! out_has 'cmd-probe' && ok "no command facts after the failure" || bad "out=$(head -c 400 "$TMP/out")"
 
-echo "[d] hq-hook bridge on, CLI at the flag's release: one engine call with the flag"
+echo "[d] CLI at the flag's release: one paired companion call (legacy bridge env ignored)"
 reset
 make_cli "$TMP/cli-new" "$PAIR_FLOOR"
-NEW_COMPANION="$TMP/cli-new/lib/node_modules/@indigoai-us/hq-cli/assets/scaffold/core/scripts/derive-trigger-facts.sh"
 RUN_ROOT="$FWD" run HQ_POLICY_FACT_HELPER_DISABLE= PATH="$TMP/cli-new/bin:$PATH" \
   HQ_HOOK_BRIDGE_BIN="$ENGINE" HQ_HOOK_BRIDGE_PLAN="$(printf 'derive-trigger-facts%son' "$TAB")"
 [ "$RC" = "0" ] && ok "rc 0" || bad "rc=$RC err=$(head -c 300 "$TMP/err")"
-[ "$(count "$HELPER_LOG")" = "0" ] && ok "shell helper not run" || bad "helper ran: $(cat "$HELPER_LOG")"
-if [ "$(count "$ENGINE_LOG")" = "1" ] && grep -qF -- "--event PostToolUse --timeout 20 --script $NEW_COMPANION -- PostToolUse --with-command-facts" "$ENGINE_LOG"; then
-  ok "one paired engine call"
+[ "$(count "$ENGINE_LOG")" = "0" ] && ok "retired bridge binary never started" || bad "bridge ran: $(cat "$ENGINE_LOG")"
+if [ "$(count "$HELPER_LOG")" = "1" ] && [ "$(cat "$HELPER_LOG")" = "PostToolUse --with-command-facts" ]; then
+  ok "one paired companion call"
 else
-  bad "engine calls: $(cat "$ENGINE_LOG" 2>/dev/null)"
+  bad "helper calls: $(cat "$HELPER_LOG" 2>/dev/null)"
 fi
-out_has 'cmd-probe' && out_has 'output-probe' && ok "engine facts drove both policies" \
+post_policies_fired && ok "companion facts drove both policies" \
   || bad "out=$(head -c 400 "$TMP/out")"
 
 echo "[e] UserPromptSubmit keeps one --with-assistant-intent launch"
@@ -285,61 +284,32 @@ echo "[f] no pair file left behind"
 leftover="$(find "$FIX/workspace" "$FWD/workspace" -name '.policy-trigger-pair.*' 2>/dev/null | head -n 1)"
 [ -z "$leftover" ] && ok "pair files removed" || bad "left behind: $leftover"
 
-# An engine from before --with-command-facts: an unknown second argument makes
-# it give up on the native port and run the shell helper (ShellFallbackRequired),
-# which is slower on Windows. Logged as `shell-fallback` so the case can see it.
-OLD_ENGINE="$ENGINE_DIR/hq-hook-old"
-cat > "$OLD_ENGINE" <<STUB
-#!/usr/bin/env bash
-payload="\$(cat)"
-printf '%s\n' "\$*" >> "$ENGINE_LOG"
-args=()
-while [ \$# -gt 0 ]; do
-  case "\$1" in
-    --) shift; args=("\$@"); break ;;
-    *) shift ;;
-  esac
-done
-if [ -n "\${args[1]:-}" ]; then
-  printf '%s\n' "shell-fallback \${args[*]}" >> "$ENGINE_LOG"
-  printf '%s\n' "always outfact"
-elif [ "\${args[0]:-}" = "PostToolUse" ]; then
-  printf '%s\n' "always outfact"
-else
-  printf '%s\n' "always cmdfact"
-fi
-STUB
-chmod +x "$OLD_ENGINE"
-
-echo "[g] older CLI: its engine never sees the flag and answers natively"
+echo "[g] older CLI below floor: companion never sees --with-command-facts and uses two launches"
 reset
 make_cli "$TMP/cli-old" "$OLD_CLI"
 RUN_ROOT="$FWD" run HQ_POLICY_FACT_HELPER_DISABLE= PATH="$TMP/cli-old/bin:$PATH" \
-  HQ_HOOK_BRIDGE_BIN="$OLD_ENGINE" HQ_HOOK_BRIDGE_PLAN="$(printf 'derive-trigger-facts%son' "$TAB")"
+  HQ_HOOK_BRIDGE_BIN="$ENGINE" HQ_HOOK_BRIDGE_PLAN="$(printf 'derive-trigger-facts%son' "$TAB")"
 [ "$RC" = "0" ] && ok "rc 0" || bad "rc=$RC err=$(head -c 300 "$TMP/err")"
-if grep -q 'shell-fallback\|--with-command-facts' "$ENGINE_LOG" 2>/dev/null; then
-  bad "an older engine got the flag: $(cat "$ENGINE_LOG")"
+[ "$(count "$ENGINE_LOG")" = "0" ] && ok "retired bridge binary never started" || bad "bridge ran: $(cat "$ENGINE_LOG")"
+if grep -q -- '--with-command-facts' "$HELPER_LOG" 2>/dev/null; then
+  bad "older CLI companion got the flag: $(cat "$HELPER_LOG")"
 else
-  ok "no flag and no shell fallback"
+  ok "older CLI companion did not receive --with-command-facts"
 fi
-if [ "$(count "$ENGINE_LOG")" = "2" ] && grep -qF -- "-- PostToolUse" "$ENGINE_LOG" && grep -qF -- "-- PreToolUse" "$ENGINE_LOG"; then
-  ok "two native engine calls, as before the flag"
+if [ "$(count "$HELPER_LOG")" = "2" ] && [ "$(sed -n 1p "$HELPER_LOG")" = "PostToolUse" ] \
+  && [ "$(sed -n 2p "$HELPER_LOG")" = "PreToolUse" ]; then
+  ok "two companion calls (PostToolUse then PreToolUse)"
 else
-  bad "engine calls: $(cat "$ENGINE_LOG" 2>/dev/null)"
+  bad "helper calls: $(cat "$HELPER_LOG" 2>/dev/null)"
 fi
-[ "$(count "$HELPER_LOG")" = "0" ] && ok "shell helper not run" || bad "helper ran: $(cat "$HELPER_LOG")"
-post_policies_fired && ok "same policies fired as with the paired engine" \
+post_policies_fired && ok "same policies fired as with the paired companion" \
   || bad "out=$(head -c 400 "$TMP/out")"
 
-echo "[h] bridge on with no resolved CLI version: no flag"
+echo "[h] legacy bridge env vars with no resolved CLI version: bridge never starts"
 reset
-run HQ_HOOK_BRIDGE_BIN="$OLD_ENGINE" HQ_HOOK_BRIDGE_PLAN="$(printf 'derive-trigger-facts%son' "$TAB")"
+run HQ_HOOK_BRIDGE_BIN="$ENGINE" HQ_HOOK_BRIDGE_PLAN="$(printf 'derive-trigger-facts%son' "$TAB")"
 [ "$RC" = "0" ] && ok "rc 0" || bad "rc=$RC err=$(head -c 300 "$TMP/err")"
-if grep -q 'shell-fallback\|--with-command-facts' "$ENGINE_LOG" 2>/dev/null; then
-  bad "the engine got the flag with no known CLI version: $(cat "$ENGINE_LOG")"
-else
-  ok "no flag when the CLI version is unknown"
-fi
+[ "$(count "$ENGINE_LOG")" = "0" ] && ok "retired bridge binary never started" || bad "bridge ran: $(cat "$ENGINE_LOG")"
 post_policies_fired && ok "command and output policies still fired" \
   || bad "out=$(head -c 400 "$TMP/out")"
 

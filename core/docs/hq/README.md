@@ -475,7 +475,7 @@ my-hq/
 │   │   └── private/           # Private knowledge bases (populated via packs / sync)
 │   ├── packages/              # Packaged extensions
 │   ├── policies/              # Cross-cutting rules (~259)
-│   ├── scripts/               # Shared shell utilities (run-project.sh, audit-log.sh, …)
+│   ├── scripts/               # Shared shell utilities (run-project.sh, hq core audit-log, …)
 │   ├── settings/              # Orchestrator config
 │   └── workers/
 │       ├── public/            # Bundled workers (44 across dev-team, content-*, social-*, gardener-team, …)

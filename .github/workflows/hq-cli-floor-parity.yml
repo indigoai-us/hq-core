@@ -1,7 +1,10 @@
 name: hq CLI floor parity
 # Pull requests run the Linux leg only. The GitHub-hosted macOS and Windows
 # legs run only when a maintainer starts the workflow by hand
-# (workflow_dispatch), to keep Actions cost down.
+# (workflow_dispatch), to keep Actions cost down. A same-repository draft PR on
+# hq-core-staging runs the Linux leg when it would land on the self-hosted
+# pool (same terms as the runs-on guard, and the runner variable must be set);
+# other drafts skip.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -17,7 +20,7 @@ concurrency:
 
 jobs:
   hq-cli-floor-parity:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '') }}
     name: hq CLI floor (${{ matrix.os }})
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && matrix.os == 'ubuntu-latest' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-latest"') || matrix.os }}
     timeout-minutes: 10

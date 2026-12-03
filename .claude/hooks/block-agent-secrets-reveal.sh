@@ -317,10 +317,10 @@ fi
 # never reads or prints credentials itself. Only explicit true in a loaded
 # snapshot denies reveal; missing rows and false values stay silent, while
 # lookup errors and timeouts allow reveal with one sanitized error-class notice.
-HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)"
+HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null || true)}"
 export HQ_CLI_BIN
-FLAG_READER="$HOOK_ROOT/.claude/hooks/block-agent-secrets-reveal-flag.cjs"
-FLAG_ENABLED="$(node "$FLAG_READER")" || FLAG_ENABLED=false
+FLAG_READER="$HOOK_ROOT/core/scripts/setup-path-flag.cjs"
+FLAG_ENABLED="$(node "$FLAG_READER" --key secrets.agent-reveal-block --default false --require-company-uid --context 'HQ agent secret-reveal')" || FLAG_ENABLED=false
 [ "$FLAG_ENABLED" = "true" ] || exit 0
 
 MESSAGE='Secret reveal is for humans. Agent sessions must use hq secrets exec --only KEY -- <cmd> or hq run -- <cmd> so secret values stay out of tool output.'

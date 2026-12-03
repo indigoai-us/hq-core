@@ -315,7 +315,7 @@ Fixtures / suites: `core/scripts/tests/hq-job-run.test.sh`,
 
 After each run, `hq core job run` classifies the outcome, attempts bounded
 self-remediation, writes run telemetry (including `failure_class`) to hq-pro,
-then notifies via `hq-job-notify.sh`. Alerts never go to the original
+then notifies via `hq core job notify`. Alerts never go to the original
 `/schedule` create session/thread.
 
 ### Failure classes
@@ -332,7 +332,7 @@ then notifies via `hq-job-notify.sh`. Alerts never go to the original
 
 - `core/scripts/hq-job-remediate.sh` — allowlist above; stdout JSON
   `{attempted, actions[], retry_recommended, always_human, next_action}`
-- `core/scripts/hq-job-notify.sh` — dm delivery + 24h collapse
+- `hq core job notify` — dm delivery + 24h collapse
 
 ### Notify / profile
 

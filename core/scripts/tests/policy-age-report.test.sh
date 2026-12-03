@@ -28,7 +28,7 @@ mkl s2 'fresh-used' $((NOW - 100*day))
 mkl s3 'fresh-used' $((NOW - 2*day))
 # created dates relative to NOW: compute ages the script will see
 export HQ_POLICY_REPORT_NOW_EPOCH="$NOW"
-out="$(env -u HQ_ROOT CLAUDE_PROJECT_DIR="$FX" "$ROOT/core/scripts/policy-age-report.sh" --json)"
+out="$(env -u HQ_ROOT CLAUDE_PROJECT_DIR="$FX" hq core policy age-report --json)"
 get() { jq -r --arg id "$1" ".[] | select(.id==\$id) | $2" <<<"$out"; }
 echo "[1] usage counts and last-fired"
 [ "$(get fresh-used .fired)" = 3 ] || fail "fresh-used fired: $(get fresh-used .fired)"

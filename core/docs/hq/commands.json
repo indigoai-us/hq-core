@@ -149,7 +149,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/checkpoint/SKILL.md",
-      "hash": "sha256:11dfe2fd72fe82610654e1d049496ea736128ca8a0ac6b497f1e8dea6341ebc8",
+      "hash": "sha256:20bf96ac9c0f797bcd6b80e22a306e9e71ff6957b9b7eba295d0a2071d739cbe",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -319,7 +319,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/daily-brief/SKILL.md",
-      "hash": "sha256:c10004e58ecbeef94bf4eee6b4f0e21833b045456ceeca421e6245b3d58662c3",
+      "hash": "sha256:06cfdf6e0ee43be049bdd76dede980c1ca027335ec80fd70dfb1de5d00058417",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -489,7 +489,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/dm-bind/SKILL.md",
-      "hash": "sha256:faf44e8e45e9693beb2b3f7672bb1c27c63cc66911610f6eac289b18a77d3a1d",
+      "hash": "sha256:092bbbdf1a86c99332289a4e6a87f0dccd42c88a2169c7c810d69237734ab772",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -574,7 +574,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/free-disk-space/SKILL.md",
-      "hash": "sha256:f58d1e3acaf4f4cf79d40be3ef25390ffbd855fc04259574a6022eb8236dec08",
+      "hash": "sha256:2f489cdbb362316ecb6de5bfff5b23399b98a23afec7a8a1b5d6fa886a71d60f",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -659,7 +659,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/handoff/SKILL.md",
-      "hash": "sha256:560074cea9c94b93c4e47796c85da5a38b0a74fcb667a76312cb538305461b13",
+      "hash": "sha256:e15f6203603f0cc77183a80eae9ea06edee04051907d20bbb980e4a9472fa934",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -710,7 +710,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/harness-audit/SKILL.md",
-      "hash": "sha256:2aa568dea4d065ea177de90550cee82f55062db90ac15eb815a59cde7b20b5da",
+      "hash": "sha256:22ec53e98d93fe54215bf6a8a2a0d55b75d7be059abfeb50e143f6ab36d90f98",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -812,7 +812,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-heal/SKILL.md",
-      "hash": "sha256:da324a8d564d7da4356b1e957cc7946a06d82f930eacedd498b160e5a771bd95",
+      "hash": "sha256:fc1e8301db48b3dc5d3c84fb9e6b1165e152169b9578f1a3b2f12300ddadff81",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1184,7 +1184,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/learn/SKILL.md",
-      "hash": "sha256:6df450a93f0c3e9636ad2567f03cb7949fbdafda710aa4be179e38491dce7198",
+      "hash": "sha256:6e6ae6c99dc431d985788af6911da7872999304b6fe9337a3fa2f85e0e3eb3f9",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1269,7 +1269,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/newworker/SKILL.md",
-      "hash": "sha256:976912b958c662f925abcb2cf807af58094fd90cae288f84c6a4d519e8d6a535",
+      "hash": "sha256:f0e0791c79e93a0880e1e85e9ffc55d51d817ece78f58112914a0e239247fa30",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1405,7 +1405,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/pin/SKILL.md",
-      "hash": "sha256:ce8e3c77dc3617133bb6e31ca2802aee6069ff441700efcad9b54dbe972236d5",
+      "hash": "sha256:ce7160b17d3ebcffbf0219afd62b8d55d1b147d9556700d1f5fd85e078ba2985",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1558,7 +1558,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/restart-sessions/SKILL.md",
-      "hash": "sha256:2a9c3bc4c39b5bfc1288085a8600fad24787fcb74431fa0c3c5c20366fbc3d04",
+      "hash": "sha256:1b2315bb147c29ffbc6d921728d9a877995446c50e3314ad88f22c945872891b",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1779,7 +1779,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/signals/SKILL.md",
-      "hash": "sha256:dd7e6411f07467f3704f8c39b8b8e90597d665f3d6a23ad2b0a30ad83d8acc71",
+      "hash": "sha256:ed9d3ce71311c5b873162c421489392c56c9eb2f8519e93affe72fa3a33c425c",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1796,7 +1796,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/startwork/SKILL.md",
-      "hash": "sha256:f8f6d8c1e3a26b29f6bf4bbd352bc232851c5b1ad566c9ddc7c1537deeca2f00",
+      "hash": "sha256:ea0418ccde940b27b99624d14db3170d5ba84aba4dc1e3dcb48055fde9bd70c3",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1847,7 +1847,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/super-conductor/SKILL.md",
-      "hash": "sha256:7f612f8b93927137ecac8184b635ba11f9bc51a77264905edcfcd1f5c1376a44",
+      "hash": "sha256:f1289bd20de8b2a799fed1707cecbbc9d3a06156b49c375b8f2b4b824fae7c6f",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1983,7 +1983,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/update-hq/SKILL.md",
-      "hash": "sha256:f14016bc5e3043e9f8f7c79485acbfdb7d0986fea40b6eb76a774de3faaa8d4e",
+      "hash": "sha256:79e766bdf357563a6ea2b1b9546de5a147aafc64eba298d900439fab0f6a2e62",
       "duplicates": {
         "exact": [],
         "drifted": [],

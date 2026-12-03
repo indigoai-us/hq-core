@@ -150,20 +150,117 @@ case "$out" in
   *) fail "rm fail report" "$out" ;;
 esac
 
-# 11. Every retired core/hooks/<event>/ leaf in the manifest is in master-hook's
-#     skip list, and the skip list names nothing else. The retired list is read
-#     through the script (--list), which reads core/functions.yaml.
-MH="$ROOT/.claude/hooks/master-hook.sh"
+# 11. Every retired core/hooks/<event>/ leaf emitted by --list must match
+#     hq-cli's real skip lists (never self-compared against core/functions.yaml),
+#     and none of those leaves may remain tracked in git.
 RETIRED_LIST="$(bash "$SCRIPT" --list)" || fail "retired list" "--list failed"
 script_leaves="$(printf '%s\n' "$RETIRED_LIST" | awk '{print $1}' \
   | sed -n 's#^core/hooks/\([^/]*/[^/]*\)$#\1#p' | sort -u)"
-hook_leaves="$(sed -n '/^# Retired core leaves/,/^    esac/p' "$MH" \
-  | sed -n 's#^ *\([A-Za-z]*/[^)]*\.sh\))$#\1#p' | tr '|' '\n' | sort -u)"
-if [ -n "$script_leaves" ] && [ "$script_leaves" = "$hook_leaves" ]; then
-  ok "master-hook skip list matches the retired leaves"
-else
-  fail "skip list drift" "script=[$script_leaves] master-hook=[$hook_leaves]"
+shipped_retired_leaf=""
+for leaf in $script_leaves; do
+  if git -C "$ROOT" ls-files --error-unmatch "core/hooks/$leaf" >/dev/null 2>&1; then
+    shipped_retired_leaf="$shipped_retired_leaf core/hooks/$leaf"
+  fi
+done
+[ -z "$shipped_retired_leaf" ] \
+  && ok "no retired core/hooks leaf is still tracked in git" \
+  || fail "retired leaf still tracked" "$shipped_retired_leaf"
+
+# Locate hq-cli's real skip lists ONLY when HQ_CLI_REPO is given explicitly
+# (m-3: standalone runs must not depend on whatever `hq` happens to be
+# installed globally on PATH; they compare against the independent fixtures).
+cli_repo=""
+if [ -n "${HQ_CLI_REPO:-}" ]; then
+  if [ -f "$HQ_CLI_REPO/src/lib/hook-engine/coverage.ts" ] \
+     && [ -f "$HQ_CLI_REPO/crates/hq-hook/src/dispatch/mod.rs" ] \
+     && [ -f "$HQ_CLI_REPO/crates/hq-hook/src/stop/folder_hooks.rs" ]; then
+    cli_repo="$HQ_CLI_REPO"
+  else
+    fail "HQ_CLI_REPO invalid" "HQ_CLI_REPO=$HQ_CLI_REPO does not contain coverage.ts, dispatch/mod.rs, and stop/folder_hooks.rs"
+  fi
 fi
+
+if [ -n "$cli_repo" ]; then
+  cli_coverage_leaves="$(awk '
+    /const RETIRED = new Set\(\[/ { in_set = 1 }
+    in_set {
+      line = $0
+      while (match(line, /[\047"][A-Za-z]+\/[^"\047]+[\047"]/)) {
+        item = substr(line, RSTART + 1, RLENGTH - 2)
+        print item
+        line = substr(line, RSTART + RLENGTH)
+      }
+      if ($0 ~ /\]\)/) in_set = 0
+    }
+  ' "$cli_repo/src/lib/hook-engine/coverage.ts" | sort -u)"
+  cli_dispatch_leaves="$(awk '
+    /core\.retain\(/ { in_retain = 1 }
+    in_retain {
+      line = $0
+      if (match(line, /event == "[^"]+"/)) {
+        ev = substr(line, RSTART + 10, RLENGTH - 11)
+        if (match(line, /file_name\(hook\) == "[^"]+"/)) {
+          fn = substr(line, RSTART + 20, RLENGTH - 21)
+          print ev "/" fn
+        }
+      }
+      if ($0 ~ /\}\);/ || ($0 ~ /core\.retain\(/ && $0 ~ /\);/)) in_retain = 0
+    }
+  ' "$cli_repo/crates/hq-hook/src/dispatch/mod.rs" | sort -u)"
+  cli_folder_leaves="$(sed -n 's/.*const RETIRED_CORE: &str = "\([^"]*\)".*/Stop\/\1/p' \
+    "$cli_repo/crates/hq-hook/src/stop/folder_hooks.rs" | sort -u)"
+  script_stop_leaves="$(printf '%s\n' "$script_leaves" | grep '^Stop/' | sort -u || true)"
+
+  missing_cov=""
+  for leaf in $script_leaves; do
+    printf '%s\n' "$cli_coverage_leaves" | grep -xF "$leaf" >/dev/null || missing_cov="$missing_cov $leaf"
+  done
+  if [ -n "$script_leaves" ] && [ -z "$missing_cov" ]; then
+    ok "every retired core/hooks leaf is in hq-cli coverage.ts RETIRED set"
+  else
+    fail "hq-cli coverage.ts skip list drift" "missing=[$missing_cov] script=[$script_leaves] coverage=[$cli_coverage_leaves]"
+  fi
+
+  missing_disp=""
+  for leaf in $script_leaves; do
+    printf '%s\n' "$cli_dispatch_leaves" | grep -xF "$leaf" >/dev/null || missing_disp="$missing_disp $leaf"
+  done
+  if [ -n "$script_leaves" ] && [ -z "$missing_disp" ] && [ "$cli_coverage_leaves" = "$cli_dispatch_leaves" ]; then
+    ok "retired core/hooks leaves match hq-cli dispatch/mod.rs skip list"
+  else
+    fail "hq-cli dispatch/mod.rs skip list drift" "missing=[$missing_disp] coverage=[$cli_coverage_leaves] dispatch=[$cli_dispatch_leaves]"
+  fi
+
+  if [ -n "$script_stop_leaves" ] && [ "$script_stop_leaves" = "$cli_folder_leaves" ]; then
+    ok "retired Stop core/hooks leaves match hq-cli stop/folder_hooks.rs RETIRED_CORE"
+  else
+    fail "hq-cli folder_hooks.rs skip list drift" "script_stop=[$script_stop_leaves] folder_hooks=[$cli_folder_leaves]"
+  fi
+elif [ "${HQ_REQUIRE_CLI_SKIP_LIST:-0}" = "1" ]; then
+  fail "hq-cli skip list check" "HQ_REQUIRE_CLI_SKIP_LIST=1 set but HQ_CLI_REPO was not provided"
+else
+  # Standalone checkout without HQ_CLI_REPO: compare against the independent
+  # retired-core-hooks fixture directory (never core/functions.yaml itself and
+  # never whatever `hq` happens to be installed globally on PATH).
+  fixture_leaves="$(ls "$FIX" 2>/dev/null | sed -n 's/^\([A-Z][A-Za-z]*\)-\(.*\)\.txt$/\1\/\2/p' | sort -u)"
+  if [ -n "$script_leaves" ] && [ "$script_leaves" = "$fixture_leaves" ]; then
+    ok "retired core/hooks leaves match independent retired-core-hooks fixtures"
+  else
+    fail "retired fixture drift" "script=[$script_leaves] fixtures=[$fixture_leaves]"
+  fi
+fi
+
+# 11b. Retired Grok hook files carry released_sha256 so remove-retired-core-hooks.sh removes them.
+grok_missing=""
+# Read the paths once, then grep a here-string: piping into grep -q under
+# pipefail fails at random when the writer is killed by SIGPIPE.
+retired_paths="$(printf '%s\n' "$RETIRED_LIST" | awk '{print $1}')"
+for rel in .grok/hooks/hq-grok-hook-adapter.sh .grok/hooks/hq-grok-user-bridge.json \
+  .grok/hooks/hq-grok-user-bridge.sh .grok/hooks/hq-grok.json; do
+  grep -qxF "$rel" <<<"$retired_paths" || grok_missing="$grok_missing $rel"
+done
+[ -z "$grok_missing" ] && ok "retired .grok/hooks files are on the retired list with released_sha256" \
+  || fail "retired .grok/hooks list" "missing:$grok_missing"
 
 # 12. The legacy Codex hook layer is on the retired list, and shipped .codex
 #     files are not.
@@ -189,21 +286,19 @@ for rel in $(git -C "$ROOT" ls-files .codex 2>/dev/null); do
 done
 [ -z "$shipped_listed" ] && ok "no shipped .codex file is on the retired list" || fail "shipped .codex listed" "$shipped_listed"
 
-# 13. A locally edited legacy Codex file is kept and named; shipped .codex
+# 13. A locally edited legacy Codex file is kept and named; live shipped .codex
 #     files are left byte-identical.
 T13="$TMP/codex"; mkdir -p "$T13/core" "$T13/.codex/hooks"
 printf '#!/bin/bash\n# local legacy gate\nexit 0\n' > "$T13/.codex/hooks/hook-gate.sh"
-cp "$ROOT/.codex/hooks/hq-codex-hook-adapter.sh" "$T13/.codex/hooks/hq-codex-hook-adapter.sh"
-cp "$ROOT/.codex/hooks/deny-core-edits.sh" "$T13/.codex/hooks/deny-core-edits.sh"
+cp "$ROOT/.codex/config.toml" "$T13/.codex/config.toml"
 out="$(bash "$SCRIPT" "$T13" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && [ -f "$T13/.codex/hooks/hook-gate.sh" ] && ok "edited legacy Codex gate kept" || fail "edited codex gate" "rc=$rc"
 case "$out" in
   *"kept .codex/hooks/hook-gate.sh (local edits"*) ok "edited legacy Codex gate is named" ;;
   *) fail "edited codex report" "$out" ;;
 esac
-cmp -s "$ROOT/.codex/hooks/hq-codex-hook-adapter.sh" "$T13/.codex/hooks/hq-codex-hook-adapter.sh" \
-  && cmp -s "$ROOT/.codex/hooks/deny-core-edits.sh" "$T13/.codex/hooks/deny-core-edits.sh" \
-  && ok "shipped .codex hooks untouched" || fail "shipped codex" "changed or removed"
+cmp -s "$ROOT/.codex/config.toml" "$T13/.codex/config.toml" \
+  && ok "shipped .codex config untouched" || fail "shipped codex" "changed or removed"
 
 # 14. The user's Codex hooks file: legacy gate entries for this HQ root are
 #     removed, everything else is kept, --check reports without writing.
@@ -454,6 +549,38 @@ done <<EOF
 $RETIRED_LIST
 EOF
 [ -z "$back" ] && ok "no removed file with a released sha256 exists in the repository" || fail "removed file is back" "$back"
+
+# 24. Retired SessionStart conduct-reap hook and helper script (removed in
+#     hq-core-staging #1253 / v16.0.0-beta.62): released copies on older
+#     installs are pruned, while user files next to them and locally edited
+#     copies stay untouched.
+T24="$TMP/conduct-reap"
+mkdir -p "$T24/core/hooks/SessionStart" "$T24/core/scripts"
+cp "$FIX/SessionStart-40-conduct-reap.sh.txt" "$T24/core/hooks/SessionStart/40-conduct-reap.sh"
+cp "$FIX/conduct-reap.sh.txt" "$T24/core/scripts/conduct-reap.sh"
+printf '#!/usr/bin/env bash\n# user custom hook next to retired hook\nexit 0\n' > "$T24/core/hooks/SessionStart/99-user-session-start.sh"
+printf '#!/usr/bin/env bash\n# user custom script next to retired script\nexit 0\n' > "$T24/core/scripts/user-custom.sh"
+out="$(bash "$SCRIPT" "$T24" --check 2>&1)"; rc=$?
+[ "$rc" -eq 1 ] && [ -f "$T24/core/hooks/SessionStart/40-conduct-reap.sh" ] && [ -f "$T24/core/scripts/conduct-reap.sh" ] \
+  && ok "--check reports retired 40-conduct-reap.sh and conduct-reap.sh without deleting" \
+  || fail "conduct-reap --check" "rc=$rc out=$out"
+out="$(bash "$SCRIPT" "$T24" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] \
+  && [ ! -e "$T24/core/hooks/SessionStart/40-conduct-reap.sh" ] \
+  && [ ! -e "$T24/core/scripts/conduct-reap.sh" ] \
+  && [ -f "$T24/core/hooks/SessionStart/99-user-session-start.sh" ] \
+  && [ -f "$T24/core/scripts/user-custom.sh" ] \
+  && ok "released 40-conduct-reap.sh and conduct-reap.sh are removed while adjacent user files stay" \
+  || fail "conduct-reap remove" "rc=$rc out=$out"
+printf '#!/usr/bin/env bash\n# local edit to conduct-reap\nexit 0\n' > "$T24/core/hooks/SessionStart/40-conduct-reap.sh"
+out="$(bash "$SCRIPT" "$T24" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && [ -f "$T24/core/hooks/SessionStart/40-conduct-reap.sh" ] \
+  && ok "locally edited 40-conduct-reap.sh is kept" \
+  || fail "conduct-reap edited" "rc=$rc out=$out"
+case "$out" in
+  *"kept core/hooks/SessionStart/40-conduct-reap.sh (local edits"*) ok "locally edited 40-conduct-reap.sh is named" ;;
+  *) fail "conduct-reap edited report" "$out" ;;
+esac
 
 echo "remove-retired-core-hooks: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

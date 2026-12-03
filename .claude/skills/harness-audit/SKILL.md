@@ -238,8 +238,8 @@ NOTES:
       "total": 8,
       "details": "Missing observe-patterns.sh",
       "files": [
-        ".claude/hooks/block-hq-glob.sh",
-        ".claude/hooks/block-hq-grep.sh"
+        ".claude/hooks/detect-secrets.sh",
+        ".claude/hooks/observe-patterns.sh"
       ]
     },
     ...

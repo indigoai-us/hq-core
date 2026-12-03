@@ -924,7 +924,7 @@ check "plan-tier explorer spawn uses danger-full-access sandbox" "$?"
 
 # Multi-company child inheritance is gated by the same hq-flags key as readers.
 mkdir -p "$HQROOT/.codex/hooks"
-printf '%s\n' 'process.stdout.write("true")' > "$HQROOT/.codex/hooks/codex-explicit-path-flag.cjs"
+printf '%s\n' 'process.stdout.write("true")' > "$HQROOT/core/scripts/setup-path-flag.cjs"
 printf 'session_id: parent-sid\ncompany_slug: withtrestle\ncompany_slugs: withtrestle,otherco\nproject: download-file-organization\n' \
   > "$HQROOT/workspace/sessions/parent-sid/meta.yaml"
 printf '{"session_id":"parent-sid","company_slug":"withtrestle","company_slugs":["withtrestle","otherco"]}\n' \
@@ -942,7 +942,7 @@ grep -qx -- 'withtrestle,otherco' "$TMP/rec/codex-spawncos.$suf"
 check "child inherits ordered company lock set when the flag is on" "$?"
 
 # The server's explicit false remains the kill switch for spawned workers.
-printf '%s\n' 'process.stdout.write("false")' > "$HQROOT/.codex/hooks/codex-explicit-path-flag.cjs"
+printf '%s\n' 'process.stdout.write("false")' > "$HQROOT/core/scripts/setup-path-flag.cjs"
 OUT="$(env -u HQ_SPAWN_COMPANY -u HQ_SPAWN_COMPANIES -u HQ_SPAWN_PROJECT -u HQ_SPAWN_TASK \
   HQ_WORKFLOW_CODEX_BIN="$TMP/bin/codex" FAKE_REC_DIR="$TMP/rec" \
   HQ_WORKFLOW_CPU_CHECK=0 HQ_ROOT="$HQROOT" HQ_SESSION_ID=parent-sid \
@@ -956,7 +956,7 @@ grep -qx -- 'withtrestle' "$TMP/rec/codex-spawnco.$suf"
 check "explicit false restricts child to its primary company" "$?"
 
 # If the flag script is missing, retain the validated capability lock set.
-rm -f "$HQROOT/.codex/hooks/codex-explicit-path-flag.cjs"
+rm -f "$HQROOT/core/scripts/setup-path-flag.cjs"
 OUT="$(env -u HQ_SPAWN_COMPANY -u HQ_SPAWN_COMPANIES -u HQ_SPAWN_PROJECT -u HQ_SPAWN_TASK \
   HQ_WORKFLOW_CODEX_BIN="$TMP/bin/codex" FAKE_REC_DIR="$TMP/rec" \
   HQ_WORKFLOW_CPU_CHECK=0 HQ_ROOT="$HQROOT" HQ_SESSION_ID=parent-sid \
@@ -972,7 +972,7 @@ check "missing flag script preserves validated child lock set" "$?"
 # Default-on never widens the capability format: personal remains a singleton.
 printf '{"session_id":"parent-sid","company_slug":"withtrestle","company_slugs":["withtrestle","personal"]}\n' \
   > "$HQROOT/workspace/sessions/parent-sid/scope-capability.json"
-printf '%s\n' 'process.stdout.write("true")' > "$HQROOT/.codex/hooks/codex-explicit-path-flag.cjs"
+printf '%s\n' 'process.stdout.write("true")' > "$HQROOT/core/scripts/setup-path-flag.cjs"
 touch "$TMP/personal-malformed-marker"
 OUT="$(env -u HQ_SPAWN_COMPANY -u HQ_SPAWN_COMPANIES -u HQ_SPAWN_PROJECT -u HQ_SPAWN_TASK \
   HQ_WORKFLOW_CODEX_BIN="$TMP/bin/codex" FAKE_REC_DIR="$TMP/rec" \

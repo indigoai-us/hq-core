@@ -7,9 +7,9 @@ set -uo pipefail
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 HOOK="$ROOT/.claude/hooks/lanes-repo-merge-hold.sh"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 REGISTRY="$ROOT/.claude/hooks/hook-registry.json"
-CODEX_ADAPTER="$ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
+CODEX_ADAPTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lanes-hold-check-shim.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -547,6 +547,7 @@ invoke_master() {
 PREFILTER_ROOT="$TMP/prefilter-root"
 mkdir -p "$PREFILTER_ROOT/.claude" "$PREFILTER_ROOT/core/scripts/lib"
 cp -R "$ROOT/.claude/hooks" "$PREFILTER_ROOT/.claude/hooks"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$PREFILTER_ROOT/.claude/hooks/master-hook.sh"
 cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$PREFILTER_ROOT/core/scripts/lib/hook-adapter-core.sh"
 jq '(.hooks.PreToolUse[].hooks[] | select(.id == "lanes-repo-merge-hold").script) = ".claude/hooks/lanes-repo-merge-hold-probe.sh"' \
   "$REGISTRY" > "$PREFILTER_ROOT/.claude/hooks/hook-registry.json"

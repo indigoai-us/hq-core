@@ -111,6 +111,20 @@ else
 fi
 hq_cli_version_ge "5.270.0-beta.1" "5.269.0" || fail "newer prerelease should satisfy an older floor"
 hq_cli_version_ge "5.270.0" "5.269.99" || fail "newer minor version should satisfy numeric floor"
+if hq_cli_version_ge "5.344.0" "5.345.0"; then
+  fail "older minor must not satisfy a newer floor"
+else
+  compare_rc=$?
+  assert_equal "$compare_rc" "1" "older minor comparison"
+fi
+if command -v zsh >/dev/null 2>&1; then
+  zsh_rc=0
+  zsh -c ". \"$LIB\"; hq_cli_version_ge 5.344.0 5.345.0" || zsh_rc=$?
+  assert_equal "$zsh_rc" "1" "zsh older minor comparison (no BASH_REMATCH)"
+  zsh_rc=0
+  zsh -c ". \"$LIB\"; hq_cli_version_ge 5.345.0 5.344.0" || zsh_rc=$?
+  assert_equal "$zsh_rc" "0" "zsh newer minor comparison"
+fi
 
 PATH="$TMP/current/path:/usr/bin:/bin"
 export PATH

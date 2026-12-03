@@ -23,7 +23,7 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 LIB="$ROOT/core/scripts/hook-lib.sh"
-HOOK="$ROOT/.claude/hooks/block-core-writes-bash.sh"
+HOOK="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/block-core-writes-bash.sh"
 [ -f "$LIB" ] || { echo "FAIL: hook-lib.sh missing at $LIB" >&2; exit 1; }
 
 # shellcheck source=core/scripts/hook-lib.sh

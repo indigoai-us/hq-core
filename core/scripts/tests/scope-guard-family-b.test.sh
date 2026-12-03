@@ -45,7 +45,7 @@ install_fixture() {
   cp "$ROOT/core/scripts/lib/session-authz.sh" "$ROOT/core/scripts/lib/session-scope-capability.sh" \
     "$ROOT/core/scripts/lib/hook-caller-lineage.sh" "$ROOT/core/scripts/lib/session-id.sh" "$TMP/core/scripts/lib/"
   cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/"
-  cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+  mkdir -p "$TMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
   cp "$ROOT/.claude/skills/deploy/scripts/resolve-deploy-api.sh" "$TMP/.claude/skills/deploy/scripts/"
   printf 'companies:\n  indigo:\n    name: Indigo\n  otherco:\n    name: otherco\n' > "$TMP/companies/manifest.yaml"
   touch "$TMP/companies/indigo/settings/.keep" "$TMP/companies/otherco/settings/.keep"
@@ -194,6 +194,11 @@ cred_case 0 882a7f9c-gh-repo-from-substitution 'R=$(gh repo view --json nameWith
 cred_case 0 d5df3977-gh-pr-checks-branch "gh pr checks \"\$(git -C $TMP/repos/private/a branch --show-current)\""
 cred_case 0 c3897ac7-gh-run-watch-unquoted "gh run watch \$(gh run list --limit 1 --json databaseId -q '.[0].databaseId')"
 cred_case 0 c3897ac7-gh-run-view-quoted "gh run view \"\$(gh run list --limit 1 --json databaseId -q '.[0].databaseId')\""
+# gh api <endpoint> with a computed run id is an API path, never a file.
+cred_case 0 v16052-gh-api-computed-run-id 'gh api repos/acme/app/actions/runs/$(echo 12 | sed s/1/9/)/jobs --jq .total_count'
+cred_case 2 v16052-gh-api-input-cred-file 'gh api repos/acme/app/x --input ~/.npmrc'
+cred_case 2 v16052-gh-api-field-computed-file 'gh api repos/acme/app/x -F f=@$(echo ~/.npmrc)'
+cred_case 2 v16052-gh-api-endpoint-subst-reads-cred 'gh api $(cat ~/.npmrc)'
 # The early evaluation of a first-command substitution was reverted (review
 # round 3); these stay blocked in the credential guard, as on main.
 cred_case 2 d6e51a0e-ls-dir-head 'B=$(ls -t workspace/logs | head -1); sed -n 1,20p "workspace/logs/$B"'

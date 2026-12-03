@@ -26,7 +26,10 @@ grep -Fq 'if: ${{ !cancelled() }}' <<<"$WINDOWS_JOB" \
 
 grep -Fq 'run: bash .claude/hooks/tests/inject-policy-fact-helper-windows-shim.test.sh' <<<"$WINDOWS_JOB" \
   || fail 'shell-smoke-windows must run the npm hq shim policy-hook regression (US-001)'
-grep -Fq 'run: bash core/scripts/tests/master-hook-hqd-socket-path.test.sh' <<<"$WINDOWS_JOB" \
-  || fail 'shell-smoke-windows must run the master-hook hqd socket path regression (US-001)'
+# US-027 (#2186) deleted master-hook.sh and its hqd socket path regression test,
+# so the Windows job must not reference that removed test any more.
+if grep -Fq 'master-hook-hqd-socket-path.test.sh' <<<"$WINDOWS_JOB"; then
+  fail 'shell-smoke-windows must not run the deleted master-hook hqd socket path test (US-027)'
+fi
 
 echo 'PASS: Windows hook benchmark is wired into shell-smoke-windows'

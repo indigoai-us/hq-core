@@ -785,11 +785,20 @@ if [ "${1:-}" = "--remediate" ]; then
     # Attempt the allowlisted safe repairs, then re-verify. Only findings that
     # SURVIVE the fix pass are report-worthy — a fixed issue files no bug.
     UNREACHED_FILTER_ENABLED=false
-    FLAG_READER="$HQ_ROOT/.claude/hooks/client-health-unreached-checks-flag.cjs"
-    if [ -f "$FLAG_READER" ] && [ -n "${HQ_LIB_NODE:-}" ]; then
-      FLAG_VALUE=$(HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null)}" "$HQ_LIB_NODE" "$FLAG_READER" 2>/dev/null) || FLAG_VALUE=false
-      [ "$FLAG_VALUE" = true ] && UNREACHED_FILTER_ENABLED=true
-    fi
+    FLAG_READER="$HQ_ROOT/core/scripts/setup-path-flag.cjs"
+    # The hq-flags local override (HQ_FLAG_<KEY>) wins over the server
+    # snapshot, as it did with the retired per-hook flag reader. The shared
+    # reader builds its client without the process env, so read it here.
+    case "${HQ_FLAG_CLIENT_HEALTH_SUPPRESS_UNREACHED_COMPANY_JOURNALS:-}" in
+      true) UNREACHED_FILTER_ENABLED=true ;;
+      false) : ;;
+      *)
+        if [ -f "$FLAG_READER" ] && [ -n "${HQ_LIB_NODE:-}" ]; then
+          FLAG_VALUE=$(HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null)}" "$HQ_LIB_NODE" "$FLAG_READER" --key client-health.suppress-unreached-company-journals --default false --require-company-uid --context 'HQ client health' 2>/dev/null) || FLAG_VALUE=false
+          [ "$FLAG_VALUE" = true ] && UNREACHED_FILTER_ENABLED=true
+        fi
+        ;;
+    esac
     # The --fix JSON is always captured now: its per-journal refresh outcomes
     # go into the report (feedback cd56a501), and the unreached filter below
     # reads it when its flag is on. Capture to a private state file: on the

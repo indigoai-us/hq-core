@@ -165,10 +165,16 @@ GHQ="$TMP/ghq"
 mkdir -p "$GHQ/workspace/lanes-links/by-session"
 for entry in "$ROOT"/* "$ROOT"/.[!.]*; do
   [ -e "$entry" ] || continue
-  case "${entry##*/}" in .grok|workspace|.git) continue ;; esac
+  case "${entry##*/}" in .claude|.grok|workspace|.git) continue ;; esac
   ln -s "$entry" "$GHQ/${entry##*/}"
 done
-cp -R "$ROOT/.grok" "$GHQ/.grok"
+cp -R "$ROOT/.claude" "$GHQ/.claude"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$GHQ/.claude/hooks/master-hook.sh"
+chmod +x "$GHQ/.claude/hooks/master-hook.sh"
+mkdir -p "$GHQ/.grok/hooks"
+[ ! -d "$ROOT/.grok" ] || cp -R "$ROOT/.grok/." "$GHQ/.grok/"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh" "$GHQ/.grok/hooks/hq-grok-hook-adapter.sh"
+chmod +x "$GHQ/.grok/hooks/hq-grok-hook-adapter.sh"
 GHQ="$(cd "$GHQ" && pwd -P)"
 ADAPTER="$GHQ/.grok/hooks/hq-grok-hook-adapter.sh"
 GSID="grok-link-root-only-$$"

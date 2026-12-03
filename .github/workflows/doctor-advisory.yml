@@ -39,9 +39,10 @@ concurrency:
   group: doctor-advisory-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+# The doctor job runs PR code on the self-hosted pool with a read-only token.
+# Only the comment job, on a GitHub-hosted runner, gets pull-requests: write.
 permissions:
   contents: read
-  pull-requests: write # required to create/update the single advisory comment
 
 jobs:
   doctor:
@@ -126,6 +127,47 @@ jobs:
           echo "----- advisory summary -----"
           cat "$RUNNER_TEMP/summary.md"
 
+      - name: Hand the summary to the comment job
+        if: always()
+        continue-on-error: true # advisory: a missing summary must not fail the job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: doctor-advisory-summary
+          path: ${{ runner.temp }}/summary.md
+          if-no-files-found: ignore
+          retention-days: 1
+
+      - name: Advisory job always succeeds
+        if: always()
+        run: |
+          # US-014: the doctor is advisory. Regardless of the verdict above, this
+          # job exits 0 so new hook drift is surfaced at review time without ever
+          # blocking a merge.
+          exit 0
+
+  comment:
+    name: doctor-advisory-comment
+    needs: doctor
+    if: always()
+    # Holds the write token, so it stays on a GitHub-hosted runner.
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      pull-requests: write # required to create/update the single advisory comment
+    steps:
+      - name: Check out the summary helper
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: core/scripts/doctor-ci-summary.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Download the advisory summary
+        continue-on-error: true # advisory: no summary means no comment
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: doctor-advisory-summary
+          path: ${{ runner.temp }}
+
       - name: Post or update the single advisory PR comment
         if: always()
         continue-on-error: true # a comment failure (e.g. read-only fork token) must not fail the job
@@ -177,7 +219,7 @@ jobs:
               core.info('Created advisory comment');
             }
 
-      - name: Advisory job always succeeds
+      - name: Advisory comment job always succeeds
         if: always()
         run: |
           # US-014: the doctor is advisory. Regardless of the verdict above, this

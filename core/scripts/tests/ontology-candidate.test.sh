@@ -28,7 +28,9 @@ case "${1:-}" in
   */_candidates)
     case " $* " in
       *" -print -quit "*) printf '%s\n' "$HQ_TEST_FIND_MATCH"; exit 0 ;;
-      *) printf '%s\n' "$HQ_TEST_FIND_MATCH"; exec yes "$HQ_TEST_FIND_MATCH" ;;
+      # A finite stream several times the 64 KB pipe buffer: a reader that stops
+      # early still SIGPIPEs this writer every time, without an endless `yes`.
+      *) awk -v m="$HQ_TEST_FIND_MATCH" 'BEGIN { for (i = 0; i < 8192; i++) print m }' ;;
     esac
     ;;
   *) exec /usr/bin/find "$@" ;;

@@ -14,10 +14,13 @@
 # (feedback 2282 / update-hq v15.0.117 → v15.0.137)
 #
 # This healer:
-#   - writes the ten canonical master-hook.sh registrations into
-#     settings.json, plus the shipped Stop waiter
+#   - writes the ten canonical native hq-hook registrations into
+#     settings.json (using the probed pinned engine or the absolute stable
+#     path under ~/.hq/bin/hq-hook/stable/...), plus the shipped Stop waiter
 #     hq-monitor-session-hook.sh wait (asyncRewake, timeout 86400)
-#     (other keys, including env.PATH, are preserved)
+#     (other keys, including env.PATH and permissions, are preserved). When
+#     the CLI gives no answer, an event that already holds a current, valid
+#     registration is kept as it is (see PROBE_STATE below)
 #   - deletes the hooks key from settings.local.json (permissions/env stay)
 #   - copies a boolean disableArtifact from settings.local.json into
 #     settings.json (Claude does not honor a local override for this key;
@@ -68,7 +71,7 @@ probe_engine() (
       kill -KILL -- "-$pid" 2>/dev/null
       wait "$pid" 2>/dev/null
       rm -f "$out"
-      return 1
+      return 2
     fi
     sleep 0.1
     ticks=$((ticks + 1))
@@ -111,7 +114,7 @@ engine_is_pinned() {
   ver="${rest%%/*}"
   bin="${rest#*/}"
   [ "$ver" != "$rest" ] || return 1
-  printf '%s\n' "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || return 1
+  printf '%s\n' "$ver" | grep -Eq '^(stable|[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$' || return 1
   case "$bin" in hq-hook | hq-hook.exe | hq-hook.app/Contents/MacOS/hq-hook) ;; *) return 1 ;; esac
   # The CLI printed its own pin, so a pinned layout under another home is
   # still the engine. The adapters accept it the same way; warn so the split
@@ -119,15 +122,59 @@ engine_is_pinned() {
   [ "$ok" -eq 0 ] || echo "WARN: hook engine $1 is not under this HOME; registering it anyway." >&2
   return 0
 }
+
+# On Windows (Git Bash / MSYS / Cygwin), resolve the absolute stable hq-hook.exe
+# path when no pinned engine was verified on disk, because Windows Claude Code
+# cannot run the POSIX `sh -c` portable wrapper.
+default_windows_stable_engine() {
+  local base_home="${HOME:-}"
+  if command -v cygpath >/dev/null 2>&1; then
+    if [ -n "${USERPROFILE:-}" ]; then
+      base_home="$(cygpath -w "$USERPROFILE" 2>/dev/null || printf '%s' "$USERPROFILE")"
+    elif [ -n "$base_home" ]; then
+      base_home="$(cygpath -w "$base_home" 2>/dev/null || printf '%s' "$base_home")"
+    fi
+    base_home="${base_home%\\}"
+    base_home="${base_home%/}"
+    [ -n "$base_home" ] || return 1
+    printf '%s\\.hq\\bin\\hq-hook\\stable\\hq-hook.exe\n' "$base_home"
+    return 0
+  fi
+  return 1
+}
+
+# PROBE_STATE says what the CLI answered:
+#   on      - it printed a pinned engine that exists (the launcher flag is on):
+#             every event gets that engine;
+#   off     - it answered no (flag off or unset; the CLI does not tell them
+#             apart): the fail-safe, every event gets the portable form;
+#   unknown - no hq on PATH, the probe timed out, or it printed a path that is
+#             not a pinned engine. With no answer from the CLI, an event that
+#             already holds a current, valid HQ registration is left as it is,
+#             so a choice hq reindex made per event is not flattened; any other
+#             event gets the portable form.
 ENGINE=""
+PROBE_STATE=unknown
 if command -v hq >/dev/null 2>&1; then
-  ENGINE="$(probe_engine)" || ENGINE=""
+  probe_rc=0
+  ENGINE="$(probe_engine)" || probe_rc=$?
+  [ "$probe_rc" -eq 1 ] && PROBE_STATE=off
+  [ "$probe_rc" -eq 0 ] || ENGINE=""
 fi
-[ -n "$ENGINE" ] && [ -f "$ENGINE" ] && engine_is_pinned "$ENGINE" || ENGINE=""
+if [ -n "$ENGINE" ] && [ -f "$ENGINE" ] && engine_is_pinned "$ENGINE"; then
+  PROBE_STATE=on
+else
+  ENGINE=""
+fi
+WIN_FALLBACK=0
+if [ -z "$ENGINE" ] && command -v cygpath >/dev/null 2>&1; then
+  ENGINE="$(default_windows_stable_engine)" || ENGINE=""
+  [ -n "$ENGINE" ] && WIN_FALLBACK=1
+fi
 # The root argument must be spelled the way hq reindex spells it:
 # launcherRoot(fs.realpathSync(path.resolve(root))) in hq-cli. The CLI
 # recognizes its own entries by that exact token, so any other spelling would
-# stop a later flag-off reindex from restoring bash. When Node is present the
+# stop a later reindex from recognizing them. When Node is present the
 # same expression runs here, so drive-letter and directory case, 8.3 names and
 # spaces come out exactly as the CLI spells them (Git Bash converts the
 # argument the same way it does for hq). Without Node the shell fallback
@@ -136,40 +183,97 @@ fi
 ENGINE_ROOT="$HQ_ROOT"
 ROOT_NODE="$(command -v node 2>/dev/null || true)"
 [ "${HQ_HOOK_ROOT_RESOLVER:-}" = shell ] && ROOT_NODE=""
-if [ -n "$ENGINE" ]; then
-  if [ -n "$ROOT_NODE" ]; then
-    ENGINE_ROOT="$("$ROOT_NODE" -e '
-      const fs = require("fs"), path = require("path");
-      const real = fs.realpathSync(path.resolve(process.argv[1]));
-      const trimmed = real.replace(/[\\/]+$/, "");
-      process.stdout.write(trimmed === "" || /^[A-Za-z]:$/.test(trimmed) ? real : trimmed);
-    ' "$HQ_ROOT" 2>/dev/null)" || ENGINE_ROOT=""
-  else
-    ENGINE_ROOT="$(cd "$HQ_ROOT" 2>/dev/null && pwd -P)" || ENGINE_ROOT=""
-    if [ -n "$ENGINE_ROOT" ] && command -v cygpath >/dev/null 2>&1; then
-      ENGINE_ROOT="$(cygpath -w "$ENGINE_ROOT")"
-    fi
-    while :; do
-      case "$ENGINE_ROOT" in
-        / | [A-Za-z]:[\\/]) break ;;
-        */ | *\\) ENGINE_ROOT="${ENGINE_ROOT%?}" ;;
-        *) break ;;
-      esac
-    done
+if [ -n "$ROOT_NODE" ]; then
+  ENGINE_ROOT="$("$ROOT_NODE" -e '
+    const fs = require("fs"), path = require("path");
+    const real = fs.realpathSync(path.resolve(process.argv[1]));
+    const trimmed = real.replace(/[\\/]+$/, "");
+    process.stdout.write(trimmed === "" || /^[A-Za-z]:$/.test(trimmed) ? real : trimmed);
+  ' "$HQ_ROOT" 2>/dev/null)" || ENGINE_ROOT=""
+else
+  ENGINE_ROOT="$(cd "$HQ_ROOT" 2>/dev/null && pwd -P)" || ENGINE_ROOT=""
+  if [ -n "$ENGINE_ROOT" ] && command -v cygpath >/dev/null 2>&1; then
+    ENGINE_ROOT="$(cygpath -w "$ENGINE_ROOT")"
   fi
-  # A root we cannot resolve gets bash, never an engine entry with a bad root.
-  [ -n "$ENGINE_ROOT" ] || ENGINE=""
+  while :; do
+    case "$ENGINE_ROOT" in
+      / | [A-Za-z]:[\\/]) break ;;
+      */ | *\\) ENGINE_ROOT="${ENGINE_ROOT%?}" ;;
+      *) break ;;
+    esac
+  done
+fi
+[ -n "$ENGINE_ROOT" ] || ENGINE_ROOT="$HQ_ROOT"
+
+# KEEP_CURRENT=1 (PROBE_STATE unknown) lets an event keep an entry that is
+# already a current HQ registration. OK_ENGINES lists the existing pinned
+# engine commands that may be kept: each must be an executable file in the
+# pinned layout under ~/.hq/bin/hq-hook/ (engine_is_pinned). A pinned entry
+# whose engine file is gone is replaced, so Claude never runs a missing path.
+# On Windows the fallback is the absolute stable .exe, because Windows Claude
+# Code cannot run the POSIX sh -c wrapper, so nothing is kept there.
+KEEP_CURRENT=0
+[ "$PROBE_STATE" = unknown ] && [ "$WIN_FALLBACK" -eq 0 ] && KEEP_CURRENT=1
+OK_ENGINES='[]'
+if [ "$KEEP_CURRENT" -eq 1 ]; then
+  CANDIDATES=""
+  if [ -n "${HQ_LIB_JQ:-}" ] && [ "${HQ_HOOK_ENGINE:-}" != "node" ]; then
+    CANDIDATES="$("$HQ_LIB_JQ" -r '[(.hooks // {}) | objects | .[] | arrays | .[] | objects | .hooks // [] | arrays | .[] | objects | select((.args | type) == "array") | .command | strings] | unique | .[]' "$BASE" 2>/dev/null)" || CANDIDATES=""
+  elif [ -n "${HQ_LIB_NODE:-}" ]; then
+    CANDIDATES="$("$HQ_LIB_NODE" -e '
+      const fs = require("fs");
+      let d; try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(0); }
+      const out = new Set();
+      const hooks = d && typeof d.hooks === "object" && !Array.isArray(d.hooks) ? d.hooks : {};
+      for (const groups of Object.values(hooks)) {
+        if (!Array.isArray(groups)) continue;
+        for (const g of groups) for (const h of (g && Array.isArray(g.hooks) ? g.hooks : [])) {
+          if (h && Array.isArray(h.args) && typeof h.command === "string") out.add(h.command);
+        }
+      }
+      process.stdout.write([...out].join("\n"));
+    ' "$BASE" 2>/dev/null)" || CANDIDATES=""
+  fi
+  OK_LIST=""
+  while IFS= read -r cand; do
+    [ -n "$cand" ] || continue
+    if [ -f "$cand" ] && [ -x "$cand" ] && engine_is_pinned "$cand" 2>/dev/null; then
+      OK_LIST="$OK_LIST$cand"$'\n'
+    fi
+  done <<EOF
+$CANDIDATES
+EOF
+  if [ -n "$OK_LIST" ]; then
+    if [ -n "${HQ_LIB_JQ:-}" ]; then
+      OK_ENGINES="$(printf '%s' "$OK_LIST" | "$HQ_LIB_JQ" -R -s 'split("\n") | map(select(length > 0))')" || OK_ENGINES='[]'
+    elif [ -n "${HQ_LIB_NODE:-}" ]; then
+      OK_ENGINES="$(printf '%s' "$OK_LIST" | "$HQ_LIB_NODE" -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>process.stdout.write(JSON.stringify(s.split("\n").filter(Boolean))))')" || OK_ENGINES='[]'
+    fi
+  fi
 fi
 
+# When no pinned engine was verified on disk, emit the same fail-closed portable
+# sh -c wrapper shipped in .claude/settings.json (exits 2 if hq-hook is absent,
+# rather than writing a missing exec path that Claude treats as non-blocking).
 JQ_CANON='
-def master_hook($e):
-  {hooks: ([{
-    type: "command",
-    command: (
-      "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" " + $e
-    ),
-    timeout: 300
-  }] | if $engine != "" then .[0].command = $engine | .[0].args = [$e,"--hq-root",$root,"--runtime","claude"] else . end)};
+def portable_cmd($e):
+  "env BASH_ENV=/dev/null sh -c \u0027h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude " + $e + " --hq-root \"$CLAUDE_PROJECT_DIR\"\u0027";
+def hook_with($eng; $e):
+  if ($eng | length) > 0 then
+    {hooks: ([{
+      type: "command",
+      command: $eng,
+      args: ["run","--host","claude",$e,"--hq-root",$root],
+      timeout: 300
+    }])}
+  else
+    {hooks: ([{
+      type: "command",
+      command: portable_cmd($e),
+      timeout: 300
+    }])}
+  end;
+def master_hook($e): hook_with($engine; $e);
 def stop_waiter:
   {hooks:[{
     type: "command",
@@ -177,33 +281,70 @@ def stop_waiter:
     asyncRewake: true,
     timeout: 86400
   }]};
-def canonical_hooks:
-  reduce $events[] as $e ({};
-    .[$e] = (if $e == "Stop" then [stop_waiter, master_hook($e)] else [master_hook($e)] end));
+def event_with($eng; $e):
+  if $e == "Stop" then [stop_waiter, hook_with($eng; $e)] else [hook_with($eng; $e)] end;
+def canonical_event($e): event_with($engine; $e);
+# An event is kept only when it is exactly what this script writes for it: the
+# portable form, or a pinned engine from the keep list with the args
+# ["run","--host","claude",$e,"--hq-root",<this root>] (the form hq reindex
+# writes). Any other field (matcher, async, another timeout or root, an extra
+# entry, a changed Stop waiter) means the event is rewritten.
+def keepable($g; $e):
+  $g == event_with(""; $e) or any($ok[]; . as $p | $g == event_with($p; $e));
 def restore:
-  .hooks = canonical_hooks;
+  ((.hooks // {}) | if type == "object" then . else {} end) as $orig
+  | .hooks = (reduce $events[] as $e ({};
+      .[$e] = (if $keep == "1" and keepable($orig[$e]; $e) then $orig[$e] else canonical_event($e) end)));
 '
 
 NODE_PROG='
 const fs = require("fs");
-const [file, mode, engine, root] = process.argv.slice(1);
+const [file, mode, engine, root, keep, okJson] = process.argv.slice(1);
+let ok = []; try { ok = JSON.parse(okJson || "[]"); } catch (e) { ok = []; }
+if (!Array.isArray(ok)) ok = [];
 const EVENTS = ["PreToolUse","PostToolUse","PreCompact","Stop","SessionStart","UserPromptSubmit","Notification","SubagentStart","SubagentStop","SessionEnd"];
-const masterHook = (e) => ({hooks:[{
-  type: "command",
-  command: "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" " + e,
-  timeout: 300,
-  ...(engine ? {command: engine, args: [e,"--hq-root",root,"--runtime","claude"]} : {})
-}]});
+const portableCmd = (e) => "env BASH_ENV=/dev/null sh -c \x27h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude " + e + " --hq-root \"$CLAUDE_PROJECT_DIR\"\x27";
+const hookWith = (eng, e) => eng
+  ? ({hooks:[{
+      type: "command",
+      command: eng,
+      args: ["run", "--host", "claude", e, "--hq-root", root],
+      timeout: 300
+    }]})
+  : ({hooks:[{
+      type: "command",
+      command: portableCmd(e),
+      timeout: 300
+    }]});
+const masterHook = (e) => hookWith(engine, e);
 const stopWaiter = {hooks:[{
   type: "command",
   command: "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/hq-monitor-session-hook.sh\" wait",
   asyncRewake: true,
   timeout: 86400
 }]};
-const canonicalHooks = () => {
+const eventWith = (eng, e) => e === "Stop" ? [stopWaiter, hookWith(eng, e)] : [hookWith(eng, e)];
+const canonicalEvent = (e) => eventWith(engine, e);
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+// Structural equality with object keys in any order, as jq == compares.
+const same = (a, b) => {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
+  }
+  if (isObj(a) || isObj(b)) {
+    if (!isObj(a) || !isObj(b)) return false;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && same(a[k], b[k]));
+  }
+  return a === b;
+};
+// An event is kept only when it is exactly what this script writes for it:
+// the portable form, or a pinned engine from the keep list with this root.
+const keepable = (g, e) => same(g, eventWith("", e)) || ok.some((p) => same(g, eventWith(p, e)));
+const restoredHooks = (orig) => {
   const h = {};
   for (const e of EVENTS) {
-    h[e] = e === "Stop" ? [stopWaiter, masterHook(e)] : [masterHook(e)];
+    h[e] = keep === "1" && isObj(orig) && keepable(orig[e], e) ? orig[e] : canonicalEvent(e);
   }
   return h;
 };
@@ -216,7 +357,7 @@ if (mode === "local") {
   process.exit(0);
 }
 const before = JSON.stringify(d);
-d.hooks = canonicalHooks();
+d.hooks = restoredHooks(d.hooks);
 if (JSON.stringify(d) === before) { process.stdout.write("unchanged"); process.exit(0); }
 process.stdout.write(JSON.stringify(d, null, 2) + "\n");
 '
@@ -239,12 +380,13 @@ process.stdout.write(JSON.stringify(base, null, 2) + "\n");
 
 rewrite_base() {
   if [ -n "${HQ_LIB_JQ:-}" ] && [ "${HQ_HOOK_ENGINE:-}" != "node" ]; then
-    "$HQ_LIB_JQ" -r --argjson events "$EVENTS" --arg engine "$ENGINE" --arg root "$ENGINE_ROOT" "$JQ_CANON"'
+    "$HQ_LIB_JQ" -r --argjson events "$EVENTS" --arg engine "$ENGINE" --arg root "$ENGINE_ROOT" \
+      --arg keep "$KEEP_CURRENT" --argjson ok "$OK_ENGINES" "$JQ_CANON"'
       restore as $next
       | if . == $next then "unchanged" else $next end
     ' "$BASE" 2>/dev/null
   elif [ -n "${HQ_LIB_NODE:-}" ]; then
-    "$HQ_LIB_NODE" -e "$NODE_PROG" "$BASE" base "$ENGINE" "$ENGINE_ROOT" 2>/dev/null
+    "$HQ_LIB_NODE" -e "$NODE_PROG" "$BASE" base "$ENGINE" "$ENGINE_ROOT" "$KEEP_CURRENT" "$OK_ENGINES" 2>/dev/null
   fi
 }
 
@@ -299,7 +441,7 @@ if [ "$BASE_OUT" != "unchanged" ]; then
     if [ -n "$ENGINE" ]; then
       echo "registered the pinned hook engine for the ten hook events in .claude/settings.json"
     else
-      echo "restored canonical master-hook.sh registrations in .claude/settings.json"
+      echo "restored canonical hq-hook registrations in .claude/settings.json"
     fi
     CHANGED=1
   else

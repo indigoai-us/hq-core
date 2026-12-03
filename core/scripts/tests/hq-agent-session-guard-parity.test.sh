@@ -43,6 +43,9 @@ FIXTURE="$TMP/hq"
 mkdir -p "$FIXTURE/workspace/sessions"
 cp -R "$SRC_ROOT/core" "$FIXTURE/core"
 cp -R "$SRC_ROOT/.claude" "$FIXTURE/.claude"
+cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/settings.json" "$FIXTURE/.claude/settings.json"
+cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$FIXTURE/.claude/hooks/master-hook.sh"
+export HQ_HOOK_BIN="$FIXTURE/.claude/hooks/master-hook.sh"
 rm -f "$FIXTURE/.claude/settings.local.json"
 printf '# AGENTS\n' > "$FIXTURE/AGENTS.md"
 mkdir -p "$FIXTURE/companies/indigo/settings" "$FIXTURE/companies/indigo/knowledge" \
@@ -319,5 +322,79 @@ DUP_CMDS="$(jq -r '[.hooks.PreToolUse[].hooks[].command | sub("^.*; export CLAUD
 DUP_MATCHERS="$(jq -r '[.hooks.PreToolUse[].matcher] | join(",")' "$TMP/dup-run/settings.json")"
 [ "$DUP_MATCHERS" = "Bash,*" ] || fail "first registration should win: matchers '$DUP_MATCHERS'"
 pass "a command repeated across files under another matcher or timeout is kept once"
+
+# ── 9. exec-form hooks (command + args array) fold cleanly into shell form ───
+EXEC_ROOT="$TMP/hq exec's root"
+EXEC_BIN_DIR="$TMP/my bin's dir"
+EXEC_BIN="$EXEC_BIN_DIR/hook stub"
+mkdir -p "$EXEC_ROOT/.claude" "$EXEC_BIN_DIR" "$TMP/exec-run" "$TMP/exec-cwd"
+cat > "$EXEC_BIN" <<'HOOKSTUB'
+#!/bin/sh
+printf 'CPD=%s\n' "$CLAUDE_PROJECT_DIR"
+printf 'ARGC=%s\n' "$#"
+i=0
+for a in "$@"; do
+  i=$((i + 1))
+  printf 'ARG%s=%s\n' "$i" "$a"
+done
+HOOKSTUB
+chmod +x "$EXEC_BIN"
+
+jq -n --arg bin "$EXEC_BIN" '{hooks: {
+  PreToolUse: [{matcher: "*", hooks: [
+    {type: "command", command: $bin, args: ["run", "--host", "claude", "PreToolUse", "arg with spaces", "o'\''brien \"q\" $HOME;echo no"], timeout: 300},
+    {type: "command", command: $bin, args: ["run", "--host", "claude", "PreToolUse", "second-distinct"]},
+    {type: "command", command: "printf %s \"str:$CLAUDE_PROJECT_DIR\""}
+  ]}],
+  SessionStart: [{hooks: [
+    {type: "command", command: $bin, args: []}
+  ]}]
+}}' > "$EXEC_ROOT/.claude/settings.json"
+# Duplicate of the first exec-form hook in settings.local.json must dedupe,
+# while the second hook with the same binary and different args must survive.
+jq -n --arg bin "$EXEC_BIN" '{hooks: {
+  PreToolUse: [{matcher: "Bash", hooks: [
+    {type: "command", command: $bin, args: ["run", "--host", "claude", "PreToolUse", "arg with spaces", "o'\''brien \"q\" $HOME;echo no"], timeout: 60}
+  ]}]
+}}' > "$EXEC_ROOT/.claude/settings.local.json"
+printf 'SYSTEM\n' > "$TMP/exec-run/system.txt"
+printf 'USER\n' > "$TMP/exec-run/user.txt"
+(
+  # shellcheck source=../lib/provider-adapter-claude.sh
+  . "$SRC_ROOT/core/scripts/lib/provider-adapter-claude.sh"
+  HQ_ROOT="$EXEC_ROOT" HQ_AGENT_SESSION_RENDER_ONLY=1 \
+    provider_adapter_claude "$TMP/exec-run" "$TMP/exec-cwd"
+) || fail "render with exec-form hooks failed"
+
+EXEC_SETTINGS="$TMP/exec-run/settings.json"
+# Every rewritten hook must have .args removed so Claude Code runs it via sh.
+jq -e '[.hooks[][] | .hooks[]? | select(has("args"))] | length == 0' "$EXEC_SETTINGS" >/dev/null \
+  || fail "rewritten settings still contain .args: $(cat "$EXEC_SETTINGS")"
+# Dedupe: 2 distinct exec-form hooks + 1 string-form hook = 3 PreToolUse hooks.
+EXEC_PRE_COUNT="$(jq '[.hooks.PreToolUse[].hooks[]] | length' "$EXEC_SETTINGS")"
+[ "$EXEC_PRE_COUNT" = "3" ] \
+  || fail "expected 3 PreToolUse hooks after dedupe, got $EXEC_PRE_COUNT: $(cat "$EXEC_SETTINGS")"
+
+# Execute the first folded exec-form hook via /bin/sh -c and verify env + verbatim args.
+EXEC_CMD0="$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$EXEC_SETTINGS")"
+EXEC_OUT0="$(cd "$TMP/exec-cwd" && CLAUDE_PROJECT_DIR="$TMP/exec-cwd" /bin/sh -c "$EXEC_CMD0")"
+WANT_OUT0="$(printf 'CPD=%s\nARGC=6\nARG1=run\nARG2=--host\nARG3=claude\nARG4=PreToolUse\nARG5=arg with spaces\nARG6=%s' \
+  "$EXEC_ROOT" "o'brien \"q\" \$HOME;echo no")"
+[ "$EXEC_OUT0" = "$WANT_OUT0" ] \
+  || fail "exec-form hook output mismatch:\ngot:\n$EXEC_OUT0\nwant:\n$WANT_OUT0"
+
+# Execute the empty-args exec-form hook (SessionStart) via /bin/sh -c.
+EXEC_CMD_EMPTY="$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$EXEC_SETTINGS")"
+EXEC_OUT_EMPTY="$(cd "$TMP/exec-cwd" && CLAUDE_PROJECT_DIR="$TMP/exec-cwd" /bin/sh -c "$EXEC_CMD_EMPTY")"
+WANT_OUT_EMPTY="$(printf 'CPD=%s\nARGC=0' "$EXEC_ROOT")"
+[ "$EXEC_OUT_EMPTY" = "$WANT_OUT_EMPTY" ] \
+  || fail "empty-args exec-form hook output mismatch:\ngot:\n$EXEC_OUT_EMPTY\nwant:\n$WANT_OUT_EMPTY"
+
+# Execute the string-form hook (no .args) via /bin/sh -c to verify non-array behavior preserved.
+STR_CMD="$(jq -r '.hooks.PreToolUse[0].hooks[2].command' "$EXEC_SETTINGS")"
+STR_OUT="$(cd "$TMP/exec-cwd" && CLAUDE_PROJECT_DIR="$TMP/exec-cwd" /bin/sh -c "$STR_CMD")"
+[ "$STR_OUT" = "str:$EXEC_ROOT" ] \
+  || fail "string-form hook output mismatch: got '$STR_OUT', want 'str:$EXEC_ROOT'"
+pass "exec-form hooks fold command+args with shell quoting, delete .args, and preserve string-form hooks"
 
 echo "PASS: hq-agent-session-guard-parity.test.sh"

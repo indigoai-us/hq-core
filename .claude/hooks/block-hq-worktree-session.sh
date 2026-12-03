@@ -411,7 +411,11 @@ if [ "$REASON" = "cwd" ] && command -v node >/dev/null 2>&1; then
     HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)"
     export HQ_CLI_BIN
   fi
-  SAFE_CWD_FLAG="$(node "$HOOK_DIR/block-hq-worktree-safe-cd-flag.cjs")" || SAFE_CWD_FLAG=false
+  FLAG_READER="$HOOK_DIR/../../core/scripts/setup-path-flag.cjs"
+  SAFE_CWD_FLAG=false
+  if [ -f "$FLAG_READER" ]; then
+    SAFE_CWD_FLAG="$(node "$FLAG_READER" --key hooks.hq-worktree-safe-directory-change --default false --require-company-uid --context 'HQ worktree safe cd')" || SAFE_CWD_FLAG=false
+  fi
   [ "$SAFE_CWD_FLAG" = "true" ] && exit 0
 fi
 

@@ -22,7 +22,7 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 LIB="$ROOT/core/scripts/hook-lib.sh"
-HOOK="$ROOT/.claude/hooks/block-core-writes-bash.sh"
+HOOK="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/block-core-writes-bash.sh"
 [ -f "$LIB" ] || { echo "FAIL: hook-lib.sh missing at $LIB" >&2; exit 1; }
 
 # shellcheck source=core/scripts/hook-lib.sh
@@ -332,7 +332,7 @@ if command -v jq >/dev/null 2>&1; then
   cp "$ROOT/core/scripts/lib/session-authz.sh" "$ROOT/core/scripts/lib/session-scope-capability.sh" \
     "$ROOT/core/scripts/lib/hook-caller-lineage.sh" "$ROOT/core/scripts/lib/session-id.sh" "$STMP/core/scripts/lib/"
   cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$LIB" "$STMP/core/scripts/"
-  cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$STMP/.codex/hooks/"
+  mkdir -p "$STMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$STMP/core/scripts/"
   printf 'companies:\n  indigo:\n    name: Indigo\n  otherco:\n    name: otherco\n' > "$STMP/companies/manifest.yaml"
   printf 'sess-bound\n' > "$STMP/workspace/sessions/.current"
   printf 'company_slug: indigo\n' > "$STMP/workspace/sessions/sess-bound/meta.yaml"

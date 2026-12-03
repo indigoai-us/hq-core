@@ -36,7 +36,7 @@ cp "$REPO_ROOT/core/scripts/work-mesh-live-bind-trusted.sh" "$HQ/core/scripts/"
 cp "$REPO_ROOT/core/scripts/work-mesh-live-rebind.sh" "$HQ/core/scripts/"
 cp "$REPO_ROOT/core/scripts/hook-lib.sh" "$HQ/core/scripts/"
 cp "$REPO_ROOT/.claude/hooks/auto-session-project.sh" "$HQ/.claude/hooks/"
-cp "$REPO_ROOT/.claude/hooks/work-mesh-daemon-not-loaded-flag.cjs" "$HQ/.claude/hooks/"
+mkdir -p "$HQ/core/scripts" && cp "$REPO_ROOT/core/scripts/setup-path-flag.cjs" "$HQ/core/scripts/"
 chmod +x "$HQ/core/scripts/"*.sh "$HQ/.claude/hooks/"*.sh
 # Point hooks at repo (enqueue lives in real tree via HQ_ROOT for hooks)
 cat > "$HQ/companies/manifest.yaml" <<'YAML'

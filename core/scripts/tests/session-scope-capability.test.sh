@@ -27,7 +27,7 @@ call_multi_company_flag() {
 . "$LIB"
 
 mkdir -p "$TMP/workspace/sessions/sess-a" "$TMP/companies/indigo" "$TMP/companies/otherco" "$TMP/.codex/hooks" "$TMP/core/scripts" "$TMP/home/.hq"
-cp "$(dirname "$LIB")/../../../.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+cp "$(dirname "$LIB")/../setup-path-flag.cjs" "$TMP/core/scripts/"
 cp "$(dirname "$LIB")/../hqd-hook-flag-cache-lib.sh" "$TMP/core/scripts/"
 
 cat >"$TMP/flag-on-node" <<'NODE'
@@ -103,7 +103,7 @@ expect_default_on() {
   fi
 }
 mkdir -p "$TMP/no-cache/.codex/hooks" "$TMP/no-script/core/scripts"
-cp "$TMP/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/no-cache/.codex/hooks/"
+mkdir -p "$TMP/no-cache/core/scripts" && cp "$TMP/core/scripts/setup-path-flag.cjs" "$TMP/no-cache/core/scripts/"
 cp "$TMP/core/scripts/hqd-hook-flag-cache-lib.sh" "$TMP/no-script/core/scripts/"
 expect_default_on "$(call_multi_company_flag "$TMP/no-cache" indigo)" "missing cache library defaults on"
 expect_default_on "$(call_multi_company_flag "$TMP/no-script" indigo)" "missing flag script defaults on"

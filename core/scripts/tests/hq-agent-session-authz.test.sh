@@ -20,7 +20,7 @@ setup_fixture() {
   cp "$SRC_ROOT/core/scripts/hq-agent-session.sh" "$fx/core/scripts/"
   cp -R "$SRC_ROOT/core/scripts/lib" "$fx/core/scripts/lib"
   cp "$SRC_ROOT/core/scripts/hq-session.sh" "$fx/core/scripts/"
-  cp "$SRC_ROOT/.claude/hooks/master-hook.sh" "$fx/.claude/hooks/"
+  cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$fx/.claude/hooks/"
   cp "$SRC_ROOT/.claude/hooks/hook-timeout-probe.sh" "$fx/.claude/hooks/"
   cp "$SRC_ROOT/core/knowledge/public/hq-core/channel-writing-formats.md" \
     "$fx/core/knowledge/public/hq-core/" 2>/dev/null || true
@@ -36,6 +36,7 @@ printf '# indigo\n' > "$FIXTURE/companies/indigo/CLAUDE.md"
 export HOME="$TMP/home"
 mkdir -p "$HOME"
 export HQ_AGENT_WORKDIR="$FIXTURE"
+export HQ_HOOK_BIN="$FIXTURE/.claude/hooks/master-hook.sh"
 export HQ_AGENT_SESSION_SKIP_PROVIDER=1
 
 req() {

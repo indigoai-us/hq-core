@@ -1,7 +1,7 @@
 ---
 name: update-hq
 description: Upgrade HQ from the latest hq-core release.
-allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(bash core/scripts/restore-hook-settings.sh:*), Bash(bash core/scripts/remove-stray-gate-hooks.sh:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(bash core/scripts/update-hq-install-offer.sh:*), Bash(bash core/scripts/normalize-eol-lf.sh:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), AskUserQuestion
+allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(bash core/scripts/restore-hook-settings.sh:*), Bash(bash core/scripts/remove-stray-gate-hooks.sh:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(bash core/scripts/update-hq-install-offer.sh:*), Bash(bash core/scripts/normalize-eol-lf.sh:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), AskUserQuestion
 ---
 
 # /update-hq — HQ Upgrade
@@ -124,9 +124,47 @@ migration also runs at SessionStart through the hash-gated
 `/hq-sync`, a CLI update or a hand edit.
 
 `hq rescue` preserves user drift and replaces release-owned paths. Its settings
-reconcile can empty `.claude/settings.json` hook arrays and copy `master-hook.sh`
-into `.claude/settings.local.json`. Restore shipped hook wiring before checking
-health — a second rescue repeats the same relocate:
+reconcile can empty `.claude/settings.json` hook arrays and relocate hook entries
+into `.claude/settings.local.json`.
+
+Before `remove-retired-core-hooks.sh` deletes retired `core/scripts/*.sh`
+forwarders and twins, preview whether any local shell scripts under `personal/`
+or `companies/*/` still call those retired scripts by path:
+
+```bash
+node core/scripts/migrate-retired-core-callers.mjs --check --root {hq-root}
+```
+
+It scans only shell files (`.sh`, `.bash`, and extensionless files with a
+`sh`/`bash` shebang) under `personal/` and `companies/*/`, skipping `.js`/`.mjs`/`.ts`,
+markdown, docs, knowledge notes, threads, history, symlinks, and non-UTF-8 files.
+It prints each safe rewrite (`would rewrite <path>:<line>: ...`) and each
+reference it cannot rewrite safely (`needs manual change <path>:<line>: ...`),
+exiting 1 when either is found and 0 when clean.
+
+If `--check` prints any `would rewrite` lines, show the user the full planned
+change list (and any `needs manual change` lines) and ask with `AskUserQuestion`
+whether to apply those rewrites (for example: "Apply these rewrites (backs up
+each changed file first)" vs. "Skip — I will update them manually"). Run
+`--apply` only on yes:
+
+```bash
+node core/scripts/migrate-retired-core-callers.mjs --apply --root {hq-root}
+```
+
+`--apply` writes a backup copy of each changed file under
+`~/.hq/backups/update-hq-retired-core-callers-<time>/` (under its path in the
+HQ root) before updating the file atomically, and prints `backup: <path>` along
+with every `rewrote <path>` and `needs manual change <path>:<line>` line. Show
+the user the updated files, the backup folder, and any `needs manual change`
+lines so they can update unsupported forms (quoted paths, runner flags,
+absolute/`$HOME` paths, `${HQ_ROOT:-...}`, `source`/`.`, or combined existence
+checks) by hand. If `--check` printed only `needs manual change` lines and no
+`would rewrite` lines, skip `--apply` and show the user those `file:line`
+references.
+
+Then restore shipped hook wiring before checking health — a second rescue
+repeats the same relocate:
 
 ```bash
 bash core/scripts/restore-hook-settings.sh {hq-root}

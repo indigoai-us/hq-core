@@ -4,9 +4,14 @@ ROOT="${HQ_TIMING_TEST_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/hq/.claude/hooks" "$TMP/hq/core/hooks/UserPromptSubmit" "$TMP/hq/core/scripts/lib" "$TMP/hq/workspace"
-for file in master-hook.sh hook-timeout-probe.sh hook-timeout-watchdog.sh hook-gate.sh turn-timing.sh; do
-  [ ! -f "$ROOT/.claude/hooks/$file" ] || cp "$ROOT/.claude/hooks/$file" "$TMP/hq/.claude/hooks/$file"
+for file in hook-timeout-probe.sh hook-timeout-watchdog.sh hook-gate.sh turn-timing.sh; do
+  if [ -f "$ROOT/.claude/hooks/$file" ]; then
+    cp "$ROOT/.claude/hooks/$file" "$TMP/hq/.claude/hooks/$file"
+  elif [ -f "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/$file" ]; then
+    cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/$file" "$TMP/hq/.claude/hooks/$file"
+  fi
 done
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$TMP/hq/.claude/hooks/master-hook.sh"
 for file in resolve-hq-root.sh lib/perl-child-locale.sh lib/advisory-cap.sh; do
   [ ! -f "$ROOT/core/scripts/$file" ] || cp "$ROOT/core/scripts/$file" "$TMP/hq/core/scripts/$file"
 done

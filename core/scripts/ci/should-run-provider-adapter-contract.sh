@@ -28,7 +28,15 @@ git -C "$repo_root" rev-parse --verify --quiet "${base}^{commit}" >/dev/null \
 git -C "$repo_root" rev-parse --verify --quiet "${head}^{commit}" >/dev/null \
   || run_all "head $head is not an available commit"
 
+# shellcheck source=core/scripts/ci/ci-gate-lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ci-gate-lib.sh"
+
 # Three-dot: changes on the head side since the merge-base, as GitHub shows a PR.
+# Workflow, CI script, lockfile and unknown-path changes, an empty diff, and a
+# failed diff all run every suite.
+if reason="$(ci_gate_full_run_reason "$repo_root" "$base...$head")"; then
+  run_all "$reason"
+fi
 if ! changed="$(git -C "$repo_root" diff --name-only "$base...$head")"; then
   run_all "git diff $base...$head failed"
 fi

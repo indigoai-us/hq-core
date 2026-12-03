@@ -25,7 +25,7 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1" >&2; }
 # master_command_crlf_to_lf lives inside master-hook.sh, which runs its hook
 # chain when sourced. Copy just the function definition out.
 awk '/^master_command_crlf_to_lf\(\) \{/ { on = 1 } on { print } on && /^}/ { exit }' \
-  "$ROOT/.claude/hooks/master-hook.sh" > "$TMP/master-crlf.sh"
+  "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" > "$TMP/master-crlf.sh"
 if grep -q '^master_command_crlf_to_lf() {' "$TMP/master-crlf.sh"; then
   pass "found master_command_crlf_to_lf in master-hook.sh"
 else
