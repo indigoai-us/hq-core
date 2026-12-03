@@ -11,7 +11,7 @@ requires:
   #   - Node.js 18+ on PATH (for the stdio MCP server)
   #   - Authenticated HQ session (~/.hq/cognito-tokens.json) — run `hq login` once
 contributes:
-  # HQ-side surfaces (scan-packages.sh symlinks these into core/.claude/).
+  # HQ-side surfaces (hq core scan-packages symlinks these into core/.claude/).
   skills:
     - hq-cowork
     - hq-cowork-install
@@ -30,6 +30,6 @@ contributes:
   commands: []
   # The MCP server (mcp-server/index.mjs) and Claude Code plugin manifest
   # (.claude-plugin/plugin.json + .mcp.json) are wired by the *plugin host*
-  # (Claude Code / Cowork) at plugin-install time, not by scan-packages.sh.
+  # (Claude Code / Cowork) at plugin-install time, not by hq core scan-packages.
   # scan-packages currently has no first-class `mcp` contribution key —
   # install path for the plugin half is documented in README.md.

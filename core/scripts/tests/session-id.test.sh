@@ -126,7 +126,7 @@ mkdir -p "$FR/core/scripts/lib" "$FR/.codex/hooks" "$FR/workspace/sessions" \
 cp "$SRC_SCRIPTS/hq-session.sh" "$FR/core/scripts/hq-session.sh"
 cp "$SRC_SCRIPTS/lib/session-scope-capability.sh" "$SRC_SCRIPTS/lib/session-id.sh" "$FR/core/scripts/lib/"
 cp "$SRC_SCRIPTS/hqd-hook-flag-cache-lib.sh" "$FR/core/scripts/"
-cp "$SRC_SCRIPTS/../../.codex/hooks/codex-explicit-path-flag.cjs" "$FR/.codex/hooks/"
+mkdir -p "$FR/core/scripts" && cp "$SRC_SCRIPTS/../../core/scripts/setup-path-flag.cjs" "$FR/core/scripts/"
 chmod +x "$FR/core/scripts/hq-session.sh"
 fleet_hs() {
   env -u HQ_ROOT -u CLAUDE_PROJECT_DIR HOME="$FR/home" HQ_HQ_SESSION_NO_CLI=1 \

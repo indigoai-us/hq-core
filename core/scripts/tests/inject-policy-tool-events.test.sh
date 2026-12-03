@@ -507,7 +507,7 @@ cp "$ROOT/.claude/hooks/hook-gate.sh" "$PR/.claude/hooks/"
 cp "$HOOK" "$PR/.claude/hooks/inject-policy-on-trigger.sh"
 cp "$ROOT/core/scripts/hook-lib.sh" "$PR/core/scripts/"
 cp -R "$ROOT/core/scripts/lib" "$PR/core/scripts/lib"
-cp "$ROOT/.grok/hooks/hq-grok-hook-adapter.sh" "$PR/.grok/hooks/"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh" "$PR/.grok/hooks/"
 cp "$FAIL_ROOT/core/scripts/eval-trigger.sh" "$PR/core/scripts/eval-trigger.sh"
 cat > "$PR/core/scripts/derive-trigger-facts.sh" <<'EOF'
 #!/usr/bin/env bash

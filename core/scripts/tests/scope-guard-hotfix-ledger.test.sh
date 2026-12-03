@@ -57,7 +57,7 @@ install_fixture() {
   cp "$ROOT/core/scripts/lib/session-id.sh" "$TMP/core/scripts/lib/"
   cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$TMP/core/scripts/"
   mkdir -p "$TMP/.codex/hooks"
-  cp "$ROOT/.codex/hooks/codex-explicit-path-flag.cjs" "$TMP/.codex/hooks/"
+  mkdir -p "$TMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/core/scripts/"
   cp "$ROOT/core/scripts/hook-lib.sh" "$TMP/core/scripts/"
   chmod +x "$TMP/.claude/hooks/mandatory-scope-authorizer.sh"
 
@@ -410,6 +410,7 @@ echo "[ledger] dispatcher path: master-hook PreToolUse with the credential guard
 DISPATCH_HQ="$TMP/dispatch-hq"
 mkdir -p "$DISPATCH_HQ"
 cp -R "$ROOT/.claude" "$ROOT/core" "$DISPATCH_HQ/"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$DISPATCH_HQ/.claude/hooks/master-hook.sh"
 mkdir -p "$DISPATCH_HQ/companies/indigo/settings" "$DISPATCH_HQ/companies/otherco/settings" \
   "$DISPATCH_HQ/workspace/sessions/sess-bound" "$DISPATCH_HQ/workspace/logs" "$DISPATCH_HQ/.github/workflows"
 touch "$DISPATCH_HQ/.github/workflows/a.yml" "$DISPATCH_HQ/workspace/s.txt" "$DISPATCH_HQ/workspace/logs/a.html"

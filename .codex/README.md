@@ -1,7 +1,7 @@
 # Codex Hooks
 
-HQ enables Codex lifecycle hooks through `.codex/config.toml` and routes them
-through `.codex/hooks/hq-codex-hook-adapter.sh`.
+HQ enables Codex lifecycle hooks through `.codex/config.toml` and registers them
+natively with `hq reindex` (`hq-hook run --host codex`).
 
 The adapter keeps hook policy centralized in `.claude/hooks/`:
 
@@ -37,16 +37,9 @@ in that `cmd.exe`, and `& rem` comments out the PowerShell part. The batch
 cannot contain `'`, so `config.toml` stores each value as a `'''` multiline
 literal string. A Git Bash session shell is not supported for hooks.
 
-The batch calls `.codex/hooks/hq-codex-hook.cmd`. It looks for the launcher in
-`HQ_ROOT`, then the git top level, then the current folder, the same order as
-the POSIX command. The launcher finds Git Bash (`HQ_BASH_EXE`, Git for Windows,
-or the `git.exe` on `PATH`) and runs the same adapter with the hook's stdin. It
-never uses the WSL `bash.exe` in `System32`, and it ignores an `HQ_BASH_EXE`
-under the Windows folder with a warning. `PreToolUse` fails closed: if the
-launcher or Git Bash is missing, or the adapter exits 1 or 3 or higher, it
-exits 2 with the reason on stderr, so Codex denies the tool call. Every other
-event is advisory: it prints a warning and exits 1, which Codex reports without
-blocking. An adapter exit 2 reaches Codex as exit code 2. Changing
+On Windows, `hq reindex` registers the native `hq-hook.exe` executable directly in
+`.codex/config.toml` (`hq-hook run --host codex`), so Codex invokes the native engine
+without a batch launcher or Git Bash wrapper. `PreToolUse` fails closed on startup errors. Changing
 `commandWindows` changes each hook's hash, so Codex asks the user to trust the
 hooks again after an update; `hq reindex` re-trusts HQ's own hooks.
 

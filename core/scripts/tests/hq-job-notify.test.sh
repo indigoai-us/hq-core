@@ -8,12 +8,12 @@ REAL_HQ="$(command -v hq 2>/dev/null || true)"
 export REAL_HQ
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-NOTIFY="$ROOT/core/scripts/hq-job-notify.sh"
 
-[ -f "$NOTIFY" ] || { echo "FAIL: missing $NOTIFY" >&2; exit 1; }
-[ -x "$NOTIFY" ] || chmod +x "$NOTIFY"
+[ -n "$REAL_HQ" ] || { echo "FAIL: missing hq CLI on PATH" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "SKIP: jq not available"; exit 0; }
 command -v yq >/dev/null 2>&1 || { echo "SKIP: yq not available"; exit 0; }
+
+run_notify() { hq core --hq-root "$HQ" job notify "$@"; }
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
@@ -77,7 +77,7 @@ common=(
 
 # 1) ok → one dm
 : >"$DM_LOG"
-out="$(bash "$NOTIFY" "${common[@]}" --outcome ok --summary "completed ok")"
+out="$(run_notify "${common[@]}" --outcome ok --summary "completed ok")"
 echo "$out" | jq -e '.delivered == true' >/dev/null || fail "ok should deliver: $out"
 grep -q "Daily digest" "$DM_LOG" || fail "ok dm missing job name"
 grep -Eqi 'ok' "$DM_LOG" || fail "ok dm missing ok status"
@@ -85,7 +85,7 @@ pass "exit-ok sends one dm"
 
 # 2) first failure → dm with class + next action
 : >"$DM_LOG"
-out="$(bash "$NOTIFY" "${common[@]}" --outcome failed --failure-class agent_error \
+out="$(run_notify "${common[@]}" --outcome failed --failure-class agent_error \
   --summary "exit=1 class=agent_error" --next-action "inspect the job log")"
 echo "$out" | jq -e '.delivered == true' >/dev/null || fail "first failure should deliver"
 grep -qi 'agent_error' "$DM_LOG" || fail "failure dm missing classification"
@@ -95,7 +95,7 @@ pass "first failure dm includes class + next action"
 # 3) consecutive failures within 24h → collapsed (exactly one failure dm so far)
 : >"$DM_LOG"
 export HQ_JOB_NOTIFY_NOW_EPOCH=1003600  # +1h
-out="$(bash "$NOTIFY" "${common[@]}" --outcome failed --failure-class agent_error \
+out="$(run_notify "${common[@]}" --outcome failed --failure-class agent_error \
   --summary "exit=1 again")"
 echo "$out" | jq -e '.delivered == false and .reason == "collapsed_24h"' >/dev/null \
   || fail "expected collapse: $out"
@@ -105,7 +105,7 @@ pass "consecutive failure collapsed within 24h"
 # 4) third failure still collapsed
 : >"$DM_LOG"
 export HQ_JOB_NOTIFY_NOW_EPOCH=1007200
-out="$(bash "$NOTIFY" "${common[@]}" --outcome failed --failure-class agent_error \
+out="$(run_notify "${common[@]}" --outcome failed --failure-class agent_error \
   --summary "exit=1 third")"
 echo "$out" | jq -e '.reason == "collapsed_24h"' >/dev/null || fail "third should collapse: $out"
 pass "third consecutive failure still collapsed"
@@ -113,7 +113,7 @@ pass "third consecutive failure still collapsed"
 # 5) recovery → recovered dm
 : >"$DM_LOG"
 export HQ_JOB_NOTIFY_NOW_EPOCH=1010000
-out="$(bash "$NOTIFY" "${common[@]}" --outcome ok --summary "completed ok")"
+out="$(run_notify "${common[@]}" --outcome ok --summary "completed ok")"
 echo "$out" | jq -e '.delivered == true and .kind == "recovered"' >/dev/null \
   || fail "expected recovered: $out"
 grep -qi 'recovered' "$DM_LOG" || fail "recovered dm text missing"
@@ -129,7 +129,7 @@ updated_at: "2026-08-23T18:00:00Z"
 YAML
 : >"$DM_LOG"
 export HQ_JOB_NOTIFY_NOW_EPOCH=1020000
-out="$(bash "$NOTIFY" "${common[@]}" --outcome ok --summary "ok again" 2>"$TMP/slack.err")"
+out="$(run_notify "${common[@]}" --outcome ok --summary "ok again" 2>"$TMP/slack.err")"
 echo "$out" | jq -e '.delivered == true and .channel_unimplemented == true' >/dev/null \
   || fail "slack should dm-fallback: $out"
 grep -q 'channel_unimplemented=slack' "$TMP/slack.err" || fail "expected channel_unimplemented log"
@@ -137,7 +137,7 @@ pass "slack profile falls back to dm + logs channel_unimplemented"
 
 # 7) notify=none → no dm
 : >"$DM_LOG"
-out="$(bash "$NOTIFY" "${common[@]}" --notify none --outcome failed --summary "x")"
+out="$(run_notify "${common[@]}" --notify none --outcome failed --summary "x")"
 echo "$out" | jq -e '.reason == "notify_none"' >/dev/null || fail "notify none: $out"
 [ ! -s "$DM_LOG" ] || fail "notify=none must not dm"
 pass "notify=none skips delivery"
@@ -151,7 +151,7 @@ exit 99
 STUB
 chmod +x "$BIN/hq"
 set +e
-bash "$NOTIFY" "${common[@]}" --notify dm --outcome ok --summary "x" >"$TMP/fail.out" 2>"$TMP/fail.err"
+run_notify "${common[@]}" --notify dm --outcome ok --summary "x" >"$TMP/fail.out" 2>"$TMP/fail.err"
 rc=$?
 set -e
 if [ "$rc" -ne 0 ]; then cat "$TMP/fail.err" >&2; fail "notify must exit 0 on dm failure, got $rc"; fi

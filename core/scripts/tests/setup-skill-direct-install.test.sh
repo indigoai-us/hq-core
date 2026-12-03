@@ -223,7 +223,7 @@ grep -qF "accept winget's terms on the user's behalf" <<<"$body" \
 # master-hook-missing-dependencies.test.sh) and require both quoted strings.
 mh="$TMP/mh"
 mkdir -p "$mh/hq/.claude/hooks" "$mh/hq/core/scripts/lib" "$mh/bin"
-cp "$ROOT/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" "$ROOT/.claude/hooks/hook-gate.sh" "$mh/hq/.claude/hooks/"
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" "$ROOT/.claude/hooks/hook-gate.sh" "$mh/hq/.claude/hooks/"
 cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$mh/hq/core/scripts/lib/"
 for tool in node hq qmd; do ln -s /usr/bin/true "$mh/bin/$tool"; done
 for tool in bash awk cat date env mkdir mktemp mv rm tr sleep; do

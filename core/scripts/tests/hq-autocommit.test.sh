@@ -45,12 +45,12 @@ for blocked_binary in aws sst pulumi systemctl; do
   fi
 done
 
-mkdir -p "$TMP/.claude/hooks" "$TMP/core" "$TMP/repos/public/app"
+mkdir -p "$TMP/.claude/hooks" "$TMP/core/scripts" "$TMP/repos/public/app"
 HOOK_SOURCE="${HQ_AUTOCOMMIT_TEST_HOOK_SOURCE:-$ROOT/.claude/hooks/hq-autocommit.sh}"
-FLAG_SOURCE="${HQ_AUTOCOMMIT_TEST_FLAG_SOURCE:-$ROOT/.claude/hooks/hq-autocommit-failure-context-flag.cjs}"
+FLAG_SOURCE="${HQ_AUTOCOMMIT_TEST_FLAG_SOURCE:-$ROOT/core/scripts/setup-path-flag.cjs}"
 cp "$HOOK_SOURCE" "$TMP/.claude/hooks/hq-autocommit.sh"
 if [[ -f "$FLAG_SOURCE" ]]; then
-  cp "$FLAG_SOURCE" "$TMP/.claude/hooks/hq-autocommit-failure-context-flag.cjs"
+  cp "$FLAG_SOURCE" "$TMP/core/scripts/setup-path-flag.cjs"
 fi
 chmod +x "$TMP/.claude/hooks/hq-autocommit.sh"
 printf 'hqVersion: "test"\n' > "$TMP/core/core.yaml"

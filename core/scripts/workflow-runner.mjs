@@ -538,7 +538,7 @@ function readSessionCompanySlugs(sid) {
   const data = readSessionCompanyCapability(sid);
   const slugs = data?.company_slugs || [];
   if (!data || slugs.length < 2) return [];
-  const flagScript = path.join(HQ_ROOT, '.codex', 'hooks', 'codex-explicit-path-flag.cjs');
+  const flagScript = path.join(HQ_ROOT, 'core', 'scripts', 'setup-path-flag.cjs');
   try {
     const flag = spawnSync(process.execPath, [flagScript], {
       encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'],

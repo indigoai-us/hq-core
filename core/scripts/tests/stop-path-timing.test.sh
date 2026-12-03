@@ -39,6 +39,8 @@ mkdir -p "$HQ" "$TMP/home"
   && git -c user.email=t@t -c user.name=t commit -qm init) >/dev/null 2>&1
 
 # The retired leaf, byte-identical to its released copy, and a slow helper.
+cp "$SRC/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" \
+  "$HQ/.claude/hooks/master-hook.sh"
 cp "$SRC/core/scripts/tests/fixtures/retired-core-hooks/Stop-70-work-mesh-done.sh.txt" \
   "$HQ/core/hooks/Stop/70-work-mesh-done.sh"
 printf '#!/usr/bin/env bash\nsleep 25\n' > "$HQ/core/hooks/work-mesh-done.sh"

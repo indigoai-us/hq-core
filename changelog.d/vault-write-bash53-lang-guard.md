@@ -1,0 +1,1 @@
+- Fixed (hooks): set an unexported LANG=C when LANG is unset or empty in master-hook source wrappers, enforce-vault-write-access.sh, and block-credential-file-read.sh to prevent intermittent Homebrew bash 5.3 SIGSEGV crashes on macOS.

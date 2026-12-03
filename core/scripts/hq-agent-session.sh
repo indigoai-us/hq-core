@@ -792,9 +792,10 @@ main() {
   session_timing_begin skill-catalog
   local compact_skill_catalog=false
   if command -v node >/dev/null 2>&1 \
-    && [ -f "$root/.claude/hooks/agent-session-skill-catalog-compact-flag.cjs" ]; then
+    && [ -f "$root/core/scripts/setup-path-flag.cjs" ]; then
     compact_skill_catalog="$(HQ_ROOT="$root" HQ_COMPANY_SLUG="$company_slug" \
-      node "$root/.claude/hooks/agent-session-skill-catalog-compact-flag.cjs")" \
+      HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null || true)}" \
+      node "$root/core/scripts/setup-path-flag.cjs" --key core.agent-session-skill-catalog-compact --default false --require-company-uid --context 'HQ agent session skill catalog')" \
       || compact_skill_catalog=false
   fi
   case "$compact_skill_catalog" in true) ;; *) compact_skill_catalog=false ;; esac

@@ -6,9 +6,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
 mkdir -p "$SANDBOX/root/core/scripts/lib" "$SANDBOX/bin" "$SANDBOX/home"
-cp "$ROOT/core/scripts/hq-dm-bind.sh" "$SANDBOX/root/core/scripts/"
-cp "$ROOT/core/scripts/lib/forwarder.sh" "$SANDBOX/root/core/scripts/lib/forwarder.sh"
-cp "$ROOT/core/scripts/lib/hq-cli-floor.sh" "$SANDBOX/root/core/scripts/lib/hq-cli-floor.sh"
 mkdir -p "$SANDBOX/home/.hq"
 printf '{}\n' > "$SANDBOX/home/.hq/config.json"
 printf '{}\n' > "$SANDBOX/home/.hq/cognito-tokens.json"
@@ -38,14 +35,14 @@ ROSTER_FILE="$SANDBOX/roster" SENT="$SANDBOX/sent"
 trap 'kill "${FAKE_NOTIFY_API_PID:-}" 2>/dev/null || true; rm -rf "$SANDBOX"' EXIT
 fake_notify_api_start "$REAL_NODE" "$SANDBOX/home" "$ROSTER_FILE" "$SENT"
 export PATH="$SANDBOX/bin:$PATH" HOME="$SANDBOX/home" HQ_ROOT="$SANDBOX/root" SENT
-BIND="$SANDBOX/root/core/scripts/hq-dm-bind.sh"
+run_bind() { hq core --hq-root "$SANDBOX/root" dm-bind "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 printf 'Ada Lovelace\tprs_ada\nGrace Hopper\tprs_grace\n' > "$ROSTER_FILE"
 
 # --- PASS: a post within budget sends normally ---
 rm -f "$SENT"
-bash "$BIND" post --title "Status update" \
+run_bind post --title "Status update" \
   --line "Work is on track" \
   --line "PR is up for review" \
   --next "Merge when green" >/dev/null
@@ -56,7 +53,7 @@ echo "PASS: under-budget post sends normally"
 # 120-char line; five of them (600 chars of bullets alone) + title + mention pushes well past 600
 LONG_LINE="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 rm -f "$SENT"; rc=0
-bash "$BIND" post \
+run_bind post \
   --title "Big update" \
   --line "$LONG_LINE" \
   --line "$LONG_LINE" \
@@ -72,7 +69,7 @@ echo "PASS: post over 600-char total budget refuses and sends nothing"
 # 141 uppercase A's, deterministic
 LONG_BULLET="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 rm -f "$SENT"; rc=0; err=""
-err="$(bash "$BIND" post --title "T" --line "$LONG_BULLET" 2>&1 >/dev/null)" || rc=$?
+err="$(run_bind post --title "T" --line "$LONG_BULLET" 2>&1 >/dev/null)" || rc=$?
 [ "$rc" = 2 ] || fail "over-140-char --line must exit 2 (got $rc)"
 [ ! -e "$SENT" ] || fail "over-140-char --line must not send"
 echo "$err" | grep >/dev/null 'too long' || fail "refusal must say 'too long': $err"
@@ -82,7 +79,7 @@ echo "PASS: --line over 140 chars refuses and quotes the bullet"
 # --- PASS: a single --next over 140 chars refuses ---
 LONG_NEXT="NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"
 rm -f "$SENT"; rc=0
-bash "$BIND" post --title "T" --next "$LONG_NEXT" 2>/dev/null || rc=$?
+run_bind post --title "T" --next "$LONG_NEXT" 2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "over-140-char --next must exit 2 (got $rc)"
 [ ! -e "$SENT" ] || fail "over-140-char --next must not send"
 echo "PASS: --next over 140 chars refuses"
@@ -90,14 +87,14 @@ echo "PASS: --next over 140 chars refuses"
 # --- PASS: a single --ask over 140 chars refuses ---
 LONG_ASK="QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"
 rm -f "$SENT"; rc=0
-bash "$BIND" post --title "T" --ask "$LONG_ASK" 2>/dev/null || rc=$?
+run_bind post --title "T" --ask "$LONG_ASK" 2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "over-140-char --ask must exit 2 (got $rc)"
 [ ! -e "$SENT" ] || fail "over-140-char --ask must not send"
 echo "PASS: --ask over 140 chars refuses"
 
 # --- PASS: too many --line bullets (>6) refuses ---
 rm -f "$SENT"; rc=0
-bash "$BIND" post --title "T" \
+run_bind post --title "T" \
   --line "one" --line "two" --line "three" \
   --line "four" --line "five" --line "six" --line "seven" \
   2>/dev/null || rc=$?
@@ -107,7 +104,7 @@ echo "PASS: more than 6 --line bullets refuses"
 
 # --- PASS: too many --next items (>2) refuses ---
 rm -f "$SENT"; rc=0
-bash "$BIND" post --title "T" \
+run_bind post --title "T" \
   --next "first" --next "second" --next "third" \
   2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "three --next items must exit 2 (got $rc)"
@@ -116,7 +113,7 @@ echo "PASS: more than 2 --next items refuses"
 
 # --- PASS: too many --ask items (>1) refuses ---
 rm -f "$SENT"; rc=0
-bash "$BIND" post --title "T" \
+run_bind post --title "T" \
   --ask "first question" --ask "second question" \
   2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "two --ask items must exit 2 (got $rc)"
@@ -125,7 +122,7 @@ echo "PASS: more than 1 --ask item refuses"
 
 # --- PASS: --allow-long lets an over-budget post through ---
 rm -f "$SENT"; rc=0
-bash "$BIND" post --title "Big update" --allow-long \
+run_bind post --title "Big update" --allow-long \
   --line "$LONG_LINE" \
   --line "$LONG_LINE" \
   --line "$LONG_LINE" \
@@ -139,6 +136,6 @@ echo "PASS: --allow-long lets an over-budget post through"
 # --- PASS: unreadable roster still fails closed (existing behaviour not broken) ---
 rm -f "$SENT" "$SANDBOX/root/workspace/sessions/sess-test/dm-bind.roster"; rc=0
 : > "$ROSTER_FILE"
-bash "$BIND" post --title "T" >/dev/null 2>&1 || rc=$?
+run_bind post --title "T" >/dev/null 2>&1 || rc=$?
 [ "$rc" = 2 ] && [ ! -e "$SENT" ] || fail "unreadable roster must refuse without posting (rc=$rc)"
 echo "PASS: unreadable roster still refuses (mention guard not broken by length guard)"

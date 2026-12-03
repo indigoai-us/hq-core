@@ -259,7 +259,7 @@ bash core/scripts/hq-session.sh set repo "{repo_name}"
 ```
 
 This file lives at `workspace/sessions/<session_id>/meta.yaml`. The current
-session_id is bootstrapped by `.claude/hooks/master-hook.sh` on the first
+session_id is bootstrapped by `hq-hook` on the first
 hook event of every session and tracked in `workspace/sessions/.current`.
 
 **Important:** until `company_slug` is set, the master hook runs no

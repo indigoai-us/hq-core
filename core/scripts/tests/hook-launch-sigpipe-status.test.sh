@@ -25,7 +25,7 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 LIB="$ROOT/core/scripts/hook-lib.sh"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER="$ROOT/.claude/hooks/master-hook.sh"
+MASTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
 [ -f "$LIB" ] || fail "hook-lib.sh not found at $LIB"

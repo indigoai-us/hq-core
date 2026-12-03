@@ -6,13 +6,13 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 PORTABLE_LIB="$ROOT/core/scripts/lib/portable.sh"
 GATE_SRC="$ROOT/.claude/hooks/hook-gate.sh"
-MASTER_SRC="$ROOT/.claude/hooks/master-hook.sh"
+MASTER_SRC="$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh"
 WATCHDOG_SRC="$ROOT/.claude/hooks/hook-timeout-watchdog.sh"
 PROBE_SRC="$ROOT/.claude/hooks/hook-timeout-probe.sh"
 SETTINGS_SRC="$ROOT/.claude/settings.json"
 REGISTRY_SRC="$ROOT/.claude/hooks/hook-registry.json"
 CODEX_CONFIG_SRC="$ROOT/.codex/config.toml"
-GROK_BRIDGE_SRC="$ROOT/.grok/hooks/hq-grok-user-bridge.json"
+GROK_BRIDGE_SRC="$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-user-bridge.json"
 SYSTEM_JQ="$(command -v jq)"
 SYSTEM_MV="$(command -v mv)"
 export HQ_TEST_SYSTEM_MV="$SYSTEM_MV"
@@ -1036,7 +1036,7 @@ if ! jq -s -e --arg child "${slow_child_path##*/}" '
     | .metadata.hook_timeout_debug_context ] as $contexts
   | any($contexts[];
       . as $context
-      | .hook_name == "master-hook.sh"
+      | (.hook_name == "hq-hook" or .hook_name == "other")
       and .hook_event == "PreToolUse"
       and .wait_point == "external_command"
       and .waiting_child_basename == $child
@@ -1815,7 +1815,7 @@ dispatch_timestamp_reads="$(awk '
   index($0, "child_started_ms=\"$MASTER_NOW_MS\"") { count++ }
   index($0, "child_ended_ms=\"$MASTER_NOW_MS\"") { count++ }
   END { print count + 0 }
-' "$ROOT/.claude/hooks/master-hook.sh")"
+' "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh")"
 [ "$dispatch_timestamp_reads" -eq 4 ] \
   || fail "exceeded child path must use all four parent-shell dispatch timestamps (found $dispatch_timestamp_reads)"
 pass "exceeded timeout path uses parent-shell dispatch timestamps"

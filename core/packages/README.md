@@ -17,7 +17,7 @@ The installer:
 1. Resolves the transport (npm / git / local).
 2. Extracts into `packages/{name}/`.
 3. Validates `package.yaml` against the schema.
-4. Symlinks declared contributions into `.claude/skills/`, `core/workers/`, `core/knowledge/`, etc. on the next session start via `core/scripts/scan-packages.sh`.
+4. Symlinks declared contributions into `.claude/skills/`, `core/workers/`, `core/knowledge/`, etc. on the next session start via `hq core scan-packages`.
 
 ## Recommended packs
 
@@ -61,7 +61,7 @@ contributes:
   scripts: []  # land in core/scripts/ — declare only when the pack really needs it
 ```
 
-Wiring ground truth: `core/scripts/scan-packages.sh` — its header comment carries the full `contributes.<key>` → host-path mapping and is the thing that actually creates the symlinks.
+Wiring ground truth: `hq core scan-packages` — its header comment carries the full `contributes.<key>` → host-path mapping and is the thing that actually creates the symlinks.
 
-Schema: `package-yaml-spec.md` in the `knowledge-hq-core` repo (authoritative). Note that several references — including `scan-packages.sh`'s own header — point at `core/knowledge/public/hq-core/package-yaml-spec.md`, which is not currently shipped in `core/`.
+Schema: `package-yaml-spec.md` in the `knowledge-hq-core` repo (authoritative). Note that several references — including `hq core scan-packages`'s own header — point at `core/knowledge/public/hq-core/package-yaml-spec.md`, which is not currently shipped in `core/`.
 

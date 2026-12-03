@@ -18,7 +18,7 @@ Do NOT use the Write or Edit tool for any file under `repos/` — including syml
 1. Direct code paths like `repos/private/app/src/index.ts`
 2. Any symlink that resolves into `repos/`
 
-**Where this hook lives.** `core/hooks/PreToolUse/10-Edit,Write,MultiEdit--block-repo-edits-use-worktree.sh`, shipped with hq-core. It was contributed by `hq-pack-engineering` between v15.0.0 and the merge that absorbed that pack back into core, so every host now has the block rather than only those who installed the pack. The other hq-core guards (`block-core-writes.sh`, `block-core-writes-bash.sh`, `protect-core.sh`) protect `core/`, `.claude/`, and the charter — not `repos/`.
+**Where this hook lives.** `core/hooks/PreToolUse/10-Edit,Write,MultiEdit--block-repo-edits-use-worktree.sh`, shipped with hq-core. It was contributed by `hq-pack-engineering` between v15.0.0 and the merge that absorbed that pack back into core, so every host now has the block rather than only those who installed the pack. The other hq-core path rules (`core.rules.toml` in `hq-hook`) protect `core/`, `.claude/`, and the charter — not `repos/`.
 
 For **code repos**, you MUST use a git worktree and edit there — that is the intended (and only sanctioned) workflow for code that ships. Never edit repo files in place. Create the worktree with the shipped helper `core/scripts/worktree.sh`:
 
@@ -58,7 +58,7 @@ to a real directory, not bypass the guard.
 
 The guard stays absolute rather than growing exemptions because the pressure to add them is constant and each one is permanent. The right response to "I keep hitting this" is to remove the reason: the orchestrator now creates its worktrees under `workspace/worktrees/` rather than as siblings inside `repos/`, and the active-run hooks tell you to do the same.
 
-Do not confuse that pack hook with hq-core's own shipped guards, and do not assume symlink resolution or `master-hook.sh` dispatch. hq-core's guards (`block-core-writes.sh`, `block-core-writes-bash.sh`, `protect-core.sh`) are dispatched through `hook-gate.sh`, not `master-hook.sh`, and they normalize paths with `hq_normpath` (`core/scripts/hook-lib.sh`) — a purely **lexical** normalizer that collapses `.` and `..` but resolves no symlinks at all. They also guard `core/`, `.claude/`, and the charter, not `repos/`.
+Do not confuse that pack hook with hq-core's own shipped path rules in `hq-hook` (`core.rules.toml`), which guard `core/`, `.claude/`, and the charter, not `repos/`.
 
 Two distinct paths, by work type:
 - **Code that ships** → a worktree (`core/scripts/worktree.sh`). The worktree gives you an isolated branch off `origin/main` under `workspace/`, so edits, commits, and the eventual PR never touch the live checkout and never hit the repos/ Write block.

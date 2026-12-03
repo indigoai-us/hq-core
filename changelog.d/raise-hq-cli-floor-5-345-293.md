@@ -1,0 +1,1 @@
+- hq-cli floor: core now requires hq-cli 5.345.293 or later (core.yaml requiresHqCli and the CI install pin).

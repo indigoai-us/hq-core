@@ -7,8 +7,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
 mkdir -p "$SANDBOX/root/core/scripts/lib" "$SANDBOX/bin" "$SANDBOX/home"
-cp "$ROOT/core/scripts/hq-dm-bind.sh" "$SANDBOX/root/core/scripts/"
-cp "$ROOT/core/scripts/lib/forwarder.sh" "$SANDBOX/root/core/scripts/lib/forwarder.sh"
 cp "$ROOT/core/scripts/lib/hq-cli-floor.sh" "$SANDBOX/root/core/scripts/lib/hq-cli-floor.sh"
 
 cat > "$SANDBOX/root/core/scripts/hq-session.sh" <<'S'
@@ -82,19 +80,19 @@ chmod +x "$SANDBOX/bin/hq" "$SANDBOX/root/core/scripts/hq-session.sh"
 
 export PATH="$SANDBOX/bin:$PATH" HOME="$SANDBOX/home" HQ_ROOT="$SANDBOX/root"
 export HISTORY CALLS POST_BODY
-BIND="$SANDBOX/root/core/scripts/hq-dm-bind.sh"
+run_bind() { hq core --hq-root "$SANDBOX/root" dm-bind "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # No ~/.hq/config.json or ~/.hq/cognito-tokens.json: roster must come from the
 # CLI and the body must retain quoted mention syntax for hq dm to resolve.
-bash "$BIND" post --title "Machine update" --line "one" >/dev/null
+run_bind post --title "Machine update" --line "one" >/dev/null
 grep -q '^channels members room$' "$CALLS" || fail "machine roster must use hq channels members"
 grep -q '^dm room @' "$CALLS" || fail "machine post must use hq dm"
 [ "$(head -1 "$POST_BODY")" = '@"Ada Lovelace" @"Grace Hopper"' ] || fail "CLI post must receive quoted mention tokens: $(head -1 "$POST_BODY")"
 grep -q $'^machine-update\tevt-1$' "$SANDBOX/root/workspace/sessions/sess-test/dm-bind.threads" || fail "first CLI post must record its event id"
 echo "PASS: machine principal reads the roster and posts through hq-cli"
 
-bash "$BIND" post --title "Machine update" --line "two" >/dev/null
+run_bind post --title "Machine update" --line "two" >/dev/null
 grep -q -- 'dm room --thread evt-1' "$CALLS" || fail "second CLI post must pass the topic root to hq dm"
 [ "$(jq -r '.[-1].rootEventId' "$HISTORY")" = evt-1 ] || fail "second CLI post must be a reply under the first root"
 echo "PASS: machine principal preserves topic thread roots"
@@ -108,7 +106,7 @@ jq -n '[
 ]' > "$HISTORY"
 rm -f "$SANDBOX/root/workspace/sessions/sess-test/dm-bind.cursor"
 rc=0
-bash "$BIND" poll > "$SANDBOX/poll.out" || rc=$?
+run_bind poll > "$SANDBOX/poll.out" || rc=$?
 [ "$rc" = 0 ] || fail "poll with an inbound message must succeed (rc=$rc)"
 grep -q 'inbound request' "$SANDBOX/poll.out" || fail "poll must print the inbound message"
 ! grep -q 'own one\|own two' "$SANDBOX/poll.out" || fail "poll must filter own machine posts"
@@ -116,9 +114,13 @@ echo "PASS: machine principal polling filters senderMachineUid"
 
 # An older CLI must refuse before a post is attempted. 5.309.1 is on npm but
 # has no hq core dm-bind; 5.310.0 is the first release with it (US-043).
+# shellcheck source=../lib/hq-cli-floor.sh
+. "$ROOT/core/scripts/lib/hq-cli-floor.sh"
+floor="$(hq_cli_floor_required "$ROOT")"
+hq_cli_version_ge "${floor#>=}" 5.310.0 || fail "requiresHqCli $floor is below the 5.310.0 floor of hq core dm-bind"
 before="$(grep -c '^dm room ' "$CALLS" || true)"
 rc=0
-HQ_VERSION=5.309.1 bash "$BIND" post --title "Too old" >/dev/null 2>"$SANDBOX/old.err" || rc=$?
+(HQ_VERSION=5.309.1 hq_cli_floor_check hq-dm-bind.sh 5.310.0 >/dev/null 2>"$SANDBOX/old.err") || rc=$?
 [ "$rc" = 127 ] || fail "old hq-cli must be rejected before forwarding (rc=$rc)"
 grep -q 'hq-cli >= 5.310.0' "$SANDBOX/old.err" || fail "old CLI rejection must name the required version"
 after="$(grep -c '^dm room ' "$CALLS" || true)"

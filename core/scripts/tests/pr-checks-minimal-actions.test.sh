@@ -30,7 +30,14 @@
 #         on pull requests;
 #       * on a staging release tag only those three jobs and denylist-scan
 #         (which computes their path gates) run; an hq-core tag runs nothing;
-#       * nothing runs on a draft PR or a push to any branch but main.
+#       * a same-repository draft PR on hq-core-staging runs every
+#         self-hosted job a ready PR runs (2026-12-01, owner go: drafts run on
+#         our own runners at no extra cost, so checks can go green before the
+#         PR is marked ready); GitHub-hosted jobs skip drafts;
+#       * nothing runs on a fork draft PR, an hq-core draft PR, a draft with
+#         the ci-hosted-runners label, with HQ_AWS_RUNNERS off or with the
+#         Linux ARM runner variable unset (each would
+#         land on a GitHub-hosted runner), or a push to any branch but main.
 #   - A push condition appears only as the exact staging release-tag clause
 #     or the exact staging main-push clause.
 #   - On the schedule and on tags, the smoke path detectors get an empty base
@@ -45,11 +52,14 @@
 #     promoted copy of this file also fires it.
 #   - HQ_*_RUNNER* variables appear only in the guarded staging runs-on form
 #     (staging repo, never a fork PR, hosted Linux fallback, or windows-latest
-#     for codex-windows-hooks). The macOS and Windows smoke jobs in pr-checks
+#     for codex-windows-hooks), plus HQ_AWS_RUNNERS inside the exact
+#     same-repository draft clause of a job `if:`. The macOS and Windows smoke jobs in pr-checks
 #     stay on GitHub-hosted runners.
 #     runner-cost-arm-labels.test.sh pins the per-job runner labels.
 #   - The grouped linux-checks-N jobs count as Linux jobs: they run on ready
-#     PRs, dispatch and the staging schedule.
+#     PRs, same-repository draft PRs, dispatch and the staging schedule.
+#   - hq CLI floor parity follows the same draft rule: same-repository
+#     staging drafts run its Linux leg, fork and hq-core drafts do not.
 #   - resumework-benchmark runs on pull requests only with the `benchmark`
 #     label, still supports workflow_dispatch, and an unrelated label event
 #     does not cancel a benchmark run in progress.
@@ -120,7 +130,7 @@ tag_jobs="$(awk -v clause="$TAG_CLAUSE" '
 [[ "$tag_jobs" == 'codex-windows-hook-launcher denylist-scan shell-smoke-macos shell-smoke-windows ' ]] \
   || fail "unexpected jobs keyed on release tags: $tag_jobs"
 
-python3 - "$PR_CHECKS" <<'PY'
+python3 - "$PR_CHECKS" "$FLOOR" <<'PY'
 import itertools
 import re
 import sys
@@ -215,7 +225,24 @@ for name, job in jobs.items():
 
 EVENTS = {
     "pr_ready": {"event_name": "pull_request", "draft": False, "ref": "refs/pull/1/merge"},
+    # A same-repository draft on staging (lands on the self-hosted pool).
     "pr_draft": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge"},
+    # Drafts that would land on a GitHub-hosted runner: none may run.
+    "pr_draft_fork": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge",
+                      "head": "someone/hq-core-staging"},
+    "pr_draft_aws_off": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge",
+                         "aws": "off"},
+    "pr_draft_hosted_label": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge",
+                              "labels": {"ci-hosted-runners": True}},
+    # Unset runner variable: runs-on falls back to a GitHub-hosted label.
+    "pr_draft_arm_unset": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge",
+                           "arm": None},
+    "pr_draft_hq_core": {"event_name": "pull_request", "draft": True, "ref": "refs/pull/1/merge",
+                         "repo": "indigoai-us/hq-core"},
+    # A ready fork PR still runs (on the hosted fallback; the runs-on
+    # evaluation below pins that a fork never gets the self-hosted label).
+    "pr_ready_fork": {"event_name": "pull_request", "draft": False, "ref": "refs/pull/1/merge",
+                      "head": "someone/hq-core-staging"},
     "dispatch": {"event_name": "workflow_dispatch", "draft": None, "ref": "refs/heads/main"},
     "schedule": {"event_name": "schedule", "draft": None, "ref": "refs/heads/main"},
     # The post-merge run of the checks deferred off staging PRs.
@@ -243,6 +270,14 @@ KNOWN = {
     "github.event.pull_request.draft": lambda e: repr(e["draft"]),
     "github.ref": lambda e: repr(e["ref"]),
     "github.repository": lambda e: repr(e.get("repo", "indigoai-us/hq-core-staging")),
+    # Same-repository PR unless the event names a fork head.
+    "github.event.pull_request.head.repo.full_name": lambda e: repr(
+        e.get("head", e.get("repo", "indigoai-us/hq-core-staging"))),
+    "vars.HQ_AWS_RUNNERS": lambda e: repr(e.get("aws", "")),
+    # Set by default. Unset (None) renders as '': GitHub coerces null and ''
+    # both to 0, so an unset variable compares equal to ''.
+    "vars.HQ_STAGING_RUNNER_LINUX_ARM": lambda e: repr(
+        "" if e.get("arm", '"ubuntu-24.04-arm"') is None else e.get("arm", '"ubuntu-24.04-arm"')),
 }
 # Anything that depends on another job's result, outputs, or PR labels is a
 # free boolean: "reachable" means some combination lets the job run.
@@ -254,7 +289,7 @@ FREE = re.compile(
 
 def compile_if(expr):
     if expr is None:
-        return lambda env, free: True, 0
+        return lambda env, free: True, []
     text = str(expr).strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2]
@@ -284,12 +319,25 @@ def compile_if(expr):
             src = src.replace("{" + key + "}", fmt(env))
         return bool(eval(src, {"F": free, "starts_with": lambda a, b: str(a).startswith(b)}))
 
-    return run, len(frees)
+    return run, frees
+
+
+LABEL_FREE = re.compile(r"contains\(github\.event\.pull_request\.labels\.\*\.name,\s*'([^']*)'\)")
 
 
 def reachable(job, env):
-    fn, nfree = compile_if(job.get("if"))
-    return any(fn(env, combo) for combo in itertools.product([True, False], repeat=nfree))
+    # A label the event pins (env["labels"]) is fixed; every other free term
+    # ranges over True and False.
+    fn, frees = compile_if(job.get("if"))
+    pinned = env.get("labels", {})
+    choices = []
+    for term in frees:
+        m = LABEL_FREE.fullmatch(term)
+        if m and m.group(1) in pinned:
+            choices.append([pinned[m.group(1)]])
+        else:
+            choices.append([True, False])
+    return any(fn(env, list(combo)) for combo in itertools.product(*choices))
 
 
 # A staging Linux job may pick a self-hosted label from a repository variable,
@@ -347,8 +395,22 @@ for name, job in jobs.items():
 
 for name, job in jobs.items():
     reach = {ev: reachable(job, env) for ev, env in EVENTS.items()}
-    if reach["pr_draft"]:
-        failures.append(f"{name} must not run on draft PRs")
+    # Drafts: a same-repository staging draft runs exactly the self-hosted
+    # jobs a ready staging PR runs. A draft that would land on a GitHub-hosted
+    # runner (fork, hq-core, the ci-hosted-runners label, HQ_AWS_RUNNERS off,
+    # the runner variable unset)
+    # runs nothing, and GitHub-hosted jobs skip every draft.
+    if name in self_hosted and reach["pr_ready"]:
+        if not reach["pr_draft"]:
+            failures.append(f"self-hosted job {name} must run on a same-repository draft PR")
+    elif reach["pr_draft"]:
+        failures.append(f"{name} must not run on draft PRs (GitHub-hosted, or not a staging PR job)")
+    for ev in ("pr_draft_fork", "pr_draft_aws_off", "pr_draft_hosted_label", "pr_draft_arm_unset",
+               "pr_draft_hq_core"):
+        if reach[ev]:
+            failures.append(f"{name} must not run on {ev} (it would use a GitHub-hosted runner)")
+    if reach["pr_ready"] and not reach["pr_ready_fork"]:
+        failures.append(f"{name} must still run on a ready fork PR (on the hosted fallback)")
     if reach["push_branch"]:
         failures.append(f"{name} must not run on a push to a branch other than main")
     if reach["push_main_hq_core"]:
@@ -396,6 +458,24 @@ for name, job in jobs.items():
             failures.append(f"GitHub-hosted job {name} must not run on the schedule")
         if not staging_job and reach["schedule"]:
             failures.append(f"hq-core-only job {name} must not run on the schedule")
+
+# The grouped Linux shards are the bulk of the PR checks: each one must run on
+# a same-repository draft so the PR can go green before it is marked ready.
+for name in sorted(grouped):
+    if not reachable(jobs[name], EVENTS["pr_draft"]):
+        failures.append(f"grouped Linux job {name} must run on a same-repository draft PR")
+
+# hq CLI floor parity follows the same draft rule as pr-checks.
+floor = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
+for fname, fjob in floor["jobs"].items():
+    freach = {ev: reachable(fjob, env) for ev, env in EVENTS.items()}
+    for ev in ("pr_ready", "pr_draft", "pr_ready_fork", "dispatch"):
+        if not freach[ev]:
+            failures.append(f"floor parity {fname} must run on {ev}")
+    for ev in ("pr_draft_fork", "pr_draft_aws_off", "pr_draft_hosted_label", "pr_draft_arm_unset",
+               "pr_draft_hq_core"):
+        if freach[ev]:
+            failures.append(f"floor parity {fname} must not run on {ev} (it would use a GitHub-hosted runner)")
 
 if failures:
     for message in failures:
@@ -469,7 +549,24 @@ guard="\${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_
 aws_guard="\${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && "
 runner_lines="$(grep -RhE 'HQ_[A-Z0-9_]*RUNNER' "$ROOT/.github/workflows" | sed -E 's/^ +//')"
 [[ -n "$runner_lines" ]] || fail 'expected staging runs-on lines that read the runner variables'
+# A job `if:` may read HQ_AWS_RUNNERS only inside the exact same-repository
+# draft clause, which repeats the aws_guard terms so a draft runs only where
+# the job lands on the self-hosted pool. Any other runner-variable use in an
+# `if:` still fails below.
+draft_clause="(github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')"
+draft_if_lines=0
 while IFS= read -r line; do
+  if [[ "$line" == "if: "* ]] && grep -Fq -e "$draft_clause" <<< "$line"; then
+    # The hq-core-only jobs keep their ready-only condition: the staging draft
+    # clause can never be true there.
+    grep -Fq "github.repository == 'indigoai-us/hq-core')" <<< "$line" \
+      && fail "an hq-core-only job must not carry the staging draft clause: $line"
+    rest="${line//"$draft_clause"/}"
+    if ! grep -Eq 'HQ_[A-Z0-9_]*RUNNER' <<< "$rest"; then
+      draft_if_lines=$((draft_if_lines + 1))
+      continue
+    fi
+  fi
   case "$line" in
     "runs-on: ${aws_guard}fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '\"ubuntu-24.04-arm\"') || 'ubuntu-24.04-arm' }}") ;;
     "runs-on: ${guard}fromJSON(vars.HQ_STAGING_RUNNER_LINUX || '\"ubuntu-latest\"') || 'ubuntu-latest' }}") ;;
@@ -479,6 +576,7 @@ while IFS= read -r line; do
     *) fail "runner variable used outside the guarded staging runs-on form: $line" ;;
   esac
 done <<< "$runner_lines"
+[[ "$draft_if_lines" -gt 0 ]] || fail 'expected job if: lines with the same-repository draft clause'
 
 # Evaluate every guarded runs-on line. A fork PR (head.repo.fork true, head
 # repo outside the staging repo) and hq-core must always get the hosted label,

@@ -66,43 +66,40 @@ to the current session id. If no record matches, stop and ask the user which
 account they are signed into now; never guess from `lastActivityAt`.
 
 The source is any other `<account-id>/<organization-id>` folder that contains
-`local_*.json` records. If there is more than one, list each with its session
-count and newest session title, and ask the user which one to bring over.
+`local_*.json` records. List them with
+`node core/scripts/restart-sessions.mjs scan`, which prints each folder
+with its total and open counts and newest session title. If there is more than
+one, ask the user which one to bring over.
 
-List the source sessions (date, open or archived, title) and confirm the count
-with the user before copying.
+List the source sessions (date, open or archived, title) with
+`node core/scripts/restart-sessions.mjs list --src "SOURCE_FOLDER"` and
+confirm the count with the user before copying.
+
+### 2b. Pick which sessions to copy
+
+Do not copy everything by default. A long-used Mac can hold hundreds of old
+and archived sessions across several accounts. Default to the open sessions
+from the source with the newest session, show that count, and ask the user to
+confirm or choose another set:
+
+- Open sessions only (default): `--only open`
+- Every session, archived included: `--only all`
+- Named sessions: `--only all --ids local_<id>,local_<id>`
+
+Copy only the set the user picked in step 3.
 
 ### 3. Copy and verify
 
-Run this with the two folder paths filled in. It never overwrites a file that
-already exists in the destination, and it merges the archived list instead of
-replacing it.
+Run the shipped script with the two folder paths filled in. It never
+overwrites a file that already exists in the destination, and it merges the
+archived list instead of replacing it. Do not rewrite it as an inline
+`node -e` or `python3 -c` block; the scope hook blocks those.
 
 ```bash
-python3 -I -c "
-import json,glob,os,shutil,hashlib
-src='SOURCE_FOLDER'
-dst='DESTINATION_FOLDER'
-copied=skipped=bad=missing=0
-names=[os.path.basename(f) for f in sorted(glob.glob(src+'/local_*.json'))]
-for n in names:
-    if os.path.exists(dst+'/'+n): skipped+=1; continue
-    shutil.copy2(src+'/'+n,dst+'/'+n); copied+=1
-si,di=src+'/archived-sessions.idx',dst+'/archived-sessions.idx'
-if os.path.exists(si):
-    a=json.load(open(si)).get('archived',[])
-    if os.path.exists(di):
-        cur=json.load(open(di)); cur['archived']=sorted(set(cur.get('archived',[]))|set(a))
-        json.dump(cur,open(di,'w'),separators=(',',':'))
-    else: shutil.copy2(si,di)
-for n in names:
-    d=json.load(open(dst+'/'+n))
-    if hashlib.sha256(open(src+'/'+n,'rb').read()).digest()!=hashlib.sha256(open(dst+'/'+n,'rb').read()).digest(): bad+=1
-    c=d.get('cliSessionId')
-    if c and not glob.glob(os.path.expanduser('~/.claude/projects/*/'+c+'.jsonl')): missing+=1; print('no conversation file:',d.get('title'))
-print('copied',copied,'already there',skipped,'differ from source',bad,'missing conversation',missing)
-"
+node core/scripts/restart-sessions.mjs copy --src "SOURCE_FOLDER" --dst "DESTINATION_FOLDER" --only open
 ```
+
+Replace `--only open` with the set picked in step 2b.
 
 Expected result: `copied` equals the source count on a first run, and
 `missing conversation` is 0. `differ from source` counts sessions that were
@@ -120,19 +117,7 @@ the source and destination from step 2. This adds the old account's presets to
 the current one and skips any with the same id or name.
 
 ```bash
-python3 -I -c "
-import json,os
-f=os.path.join(os.path.expanduser('~'),'Library','Application Support','Claude','ccd-session-presets.json')
-p=json.load(open(f)); b=p.setdefault('byAccount',{})
-o=b.get('SOURCE_ACCOUNT_ID',{}); n=b.setdefault('DESTINATION_ACCOUNT_ID',{})
-n.setdefault('presets',[]); n.setdefault('builtIns',{})
-have={x['id'] for x in n['presets']}|{x['name'] for x in n['presets']}
-added=[x for x in o.get('presets',[]) if x['id'] not in have and x['name'] not in have]
-n['presets'].extend(json.loads(json.dumps(added)))
-for k,v in o.get('builtIns',{}).items(): n['builtIns'].setdefault(k,json.loads(json.dumps(v)))
-t=f+'.tmp'; json.dump(p,open(t,'w')); os.replace(t,f)
-print('presets added:',[x['name'] for x in added])
-"
+node core/scripts/restart-sessions.mjs presets --src-account SOURCE_ACCOUNT_ID --dst-account DESTINATION_ACCOUNT_ID
 ```
 
 Skip this step when the file does not exist. The app may write its own copy of

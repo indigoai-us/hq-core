@@ -12,9 +12,8 @@ Codex — with one Grok-specific bootstrap step.
 | Layer | Role |
 |---|---|
 | `.claude/hooks/*` | Canonical policy (shared by Claude, Codex, Grok) |
-| `.grok/hooks/hq-grok-hook-adapter.sh` | Normalizes Grok payloads → Claude-shaped JSON, maps tool names, translates deny to Grok's `{"decision":"deny"}` |
-| `.grok/hooks/hq-grok.json` | Project-scoped registration (**PreToolUse only** — the bridge carries the rest) |
-| `~/.grok/hooks/hq-hq-bridge.*` | **User-global bridge** installed by `hq reindex` — required on Grok builds that skip project hooks |
+| `hq-hook run --host grok` | Native Rust hook engine for Grok Build (registered by `hq reindex`) |
+| `~/.grok/hooks/` | **User-global registration** installed by `hq reindex` |
 | `.grok/rules/*.md` | Grok-only always-on rules (`message-canvas`, `prefer-swarms`) |
 
 Claude, Codex (`.codex/`), and Grok all route through the same `.claude/hooks/`

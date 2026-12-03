@@ -31,7 +31,9 @@ jobs:
     # Draft pull requests skip this build (ready_for_review starts it). Tag
     # pushes and manual runs are not pull_request events, so they always run.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.HQ_STAGING_RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    # No secrets reach this job and it only runs node and tar, so it uses the
+    # staging self-hosted Linux ARM64 pool with the pr-checks.yml guard.
+    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -69,7 +71,9 @@ jobs:
     name: Attach hq-anywhere assets to an existing GitHub release
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.publish_runtime_assets == true }}
     needs: runtime-assets
-    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.HQ_STAGING_RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    # Writes release assets with the workflow token, so it stays on a
+    # GitHub-hosted runner.
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -97,7 +101,8 @@ jobs:
   release:
     name: Create GitHub Release
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.HQ_STAGING_RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    # Reads repository secrets, so it stays on a GitHub-hosted runner.
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     env:

@@ -181,9 +181,14 @@ _hq_cli_floor_installed_version() {
 }
 
 # Parse strict SemVer fields into private globals for the comparator.
+# Do not use BASH_REMATCH: zsh leaves it empty, so every compare looked equal.
 _hq_cli_floor_parse_semver() {
-  local version="$1" core prerelease="" build="" identifier
+  local version="$1" core rest prerelease="" build="" identifier
   local -a identifiers=()
+  HQ_CLI_FLOOR_MAJOR=""
+  HQ_CLI_FLOOR_MINOR=""
+  HQ_CLI_FLOOR_PATCH=""
+  HQ_CLI_FLOOR_PRERELEASE=""
 
   case "$version" in
     *+*)
@@ -209,10 +214,12 @@ _hq_cli_floor_parse_semver() {
 
   core="$version"
   [[ "$core" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || return 1
-  HQ_CLI_FLOOR_MAJOR="${BASH_REMATCH[1]}"
-  HQ_CLI_FLOOR_MINOR="${BASH_REMATCH[2]}"
-  HQ_CLI_FLOOR_PATCH="${BASH_REMATCH[3]}"
+  HQ_CLI_FLOOR_MAJOR="${core%%.*}"
+  rest="${core#*.}"
+  HQ_CLI_FLOOR_MINOR="${rest%%.*}"
+  HQ_CLI_FLOOR_PATCH="${rest#*.}"
   HQ_CLI_FLOOR_PRERELEASE="$prerelease"
+  [ -n "$HQ_CLI_FLOOR_MAJOR" ] && [ -n "$HQ_CLI_FLOOR_MINOR" ] && [ -n "$HQ_CLI_FLOOR_PATCH" ] || return 1
 }
 
 _hq_cli_floor_numeric_compare() {
@@ -275,8 +282,10 @@ hq_cli_version_ge() {
   local have_major="$HQ_CLI_FLOOR_MAJOR" have_minor="$HQ_CLI_FLOOR_MINOR"
   local have_patch="$HQ_CLI_FLOOR_PATCH"
   have_prerelease="$HQ_CLI_FLOOR_PRERELEASE"
+  [ -n "$have_major" ] && [ -n "$have_minor" ] && [ -n "$have_patch" ] || return 2
 
   _hq_cli_floor_parse_semver "$2" || return 2
+  [ -n "$HQ_CLI_FLOOR_MAJOR" ] && [ -n "$HQ_CLI_FLOOR_MINOR" ] && [ -n "$HQ_CLI_FLOOR_PATCH" ] || return 2
   want_prerelease="$HQ_CLI_FLOOR_PRERELEASE"
 
   for field in major minor patch; do

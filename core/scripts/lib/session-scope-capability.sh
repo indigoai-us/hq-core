@@ -7,7 +7,7 @@
 
 session_scope_multi_company_enabled() {
   local root="${1:-}" primary="${2:-}" flag_script
-  flag_script="$root/.codex/hooks/codex-explicit-path-flag.cjs"
+  flag_script="$root/core/scripts/setup-path-flag.cjs"
   # This flag is a kill switch: absent local state is not an explicit false.
   # Keep this default-on branch local and cheap on the event path.
   [ -n "$root" ] && [ -n "$primary" ] && [ -n "${HOME:-}" ] \

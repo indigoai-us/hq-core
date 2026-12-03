@@ -34,4 +34,16 @@ marked="$(cd "$ROOT" && grep -rlF '# pipefail-grep-q: intentional hazard demo' c
 [ "$marked" = "core/scripts/tests/hq-agent-session-authz.test.sh" ] || fail "exemption marker found outside hq-agent-session-authz.test.sh: $marked"
 [ "$(cd "$ROOT" && grep -cF '# pipefail-grep-q: intentional hazard demo' core/scripts/tests/hq-agent-session-authz.test.sh)" = 1 ] || fail "exemption marker must appear on exactly one line"
 pass "no printf/echo \"\$VAR\" | grep -q in pipefail tests"
+
+echo "[3] remove-retired-core-hooks script and test pipe nothing into grep -q"
+# The same hazard hides behind a middle stage (printf | awk | grep -q, where
+# awk takes the SIGPIPE) and in the shipped pipefail script, where it turns a
+# match into a miss at random: released copies were kept, and the .grok list
+# check reported entries missing that --list had printed.
+hits3="$(cd "$ROOT" && grep -nE "(printf|echo)[^|]*\"\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?\" *\\|([^|]+\\|)* *grep +-[A-Za-z]*q" \
+  core/scripts/remove-retired-core-hooks.sh core/scripts/tests/remove-retired-core-hooks.test.sh \
+  | grep -vE '^[^:]+:[0-9]+: *#' || true)"
+[ -z "$hits3" ] || fail "SIGPIPE-prone pipe into grep -q under pipefail (grep a here-string instead):
+$hits3"
+pass "no pipe into grep -q in remove-retired-core-hooks.sh or its test"
 echo "test-pipefail-grep-q: passed"

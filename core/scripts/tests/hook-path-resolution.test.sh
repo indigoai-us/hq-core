@@ -39,30 +39,32 @@ if grep -nE '"command":[[:space:]]*"\.claude/' "$SETTINGS"; then
   fail "settings.json has relative .claude/ hook invocations (break in subdir cwd)"
 fi
 pass "no relative .claude/ invocations remain"
-# master-hook.sh + reindex.sh specifically must be CLAUDE_PROJECT_DIR-anchored.
-for needle in 'master-hook.sh' 'reindex.sh'; do
-  while IFS= read -r line; do
-    case "$line" in
-      *'$CLAUDE_PROJECT_DIR/.claude/hooks/'*) : ;;
-      *) fail "$needle invoked without \$CLAUDE_PROJECT_DIR anchor: $line" ;;
-    esac
-  done < <(grep -E "\"command\":.*${needle}" "$SETTINGS")
-done
-pass "master-hook.sh and reindex.sh anchored to \$CLAUDE_PROJECT_DIR"
+# Native hq-hook entries must anchor --hq-root to "$CLAUDE_PROJECT_DIR", and
+# any direct reindex.sh command must anchor to $CLAUDE_PROJECT_DIR/.claude/hooks/.
+while IFS= read -r line; do
+  case "$line" in
+    *'--hq-root \"$CLAUDE_PROJECT_DIR\"'*) : ;;
+    *) fail "hq-hook invoked without quoted \$CLAUDE_PROJECT_DIR --hq-root anchor: $line" ;;
+  esac
+done < <(grep -E '"command":.*hq-hook' "$SETTINGS" || true)
+while IFS= read -r line; do
+  case "$line" in
+    *'$CLAUDE_PROJECT_DIR/.claude/hooks/'*) : ;;
+    *) fail "reindex.sh invoked without \$CLAUDE_PROJECT_DIR anchor: $line" ;;
+  esac
+done < <(grep -E '"command":.*reindex\.sh' "$SETTINGS" || true)
+pass "hq-hook and reindex.sh anchored to \$CLAUDE_PROJECT_DIR"
 
-# BASH_ENV must be neutralized before every master-hook entry shell starts.
-# Setting it inside master-hook.sh is too late: Bash reads BASH_ENV before the
-# first script line. #968 covered SessionStart; every other event still paid
-# the host profile cost on Git Bash.
+# BASH_ENV must be neutralized before every shipped hook entry shell starts.
 unneutralized_master_commands="$(jq -r '
   [.. | objects
    | select(.type? == "command")
    | .command
-   | select(contains("master-hook.sh") and (startswith("env BASH_ENV=/dev/null bash ") | not))]
+   | select((contains("hq-hook") or contains("hq-monitor-session-hook.sh")) and (startswith("env BASH_ENV=/dev/null ") | not))]
   | .[]' "$SETTINGS")"
 [ -z "$unneutralized_master_commands" ] \
-  || fail "master-hook event command(s) start Bash with inherited BASH_ENV: $(printf '%s' "$unneutralized_master_commands" | tr '\n' ';')"
-pass "all master-hook event commands neutralize BASH_ENV before Bash starts"
+  || fail "shipped event command(s) start shell with inherited BASH_ENV: $(printf '%s' "$unneutralized_master_commands" | tr '\n' ';')"
+pass "all shipped event commands neutralize BASH_ENV before shell starts"
 
 direct_monitor_hooks="$(jq -c '[.. | objects | select(.type? == "command") | .command | select(test("hq-monitor-(guard|session-hook|session-start)\\.sh"))]' "$SETTINGS")"
 stop_waiter_command='env BASH_ENV=/dev/null bash "$CLAUDE_PROJECT_DIR/.claude/hooks/hq-monitor-session-hook.sh" wait'
@@ -140,8 +142,8 @@ if unquoted_project_dir_refs "$hook_commands"; then
   fail "settings.json has an unquoted \$CLAUDE_PROJECT_DIR-derived path (dies on a root containing a space)"
 fi
 if printf '%s\n' "$hook_commands" \
-    | grep -vE '^(bash "\$CLAUDE_PROJECT_DIR/\.claude/hooks/(hook-gate|reindex)\.sh"([[:space:]].*)?|env BASH_ENV=/dev/null bash "\$CLAUDE_PROJECT_DIR/\.claude/hooks/(master-hook|hq-monitor-session-hook)\.sh"([[:space:]].*)?)$'; then
-  fail "settings.json has a hook entrypoint that is not invoked through bash"
+    | grep -vE '^(bash "\$CLAUDE_PROJECT_DIR/\.claude/hooks/(hook-gate|reindex)\.sh"([[:space:]].*)?|env BASH_ENV=/dev/null bash "\$CLAUDE_PROJECT_DIR/\.claude/hooks/(master-hook|hq-monitor-session-hook)\.sh"([[:space:]].*)?|env BASH_ENV=/dev/null sh -c .*hq-hook/stable/.*run --host claude .*--hq-root "\$CLAUDE_PROJECT_DIR".*)$'; then
+  fail "settings.json has a hook entrypoint that is not a sanctioned bash or hq-hook invocation"
 fi
 pass "all project-root paths are quoted and hook entrypoints use bash"
 
@@ -203,11 +205,28 @@ STUB
   chmod 0644 "$SPACE_ROOT/$rel"
 done < <(project_dir_relpaths "$hook_commands" | sort -u)
 
+# Stub native hq-hook under an isolated HOME so shipped portable hq-hook
+# commands execute in the spaced-root test and record --hq-root verbatim.
+SPACE_HOME="$SPACE_PARENT/space-home"
+mkdir -p "$SPACE_HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS"
+cat >"$SPACE_HOME/.hq/bin/hq-hook/stable/hq-hook" <<'STUB'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  printf 'arg=%s\n' "$arg" >>"$HQ_STUB_LOG"
+  case "$arg" in
+    *"/My") printf 'SPLIT_PATH=%s\n' "$arg" >>"$HQ_STUB_LOG" ;;
+  esac
+done
+exit 0
+STUB
+cp "$SPACE_HOME/.hq/bin/hq-hook/stable/hq-hook" "$SPACE_HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook"
+chmod +x "$SPACE_HOME/.hq/bin/hq-hook/stable/hq-hook" "$SPACE_HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook"
+
 # Run one command string from the spaced root; non-zero means it would break.
 run_command_in_spaced_root() {
   local cmd="$1" rc=0 rel
   : >"$STUB_LOG"
-  CLAUDE_PROJECT_DIR="$SPACE_ROOT" HQ_STUB_LOG="$STUB_LOG" \
+  HOME="$SPACE_HOME" CLAUDE_PROJECT_DIR="$SPACE_ROOT" HQ_STUB_LOG="$STUB_LOG" \
     /bin/sh -c "$cmd" </dev/null >/dev/null 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "  command exited $rc" >&2

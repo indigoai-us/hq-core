@@ -10,7 +10,8 @@
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-SCRIPT="$ROOT/core/scripts/git-pack-extension-check.sh"
+command -v hq >/dev/null 2>&1 || { echo "FAIL: hq CLI not on PATH" >&2; exit 1; }
+run_check() { hq core git-pack-extension-check "$@"; }
 TMP_PARENT="$(mktemp -d)"
 trap 'rm -rf "$TMP_PARENT"' EXIT
 
@@ -42,7 +43,7 @@ REPO="$TMP_PARENT/healthy"
 make_packed_repo "$REPO"
 before="$(ls "$(pack_dir_of "$REPO")" | sort | tr '\n' ' ')"
 rc=0
-out="$(bash "$SCRIPT" --root "$REPO" 2>&1)" || rc=$?
+out="$(run_check --root "$REPO" 2>&1)" || rc=$?
 [[ $rc -eq 0 ]] || fail "healthy repo should exit 0, got $rc"
 [[ "$out" == *"ok"* ]] || fail "healthy repo should report ok; got: $out"
 after="$(ls "$(pack_dir_of "$REPO")" | sort | tr '\n' ' ')"
@@ -64,7 +65,7 @@ fi
 
 # --- 3. Report-only: finds it, exits 2, does NOT repair ---------------------
 rc=0
-out="$(bash "$SCRIPT" --root "$REPO" 2>&1)" || rc=$?
+out="$(run_check --root "$REPO" 2>&1)" || rc=$?
 [[ $rc -eq 2 ]] || fail "orphan present should exit 2 in report mode, got $rc"
 [[ "$out" == *"FOUND"* ]] || fail "report mode should say FOUND; got: $out"
 [[ "$out" == *".pack"* ]] || fail "report mode should name the missing extension; got: $out"
@@ -72,7 +73,7 @@ out="$(bash "$SCRIPT" --root "$REPO" 2>&1)" || rc=$?
 
 # --- 4. --fix repairs it, and git agrees the repo is healthy again ----------
 rc=0
-out="$(bash "$SCRIPT" --root "$REPO" --fix 2>&1)" || rc=$?
+out="$(run_check --root "$REPO" --fix 2>&1)" || rc=$?
 [[ $rc -eq 0 ]] || fail "--fix should exit 0 after repairing, got $rc ($out)"
 [[ "$out" == *"REPAIRED"* ]] || fail "--fix should report REPAIRED; got: $out"
 [[ -z "$(orphan_in "$PD")" ]] || fail "--fix should leave no extensionless pack file"
@@ -89,7 +90,7 @@ PD="$(pack_dir_of "$REPO")"
 IDX="$(find "$PD" -maxdepth 1 -name '*.idx' | head -1)"
 [[ -n "$IDX" ]] || fail "fixture produced no .idx file"
 mv "$IDX" "${IDX%.idx}"
-bash "$SCRIPT" --root "$REPO" --fix >/dev/null 2>&1 || fail "--fix should repair an orphaned .idx"
+run_check --root "$REPO" --fix >/dev/null 2>&1 || fail "--fix should repair an orphaned .idx"
 [[ -f "$IDX" ]] || fail "orphaned .idx must be restored with the .idx extension"
 git -C "$REPO" fsck >/dev/null 2>&1 || fail "repo should pass fsck after .idx repair"
 
@@ -101,7 +102,7 @@ PACK="$(find "$PD" -maxdepth 1 -name '*.pack' | head -1)"
 cp "$PACK" "${PACK%.pack}"          # orphan alongside a still-present .pack
 sum_before="$(md5sum < "$PACK")"
 rc=0
-out="$(bash "$SCRIPT" --root "$REPO" --fix 2>&1)" || rc=$?
+out="$(run_check --root "$REPO" --fix 2>&1)" || rc=$?
 [[ $rc -eq 2 ]] || fail "a colliding target should exit 2, got $rc"
 [[ "$out" == *"already exists"* ]] || fail "collision should be named explicitly; got: $out"
 sum_after="$(md5sum < "$PACK")"
@@ -113,7 +114,7 @@ make_packed_repo "$REPO"
 PD="$(pack_dir_of "$REPO")"
 printf 'not a packfile at all\n' > "$PD/pack-deadbeef"
 rc=0
-out="$(bash "$SCRIPT" --root "$REPO" --fix 2>&1)" || rc=$?
+out="$(run_check --root "$REPO" --fix 2>&1)" || rc=$?
 [[ $rc -eq 2 ]] || fail "unknown-magic orphan should exit 2, got $rc"
 [[ "$out" == *"not a pack/idx/rev signature"* ]] || fail "unknown magic should be explained; got: $out"
 [[ -f "$PD/pack-deadbeef" ]] || fail "a file with unknown magic must be left exactly where it is"
@@ -121,7 +122,7 @@ out="$(bash "$SCRIPT" --root "$REPO" --fix 2>&1)" || rc=$?
 
 # --- 8. Non-repository root is an error, not a false clean bill ------------
 rc=0
-bash "$SCRIPT" --root "$TMP_PARENT/not-a-repo-at-all" >/dev/null 2>&1 || rc=$?
+run_check --root "$TMP_PARENT/not-a-repo-at-all" >/dev/null 2>&1 || rc=$?
 [[ $rc -eq 1 ]] || fail "a missing root should exit 1, got $rc"
 
 # --- 9. Linked worktrees resolve to the shared object store ----------------
@@ -134,9 +135,9 @@ PD="$(pack_dir_of "$REPO")"
 PACK="$(find "$PD" -maxdepth 1 -name '*.pack' | head -1)"
 mv "$PACK" "${PACK%.pack}"
 rc=0
-bash "$SCRIPT" --root "$WT" >/dev/null 2>&1 || rc=$?
+run_check --root "$WT" >/dev/null 2>&1 || rc=$?
 [[ $rc -eq 2 ]] || fail "checking from a linked worktree should find the shared store's orphan, got $rc"
-bash "$SCRIPT" --root "$WT" --fix >/dev/null 2>&1 || fail "--fix from a linked worktree should repair"
+run_check --root "$WT" --fix >/dev/null 2>&1 || fail "--fix from a linked worktree should repair"
 git -C "$REPO" fsck >/dev/null 2>&1 || fail "repo should pass fsck after worktree-side repair"
 
 echo "git-pack-extension-check: ok"

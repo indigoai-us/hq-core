@@ -470,29 +470,51 @@ call_notify() {
     log "notify skipped (HQ_JOB_RUN_NO_NOTIFY=1)"
     return 0
   fi
-  if [ ! -x "$NOTIFY_BIN" ] && [ -f "$NOTIFY_BIN" ]; then
-    chmod +x "$NOTIFY_BIN" 2>/dev/null || true
-  fi
-  if [ ! -f "$NOTIFY_BIN" ]; then
-    log "notify skipped — missing $NOTIFY_BIN"
+  if [ -n "${HQ_JOB_NOTIFY_BIN:-}" ] || [ -f "$NOTIFY_BIN" ]; then
+    if [ ! -x "$NOTIFY_BIN" ] && [ -f "$NOTIFY_BIN" ]; then
+      chmod +x "$NOTIFY_BIN" 2>/dev/null || true
+    fi
+    if [ ! -f "$NOTIFY_BIN" ]; then
+      log "notify skipped — missing $NOTIFY_BIN"
+      return 0
+    fi
+    set +e
+    bash "$NOTIFY_BIN" \
+      --hq-root "$HQ_ROOT" \
+      --job-id "$job_id" \
+      --job-name "$job_name" \
+      --outcome "$outcome" \
+      --summary "$summary" \
+      --duration "$duration" \
+      --log-path "$log_path" \
+      --failure-class "$failure_class" \
+      --next-action "$next_action" \
+      --owner "$owner" \
+      --notify "$notify_mode" \
+      >>"$log_path" 2>&1
+    local nrc=$?
+    set -e
+  elif command -v hq >/dev/null 2>&1; then
+    set +e
+    hq core --hq-root "$HQ_ROOT" job notify \
+      --hq-root "$HQ_ROOT" \
+      --job-id "$job_id" \
+      --job-name "$job_name" \
+      --outcome "$outcome" \
+      --summary "$summary" \
+      --duration "$duration" \
+      --log-path "$log_path" \
+      --failure-class "$failure_class" \
+      --next-action "$next_action" \
+      --owner "$owner" \
+      --notify "$notify_mode" \
+      >>"$log_path" 2>&1
+    local nrc=$?
+    set -e
+  else
+    log "notify skipped — missing $NOTIFY_BIN and hq CLI"
     return 0
   fi
-  set +e
-  bash "$NOTIFY_BIN" \
-    --hq-root "$HQ_ROOT" \
-    --job-id "$job_id" \
-    --job-name "$job_name" \
-    --outcome "$outcome" \
-    --summary "$summary" \
-    --duration "$duration" \
-    --log-path "$log_path" \
-    --failure-class "$failure_class" \
-    --next-action "$next_action" \
-    --owner "$owner" \
-    --notify "$notify_mode" \
-    >>"$log_path" 2>&1
-  local nrc=$?
-  set -e
   if [ "$nrc" -ne 0 ]; then
     log "notify helper exited $nrc (ignored)"
   fi

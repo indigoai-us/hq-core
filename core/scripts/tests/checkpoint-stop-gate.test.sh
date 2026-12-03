@@ -26,7 +26,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 HOOK="$ROOT/.claude/hooks/checkpoint-stop-gate.sh"
-ADAPTER="$ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
+ADAPTER="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
 REPROMPT_HOOK="$ROOT/.claude/hooks/inject-codex-checkpoint-reprompt.sh"
 BASH_BIN="$(command -v bash)"
 TMP_ROOT="$(mktemp -d)"
@@ -368,8 +368,8 @@ pass "the shim carries no gate logic of its own"
 # 11. Registration is routed through hook-gate and all profiles contain it.
 jq -e '.hooks.Stop[]?.hooks[]? | select(.id == "checkpoint-stop-gate" and .script == ".claude/hooks/checkpoint-stop-gate.sh")' \
   "$ROOT/.claude/hooks/hook-registry.json" >/dev/null || fail "hook-registry.json has no checkpoint Stop-gate registration"
-jq -e '.hooks.Stop[]?.hooks[]? | select(.command | test("master-hook.sh"))' \
-  "$ROOT/.claude/settings.json" >/dev/null || fail "settings.json has no Stop master-hook registration"
+jq -e '.hooks.Stop[]?.hooks[]? | select(.command | test("hq-hook"))' \
+  "$ROOT/.claude/settings.json" >/dev/null || fail "settings.json has no Stop hq-hook registration"
 for profile in standard strict; do
   profile_body="$(sed -n "/is_in_${profile}_profile()/,/^}/p" "$ROOT/.claude/hooks/hook-gate.sh")"
   printf '%s' "$profile_body" | grep >/dev/null 'checkpoint-stop-gate' || fail "$profile hook profile omits checkpoint-stop-gate"

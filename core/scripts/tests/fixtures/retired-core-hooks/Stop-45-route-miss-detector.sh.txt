@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# 45-route-miss-detector.sh — Stop: flag turns where a routed task-class was
+# requested (recorded by the UserPromptSubmit classifier) but no delegation
+# happened (no satisfy marker from the PostToolUse hook).
+#
+#   advisory: print a one-line note and append a routing-miss row to
+#             workspace/metrics/model-usage.jsonl (admin-visible deviation
+#             trail for /model-route savings). Never blocks.
+#   enforced: block the stop ONCE per session with instructions to delegate
+#             now. Honors stop_hook_active and a fired-once ledger so it can
+#             never loop; subsequent misses degrade to the advisory path.
+#
+# Expectations are cleared after being reported so a miss is flagged once.
+set -uo pipefail
+
+INPUT="$(cat 2>/dev/null || echo '{}')"
+SESSION_ID="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null || true)"
+STOP_ACTIVE="$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null || echo false)"
+[ -n "$SESSION_ID" ] || exit 0
+
+is_hq_root() { [ -n "${1:-}" ] && [ -d "$1/core" ] && [ -d "$1/.claude" ]; }
+HQ_ROOT="${CLAUDE_PROJECT_DIR:-}"
+if ! is_hq_root "$HQ_ROOT"; then
+  HQ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../../.." && pwd)"
+  is_hq_root "$HQ_ROOT" || exit 0
+fi
+
+SDIR="$HQ_ROOT/workspace/sessions/$SESSION_ID"
+EXPECT="$SDIR/routing-expect.jsonl"
+[ -s "$EXPECT" ] || exit 0
+
+mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
+
+LAST="$(tail -n 1 "$EXPECT" 2>/dev/null || true)"
+[ -n "$LAST" ] || exit 0
+EXPECT_TS="$(printf '%s' "$LAST" | jq -r '.ts // 0' 2>/dev/null || echo 0)"
+CO="$(printf '%s' "$LAST" | jq -r '.company // empty' 2>/dev/null || true)"
+CLASS="$(printf '%s' "$LAST" | jq -r '.class // empty' 2>/dev/null || true)"
+MODEL="$(printf '%s' "$LAST" | jq -r '.model // empty' 2>/dev/null || true)"
+
+SAT="$SDIR/.routing-satisfied"
+if [ -f "$SAT" ] && [ "$(mtime "$SAT")" -ge "$EXPECT_TS" ]; then
+  : > "$EXPECT" 2>/dev/null || true   # routing honored — clear the slate
+  exit 0
+fi
+
+# ---- miss ----
+: > "$EXPECT" 2>/dev/null || true     # report once, then clear
+
+METRICS="$HQ_ROOT/workspace/metrics/model-usage.jsonl"
+mkdir -p "$(dirname "$METRICS")" 2>/dev/null || true
+printf '{"event":"routing-miss","ts":"%s","company":"%s","task_class":"%s","expected_model":"%s","session":"%s"}\n' \
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$CO" "$CLASS" "$MODEL" "$SESSION_ID" \
+  >> "$METRICS" 2>/dev/null || true
+
+ENF="advisory"
+if [ -n "$CO" ] && [ -f "$HQ_ROOT/companies/$CO/settings/model-routing.yaml" ]; then
+  ENF="$(awk '/^enforcement:/ { print $2; exit }' "$HQ_ROOT/companies/$CO/settings/model-routing.yaml" 2>/dev/null || echo advisory)"
+fi
+
+BLOCK_LEDGER="$SDIR/.routing-blocked"
+if [ "$ENF" = "enforced" ] && [ "$STOP_ACTIVE" != "true" ] && [ ! -f "$BLOCK_LEDGER" ]; then
+  : > "$BLOCK_LEDGER" 2>/dev/null || true
+  jq -n --arg co "$CO" --arg cl "$CLASS" --arg m "$MODEL" '{
+    decision: "block",
+    reason: ("Model routing (enforced) — this turn contained \($cl) work but it was not delegated to the routed model \($m). Delegate it now using the <model-routing> block command for \($cl) (or bash core/scripts/resolve-model.sh --surface subagent --company \($co) --task-class \($cl) --format json), integrate the output, and tell the user: Routed to \($m) (\($co) \($cl) lane).")
+  }'
+  exit 0
+fi
+
+printf 'note: this turn looked like %s work; %s routes %s -> %s. Deviation logged — see /model-route why %s.\n' \
+  "$CLASS" "$CO" "$CLASS" "$MODEL" "$CLASS"
+exit 0

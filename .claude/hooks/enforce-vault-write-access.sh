@@ -63,6 +63,19 @@
 
 set -uo pipefail
 
+# Give this shell an explicit LANG when it has none (see #1910). Under
+# Homebrew bash 5.3 on macOS, a locale reset that resolves to "" (a function's
+# `local LC_ALL=C` unwinding in bash-arith-subst-guard-lib.sh or split_words,
+# or `LC_ALL=C tr`/`awk`, with LANG empty) makes libintl's setlocale("") call
+# CoreFoundation in a forked subshell (the source runner's `( . "$child" )`
+# and every `$(...)`), killing the guard intermittently with SIGSEGV (exit 139).
+# With an unexported LANG=C every reset names a locale and never reaches
+# CoreFoundation, while child processes still see the same environment.
+if [ -z "${LANG:-}" ]; then
+  export -n LANG 2>/dev/null || true
+  LANG=C
+fi
+
 INPUT=""
 if [[ "${HQ_HOOK_TOOL_NAME+x}" ]]; then
   # master-hook has already parsed this field. On the common allow path, use
@@ -273,13 +286,13 @@ check_vault_path_one() {
   perm="$(effective_permission "$slug" "$crel")"
   if [[ "$perm" == "unknown" ]]; then
     local flag_reader flag_enabled
-    flag_reader="$(dirname "${BASH_SOURCE[0]}")/enforce-vault-write-access-flag.cjs"
+    flag_reader="$(dirname "${BASH_SOURCE[0]}")/../../core/scripts/setup-path-flag.cjs"
     flag_enabled=false
     if [[ -n "${HQ_FLAGS_API_URL:-}" \
       && "${HQ_COMPANY_UID:-}" =~ ^cmp_[A-Za-z0-9]{3,128}$ ]] \
       && command -v node >/dev/null 2>&1 && [[ -f "$flag_reader" ]]; then
-      flag_enabled="$(HQ_CLI_BIN="$(command -v hq 2>/dev/null || true)" \
-        node "$flag_reader")" || flag_enabled=false
+      flag_enabled="$(HQ_CLI_BIN="${HQ_CLI_BIN:-$(command -v hq 2>/dev/null || true)}" \
+        node "$flag_reader" --key hooks.vault-write-deny-unknown-access --default false --require-company-uid --context 'HQ vault write')" || flag_enabled=false
     fi
     [[ "$flag_enabled" == "true" ]] || return 0
   fi

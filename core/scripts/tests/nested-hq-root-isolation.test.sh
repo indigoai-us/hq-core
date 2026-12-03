@@ -44,7 +44,7 @@ NESTED="$OUTER/workspace/nested-hq"
 mkdir -p "$NESTED/.claude/hooks" "$NESTED/core/scripts/lib" "$NESTED/workspace/sessions" \
   "$NESTED/personal/hooks/SessionStart" "$NESTED/deep/dir"
 printf 'version: 0.0.0\n' > "$NESTED/core/core.yaml"
-cp "$ROOT/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" \
+cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" \
   "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" "$NESTED/.claude/hooks/"
 cp "$ROOT/core/scripts/resolve-hq-root.sh" "$ROOT/core/scripts/hq-session.sh" \
   "$ROOT/core/scripts/hook-lib.sh" "$NESTED/core/scripts/"

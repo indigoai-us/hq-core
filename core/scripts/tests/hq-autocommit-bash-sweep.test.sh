@@ -19,13 +19,13 @@ unset HQ_FLAGS_API_URL HQ_COMPANY_UID HQ_COMPANY_SLUG HQ_CLI_BIN AWS_PROFILE \
 
 REAL_NODE="$(command -v node)"
 "$REAL_NODE" "$SCRIPT_DIR/hq-autocommit-bash-flag-reach.test.cjs" \
-  "$SOURCE_ROOT/.claude/hooks/hq-autocommit-bash-flag.cjs" "$TMP_PARENT/flag-reach-fixtures"
+  "$SOURCE_ROOT/core/scripts/setup-path-flag.cjs" "$TMP_PARENT/flag-reach-fixtures"
 
 FAKE_BIN="$TMP_PARENT/fake-bin"
 mkdir -p "$FAKE_BIN"
 cat > "$FAKE_BIN/node" <<'NODE'
 #!/usr/bin/env bash
-if [[ "${1:-}" == *"hq-autocommit-bash-flag.cjs" ]]; then
+if [[ "${1:-}" == *"setup-path-flag.cjs" ]]; then
   printf '%s\n' "${HQ_AUTOCOMMIT_BASH_TEST_FLAG:-false}"
   exit 0
 fi
@@ -47,8 +47,8 @@ make_repo() {
   if [[ -f "$SOURCE_ROOT/.claude/hooks/hq-autocommit-bash-sweep.sh" ]]; then
     cp "$SOURCE_ROOT/.claude/hooks/hq-autocommit-bash-sweep.sh" "$repo/.claude/hooks/hq-autocommit-bash-sweep.sh"
   fi
-  if [[ -f "$SOURCE_ROOT/.claude/hooks/hq-autocommit-bash-flag.cjs" ]]; then
-    cp "$SOURCE_ROOT/.claude/hooks/hq-autocommit-bash-flag.cjs" "$repo/.claude/hooks/hq-autocommit-bash-flag.cjs"
+  if [[ -f "$SOURCE_ROOT/core/scripts/setup-path-flag.cjs" ]]; then
+    mkdir -p "$repo/core/scripts" && cp "$SOURCE_ROOT/core/scripts/setup-path-flag.cjs" "$repo/core/scripts/"
   fi
   chmod +x "$repo/.claude/hooks/hq-autocommit.sh"
   [[ ! -f "$repo/.claude/hooks/hq-autocommit-bash-sweep.sh" ]] || chmod +x "$repo/.claude/hooks/hq-autocommit-bash-sweep.sh"
@@ -57,7 +57,7 @@ make_repo() {
   git -C "$repo" config user.name 'Synthetic HQ Test'
   git -C "$repo" add .gitignore core/core.yaml .claude/hooks/hq-autocommit.sh
   if [[ -f "$repo/.claude/hooks/hq-autocommit-bash-sweep.sh" ]]; then
-    git -C "$repo" add .claude/hooks/hq-autocommit-bash-sweep.sh .claude/hooks/hq-autocommit-bash-flag.cjs
+    git -C "$repo" add .claude/hooks/hq-autocommit-bash-sweep.sh core/scripts/setup-path-flag.cjs
   fi
   git -C "$repo" add -f workspace/ignored/tracked.txt
   git -C "$repo" commit -q -m synthetic-baseline

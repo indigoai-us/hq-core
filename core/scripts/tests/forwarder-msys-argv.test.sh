@@ -163,30 +163,6 @@ forwarder_status=0
 HQ_STUB_SCRIPT="$TMP/capture.cjs" \
 HQ_STUB_RECORD="$TMP/argv.json" \
 PATH="$TMP/bin:$PATH" \
-bash "$ROOT/core/scripts/archive-old-threads.sh" /handoff > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-
-if [ "$forwarder_status" -ne 0 ]; then
-  printf 'FAIL: hq stub rejected forwarded argv (exit %s)\n' "$forwarder_status" >&2
-  cat "$TMP/stderr" >&2
-  exit 1
-fi
-
-[ "$(cat "$TMP/stdout")" = "path-ok" ] || {
-  printf 'FAIL: forwarded path did not resolve; stdout=%s stderr=%s\n' "$(cat "$TMP/stdout")" "$(cat "$TMP/stderr")" >&2
-  exit 1
-}
-HQ_STUB_SCRIPT="$TMP/capture.cjs" \
-HQ_STUB_RECORD="$TMP/argv.json" \
-PATH="$TMP/bin:$PATH" \
-bash "$ROOT/core/scripts/policy-age-report.sh" --dir "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || {
-  printf 'FAIL: policy path argument did not resolve (exit %s)\n' "$forwarder_status" >&2
-  cat "$TMP/stderr" >&2
-  exit 1
-}
-HQ_STUB_SCRIPT="$TMP/capture.cjs" \
-HQ_STUB_RECORD="$TMP/argv.json" \
-PATH="$TMP/bin:$PATH" \
 bash "$ROOT/core/scripts/qmd-reindex-bg.sh" --log "$real_path/file.txt" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
 [ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "qmd log path argument did not resolve (exit $forwarder_status)"; }
 HQ_STUB_SCRIPT="$TMP/capture.cjs" \
@@ -194,73 +170,29 @@ HQ_STUB_RECORD="$TMP/argv.json" \
 PATH="$TMP/bin:$PATH" \
 bash "$ROOT/core/scripts/worktree.sh" --name synthetic --source "$real_path" --branch synthetic --base main --no-pull > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
 [ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "worktree source path argument did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/codex-skill-bridge.sh" status --root "$real_path" --old-root "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "bridge root paths did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/git-pack-extension-check.sh" --root "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "git pack root path did not resolve (exit $forwarder_status)"; }
 HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/resize-screenshot.sh" "$real_path/file.txt" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
 [ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "screenshot path did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/read-policy-frontmatter.sh" "$real_path/file.txt" "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "frontmatter file path did not resolve (exit $forwarder_status)"; }
 HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/policy-retire.sh" --dir "$real_path" --report-dir "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
 [ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "policy retire paths did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/qmd-reindex-after-sync.sh" "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "qmd root path did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/hq-job-notify.sh" --hq-root "$real_path" --log-path "$real_path/file.txt" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "job notify log path did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/hq-status-summary.sh" --porcelain-file "$real_path/file.txt" --session-files-file "$real_path/file.txt" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "status summary paths did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/audit-log.sh" append --files "$real_path/file.txt,$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "audit log file list did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/ontology-readme-drift.sh" --root "$real_path" indigo > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "ontology root path did not resolve (exit $forwarder_status)"; }
 HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/refresh-vault-access.sh" --root "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
 [ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "refresh root path did not resolve (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/token-usage-report.sh" --project-dir "$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "token project-dir path did not resolve (exit $forwarder_status)"; }
 HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/policy-retire.sh" /handoff --reason synthetic > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
 [ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "policy retire slash-bearing target changed (exit $forwarder_status)"; }
-HQ_STUB_SCRIPT="$TMP/capture.cjs" HQ_STUB_RECORD="$TMP/argv.json" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/codex-skill-bridge.sh" status "--root=$real_path" "--old-root=$real_path" > "$TMP/stdout" 2> "$TMP/stderr" || forwarder_status=$?
-[ "$forwarder_status" -eq 0 ] || { cat "$TMP/stderr" >&2; fail "equals-form path options did not resolve (exit $forwarder_status)"; }
 node - "$TMP/argv.json" "$expected_path" "$expected_path/file.txt" <<'NODE'
 const fs = require('node:fs');
 const [recordFile, realPath, logPath] = process.argv.slice(2);
 const calls = fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-const handoff = calls.find((args) => args.includes('archive-old-threads'));
-const policy = calls.find((args) => args.includes('age-report'));
 const background = calls.find((args) => args.includes('background'));
 const worktree = calls.find((args) => args.includes('worktree'));
-const bridge = calls.find((args) => args.includes('codex-skill-bridge'));
-const gitPack = calls.find((args) => args.includes('git-pack-extension-check'));
 const screenshot = calls.find((args) => args.includes('resize-screenshot'));
-const frontmatter = calls.find((args) => args.includes('frontmatter'));
-const qmd = calls.find((args) => args.includes('qmd-reindex-after-sync'));
-const retire = calls.find((args) => args.includes('retire'));
-if (!handoff || handoff[handoff.indexOf('archive-old-threads') + 1] !== '/handoff') throw new Error(`slash argument changed: ${JSON.stringify(handoff)}`);
-if (!policy || policy[policy.indexOf('--dir') + 1] !== realPath) throw new Error(`policy path argument changed: ${JSON.stringify(policy)}`);
+const retire = calls.find((args) => args.includes('retire') && args.includes('--dir'));
+const refresh = calls.find((args) => args.includes('refresh-vault-access'));
+const retireSlashTarget = calls.find((args) => args.includes('retire') && args.includes('/handoff'));
 if (!background || background[background.indexOf('--log') + 1] !== logPath) throw new Error(`background log path changed: ${JSON.stringify(background)}`);
 if (!worktree || worktree[worktree.indexOf('--source') + 1] !== realPath) throw new Error(`worktree source path changed: ${JSON.stringify(worktree)}`);
-if (!bridge || bridge[bridge.indexOf('--root') + 1] !== realPath || bridge[bridge.indexOf('--old-root') + 1] !== realPath) throw new Error(`bridge root path changed: ${JSON.stringify(bridge)}`);
-if (!gitPack || gitPack[gitPack.indexOf('--root') + 1] !== realPath) throw new Error(`git pack root path changed: ${JSON.stringify(gitPack)}`);
 if (!screenshot || screenshot[screenshot.indexOf('resize-screenshot') + 1] !== `${realPath}/file.txt`) throw new Error(`screenshot path changed: ${JSON.stringify(screenshot)}`);
-if (!frontmatter || frontmatter[frontmatter.indexOf('frontmatter') + 1] !== `${realPath}/file.txt` || frontmatter[frontmatter.indexOf('frontmatter') + 2] !== realPath) throw new Error(`frontmatter paths changed: ${JSON.stringify(frontmatter)}`);
-if (!qmd || qmd[qmd.indexOf('qmd-reindex-after-sync') + 1] !== realPath) throw new Error(`qmd root path changed: ${JSON.stringify(qmd)}`);
 if (!retire || retire[retire.indexOf('--dir') + 1] !== realPath || retire[retire.indexOf('--report-dir') + 1] !== realPath) throw new Error(`policy retire paths changed: ${JSON.stringify(retire)}`);
-const status = calls.find((args) => args.includes('hq-status-summary'));
-const notify = calls.find((args) => args.includes('notify'));
-const audit = calls.find((args) => args.includes('audit-log'));
-const ontology = calls.find((args) => args.includes('ontology-readme-drift'));
-const refresh = calls.find((args) => args.includes('refresh-vault-access'));
-const token = calls.find((args) => args.includes('token-usage-report'));
-const retireSlashTarget = calls.find((args) => args.includes('retire') && args.includes('/handoff'));
-const bridgeEquals = calls.find((args) => args.includes('codex-skill-bridge') && args.includes(`--root=${realPath}`));
-if (!status || status[status.indexOf('--porcelain-file') + 1] !== logPath || status[status.indexOf('--session-files-file') + 1] !== logPath) throw new Error(`status summary paths changed: ${JSON.stringify(status)}`);
-if (!notify || notify[notify.indexOf('--log-path') + 1] !== logPath || notify[notify.indexOf('--hq-root', notify.indexOf('notify')) + 1] !== realPath) throw new Error(`job notify paths changed: ${JSON.stringify(notify)}`);
-if (!audit || audit[audit.indexOf('--files') + 1] !== `${logPath},${realPath}`) throw new Error(`audit file list changed: ${JSON.stringify(audit)}`);
-if (!ontology || ontology[ontology.indexOf('--root') + 1] !== realPath) throw new Error(`ontology root changed: ${JSON.stringify(ontology)}`);
 if (!refresh || refresh[refresh.indexOf('--root') + 1] !== realPath) throw new Error(`refresh root changed: ${JSON.stringify(refresh)}`);
-if (!token || token[token.indexOf('--project-dir') + 1] !== realPath) throw new Error(`token project-dir changed: ${JSON.stringify(token)}`);
 if (!retireSlashTarget || retireSlashTarget[retireSlashTarget.indexOf('retire') + 1] !== '/handoff') throw new Error(`policy retire slash-bearing target changed: ${JSON.stringify(retireSlashTarget)}`);
-if (!bridgeEquals || !bridgeEquals.includes(`--old-root=${realPath}`)) throw new Error(`equals-form path options changed: ${JSON.stringify(bridgeEquals)}`);
-console.log('PASS: /handoff stays unchanged and all declared path operands resolve through their hq callers');
+console.log('PASS: /handoff stays unchanged and all remaining declared path operands resolve through their hq callers');
 NODE
