@@ -163,7 +163,7 @@ echo "block-company-code-repos: $PASS passed, $FAIL failed"
 # from a small fixture so the test proves the new critical guard is dispatched.
 FIXTURE="$TMP/codex"
 mkdir -p "$FIXTURE/.codex/hooks" "$FIXTURE/.claude/hooks" "$FIXTURE/core/scripts/lib" "$FIXTURE/companies/acme"
-cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh" "$FIXTURE/.codex/hooks/"
+cp "$ROOT/.codex/hooks/hq-codex-hook-adapter.sh" "$FIXTURE/.codex/hooks/"
 cp "$ROOT/.claude/hooks/hook-gate.sh" "$FIXTURE/.claude/hooks/"
 cp "$BASH_GUARD" "$FIXTURE/.claude/hooks/"
 cp "$WRITE_GUARD" "$FIXTURE/.claude/hooks/"

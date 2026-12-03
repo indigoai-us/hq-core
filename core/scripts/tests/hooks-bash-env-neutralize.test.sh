@@ -19,8 +19,7 @@ MASTER="$ROOT/.claude/hooks/master-hook.sh"
 GATE="$ROOT/.claude/hooks/hook-gate.sh"
 ADAPTER="$ROOT/.grok/hooks/hq-grok-hook-adapter.sh"
 BRIDGE="$ROOT/.grok/hooks/hq-grok-user-bridge.sh"
-# The Codex adapter is not restored with the bash dispatcher yet; test the retired fixture copy.
-CODEX="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
+CODEX="$ROOT/.codex/hooks/hq-codex-hook-adapter.sh"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
