@@ -1,0 +1,1 @@
+Fixed (hooks): Codex hooks run through the bash adapter (`.codex/hooks/hq-codex-hook-adapter.sh` and `master-hook.sh`) again, as in v16.0.54, so a Codex session on a machine where hq-cli has not linked hq-hook is no longer refused on every event. `hooks-bash-env-neutralize` and `block-company-code-repos` test the shipped adapter again.
