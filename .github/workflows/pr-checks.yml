@@ -2740,7 +2740,6 @@ jobs:
           core/scripts/remove-retired-core-hooks.sh
           core/scripts/tests/remove-retired-core-hooks.test.sh
           .claude/hooks/master-hook.sh
-          core/scripts/tests/master-hook-compat-stub.test.sh
           core/scripts/tests/migrate-retired-core-callers.test.sh
           core/scripts/tests/stop-path-timing.test.sh
           core/scripts/tests/remove-registry-duplicate-hooks.test.sh
@@ -3517,9 +3516,6 @@ jobs:
       id: t_hooks_no_python__6
       if: "${{ !cancelled() && steps.t_hooks_no_python__5.outcome == 'success' }}"
       run: bash core/scripts/tests/remove-retired-core-hooks.test.sh
-    - name: "[hooks-no-python] master-hook.sh stub keeps sessions on old settings on hq-hook (fails closed)"
-      if: "${{ !cancelled() }}"
-      run: bash core/scripts/tests/master-hook-compat-stub.test.sh
     - name: "[hooks-no-python] Retired core script callers in personal/ and companies/ are migrated"
       id: t_hooks_no_python__6b
       if: "${{ !cancelled() && steps.t_hooks_no_python__6.outcome == 'success' }}"

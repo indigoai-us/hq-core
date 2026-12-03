@@ -31,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude PreToolUse --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" PreToolUse",
             "timeout": 300
           }
         ]
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude PostToolUse --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" PostToolUse",
             "timeout": 300
           }
         ]
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude PreCompact --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" PreCompact",
             "timeout": 300
           }
         ]
@@ -74,7 +74,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude Stop --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" Stop",
             "timeout": 300
           }
         ]
@@ -85,7 +85,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude SessionStart --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" SessionStart",
             "timeout": 300
           }
         ]
@@ -96,7 +96,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude UserPromptSubmit --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" UserPromptSubmit",
             "timeout": 300
           }
         ]
@@ -107,7 +107,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude Notification --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" Notification",
             "timeout": 300
           }
         ]
@@ -118,7 +118,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude SubagentStart --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" SubagentStart",
             "timeout": 300
           }
         ]
@@ -129,7 +129,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude SubagentStop --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" SubagentStop",
             "timeout": 300
           }
         ]
@@ -140,7 +140,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env BASH_ENV=/dev/null sh -c 'h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook\"; [ -x \"$h\" ] || h=\"$HOME/.hq/bin/hq-hook/stable/hq-hook\"; [ -x \"$h\" ] || { echo \"hq-hook not found under $HOME/.hq/bin/hq-hook/stable - run: hq reindex --repo-root \\\"$CLAUDE_PROJECT_DIR\\\"\" >&2; exit 2; }; exec \"$h\" run --host claude SessionEnd --hq-root \"$CLAUDE_PROJECT_DIR\"'",
+            "command": "env BASH_ENV=/dev/null bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/master-hook.sh\" SessionEnd",
             "timeout": 300
           }
         ]

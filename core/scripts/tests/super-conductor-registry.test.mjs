@@ -229,3 +229,45 @@ test('questions ask where child asks go, right after the decisions question', ()
   const keys = ok('questions').map((x) => x.key);
   assert.equal(keys.indexOf('decisions.child_asks'), keys.indexOf('decisions.mode') + 1);
 });
+
+test('project defaults to sc-<name> and accepts --project on create and bind', () => {
+  const { ok, answers } = sandbox();
+  const made = ok('create', '--answers', answers(ALPHA));
+  assert.deepEqual(made.profile.project, { company: 'acme', slug: 'sc-alpha', path: 'companies/acme/projects/sc-alpha' });
+
+  const custom = ok('create', '--answers', answers(BETA), '--project', 'beta-hub');
+  assert.deepEqual(custom.profile.project, { company: 'acme', slug: 'beta-hub', path: 'companies/acme/projects/beta-hub' });
+
+  const bound = ok('bind', 'alpha', '--link', 'cl-proj-1', '--project', 'alpha-ops');
+  assert.deepEqual(bound.project, { company: 'acme', slug: 'alpha-ops', path: 'companies/acme/projects/alpha-ops' });
+  assert.equal(ok('show', 'alpha').project.slug, 'alpha-ops');
+});
+
+test('project collisions are refused unless explicitly shared; bad slugs fail', () => {
+  const { ok, run, answers } = sandbox();
+  ok('create', '--answers', answers(ALPHA), '--project', 'shared-hub');
+  const dup = run('create', '--answers', answers(BETA), '--project', 'shared-hub');
+  assert.equal(dup.status, 4);
+  assert.match(dup.stderr, /project .* used by both alpha and beta/i);
+
+  const badSlug = run('create', '--answers', answers(BETA), '--project', '../escape');
+  assert.notEqual(badSlug.status, 0);
+
+  // A second conductor marking shared: true still cannot join an exclusive project.
+  const oneSided = run('create', '--answers', answers({ ...BETA, project: { slug: 'shared-hub', shared: true } }));
+  assert.equal(oneSided.status, 4);
+  assert.match(oneSided.stderr, /project .* used by both alpha and beta/i);
+
+  // When both conductors explicitly mark shared: true, sharing is allowed.
+  ok('set', 'alpha', 'project.shared', 'true');
+  const shared = ok('create', '--answers', answers({ ...BETA, project: { slug: 'shared-hub', shared: true } }));
+  assert.equal(shared.profile.project.shared, true);
+  assert.equal(ok('validate').ok, true);
+});
+
+test('questions include project before name', () => {
+  const { ok } = sandbox();
+  const keys = ok('questions').map((x) => x.key);
+  assert.ok(keys.includes('project'));
+  assert.ok(keys.indexOf('project') < keys.indexOf('name'));
+});

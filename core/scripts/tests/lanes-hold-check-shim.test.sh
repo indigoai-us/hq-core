@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # hq-core: public
-# Regression coverage for the fail-open repo merge-hold PreToolUse shim.
+# Regression coverage for the repo merge-hold PreToolUse shim. A merge is
+# allowed only on an explicit no-hold answer; every probe failure blocks it.
 
 set -uo pipefail
 
@@ -93,6 +94,16 @@ invoke_raw() {
   LAST_RC="$rc"
   LAST_OUT="$(cat "$TMP/stdout")"
   LAST_ERR="$(cat "$TMP/stderr")"
+}
+
+# denied_fail_closed <substring>: a structured deny whose reason names the
+# guard and contains <substring>.
+denied_fail_closed() {
+  [ "$LAST_RC" = 0 ] && jq -e --arg want "$1" '
+    .hookSpecificOutput.permissionDecision == "deny"
+    and (.hookSpecificOutput.permissionDecisionReason | startswith("lanes-repo-merge-hold: "))
+    and (.hookSpecificOutput.permissionDecisionReason | contains($want))
+  ' <<<"$LAST_OUT" >/dev/null 2>&1
 }
 
 has_one_named_diagnostic() {
@@ -395,11 +406,10 @@ fi
 for invalid_exit3 in '{"ok":true,"error":"repo_merge_held"}' 'not-json'; do
   invoke_direct 'gh pr merge 5 -R acme/widgets --squash' \
     'HQ_HOLD_TEST_EXIT=3' "HQ_HOLD_TEST_STDOUT=$invalid_exit3"
-  if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic \
-    && [ -s "$TMP/calls" ]; then
-    ok "non-conforming exit-3 output allows with one diagnostic (output=$invalid_exit3)"
+  if denied_fail_closed 'explanation could not be read' && [ -s "$TMP/calls" ]; then
+    ok "non-conforming exit-3 output blocks the merge (output=$invalid_exit3)"
   else
-    bad "non-conforming exit-3 output allows with one diagnostic (output=$invalid_exit3, rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+    bad "non-conforming exit-3 output blocks the merge (output=$invalid_exit3, rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
   fi
 done
 
@@ -412,16 +422,50 @@ else
   bad "exit 0 allows silently (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 
-echo '[4] unexpected hq results fail open with one named diagnostic'
-for code in 1 2; do
-  invoke_direct 'gh pr merge 5 -R acme/widgets' "HQ_HOLD_TEST_EXIT=$code" \
-    'HQ_HOLD_TEST_STDERR=simulated hq failure'
-  if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic; then
-    ok "exit $code allows with one named diagnostic"
+echo '[3b] exit 0 without a clear no-hold answer blocks the merge'
+# hq-cli before 5.345.289 answers a check it could not run with exit 0 and
+# check_error (for example a corrupt hold record). Empty or unreadable output
+# on exit 0 is no answer either.
+for zero_out in \
+  '{"ok":true,"check_error":"repo_hold_invalid"}' \
+  '{"ok":false}' \
+  'not json' \
+  '' \
+  '{"ok":true}{"ok":true}'; do
+  invoke_direct 'gh pr merge 5 -R acme/widgets --squash' \
+    'HQ_HOLD_TEST_EXIT=0' "HQ_HOLD_TEST_STDOUT=$zero_out"
+  if denied_fail_closed 'exited 0 without a clear no-hold answer' && [ -s "$TMP/calls" ]; then
+    ok "exit 0 with output '$zero_out' blocks the merge"
   else
-    bad "exit $code allows with one named diagnostic (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+    bad "exit 0 with output '$zero_out' blocks the merge (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
   fi
 done
+invoke_direct 'gh pr merge 5 -R acme/widgets --squash' \
+  'HQ_HOLD_TEST_EXIT=0' 'HQ_HOLD_TEST_STDOUT={"ok":true,"check_error":null,"hold_enforcement":"off"}'
+if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && [ -z "$LAST_ERR" ]; then
+  ok 'exit 0 with ok:true and a null check_error allows'
+else
+  bad "exit 0 with ok:true and a null check_error allows (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+fi
+
+echo '[4] unexpected hq results block the merge (fail closed)'
+# 1 and 2 are ordinary failures, 134 and 139 a crash (SIGABRT, SIGSEGV).
+for code in 1 2 134 139; do
+  invoke_direct 'gh pr merge 5 -R acme/widgets' "HQ_HOLD_TEST_EXIT=$code" \
+    'HQ_HOLD_TEST_STDERR=simulated hq failure'
+  if denied_fail_closed "failed (exit $code)" && [ -s "$TMP/calls" ]; then
+    ok "exit $code blocks the merge"
+  else
+    bad "exit $code blocks the merge (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+  fi
+done
+invoke_direct 'gh pr merge 5 -R acme/widgets' 'HQ_HOLD_TEST_EXIT=2' \
+  'HQ_HOLD_TEST_STDOUT=garbage{not json'
+if denied_fail_closed 'failed (exit 2)'; then
+  ok 'garbage output on an unexpected exit blocks the merge'
+else
+  bad "garbage output on an unexpected exit blocks the merge (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+fi
 
 echo '[4b] an hq with no runners hold check blocks the merge (fails closed, US-035)'
 # Commander's exact output when a group or subcommand does not exist. An hq
@@ -448,20 +492,20 @@ done
 
 # The deny is only for Commander's own wording on exit 1. The same words from
 # a check that ran (another exit code, or not at the start of a line) are a
-# check error and keep failing open, like every other unexpected result.
+# check error and block with the exit code, like every other unexpected result.
 invoke_direct 'gh pr merge 5 -R acme/widgets' 'HQ_HOLD_TEST_EXIT=2' \
   "HQ_HOLD_TEST_STDERR=error: unknown command 'runners'"
-if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic; then
-  ok 'unknown-command text on exit 2 still allows with one named diagnostic'
+if denied_fail_closed 'failed (exit 2)'; then
+  ok 'unknown-command text on exit 2 blocks as a failed check'
 else
-  bad "unknown-command text on exit 2 still allows with one named diagnostic (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+  bad "unknown-command text on exit 2 blocks as a failed check (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 invoke_direct 'gh pr merge 5 -R acme/widgets' 'HQ_HOLD_TEST_EXIT=1' \
   "HQ_HOLD_TEST_STDERR=hq runners: error: unknown command 'runners'"
-if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic; then
-  ok 'unknown-command text not at line start still allows with one named diagnostic'
+if denied_fail_closed 'failed (exit 1)'; then
+  ok 'unknown-command text not at line start blocks as a failed check'
 else
-  bad "unknown-command text not at line start still allows with one named diagnostic (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+  bad "unknown-command text not at line start blocks as a failed check (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 
 # A non-merge command never starts hq, so an old hq cannot block git status.
@@ -472,14 +516,91 @@ else
   bad "an hq without runners does not affect non-merge commands (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 
-echo '[5] timeout and missing hq fail open'
-start="$SECONDS"
-invoke_direct 'gh pr merge 5 -R acme/widgets' 'HQ_HOLD_TEST_SLEEP=8'
-elapsed=$((SECONDS - start))
-if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic && [ "$elapsed" -lt 8 ]; then
-  ok "timed-out hq allows with one named diagnostic (elapsed=${elapsed}s)"
+echo '[5] timeout and missing hq block the merge (fail closed)'
+# A stub timeout answers the way coreutils timeout does when its deadline
+# passes (124) or when -k had to kill hq (137), at once and without starting
+# hq, so no test waits on a real timer (indigo-no-real-timer-waits-in-tests).
+TIMEOUT_STUB_BIN="$TMP/timeout-stub-bin"
+mkdir -p "$TIMEOUT_STUB_BIN"
+# The stub records its arguments, so the test also proves the shim bounds hq
+# with `-k 1s 5s`.
+for name in timeout gtimeout; do
+  printf '#!/bin/sh\nprintf "%%s\\000" "$@" > "$HQ_HOLD_TEST_TIMEOUT_ARGV"\nexit "${HQ_HOLD_TEST_TIMEOUT_EXIT:-124}"\n' > "$TIMEOUT_STUB_BIN/$name"
+  chmod +x "$TIMEOUT_STUB_BIN/$name"
+done
+for code in 124 137; do
+  : > "$TMP/timeout-argv"
+  invoke_direct 'gh pr merge 5 -R acme/widgets' "PATH=$TIMEOUT_STUB_BIN:$TEST_PATH" \
+    "HQ_HOLD_TEST_TIMEOUT_EXIT=$code" "HQ_HOLD_TEST_TIMEOUT_ARGV=$TMP/timeout-argv"
+  printf '%s\0' -k 1s 5s "$BIN/hq" runners hold check --command 'gh pr merge 5 -R acme/widgets' --json \
+    > "$TMP/timeout-argv-expected"
+  if denied_fail_closed "timed out (exit $code)" && [ -z "$LAST_ERR" ] \
+    && cmp -s "$TMP/timeout-argv-expected" "$TMP/timeout-argv"; then
+    ok "timed-out hold check (exit $code) blocks the merge; hq ran under timeout -k 1s 5s"
+  else
+    bad "timed-out hold check (exit $code) blocks the merge under timeout -k 1s 5s (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR, argv=$(tr '\0' ' ' < "$TMP/timeout-argv"))"
+  fi
+done
+
+echo '[5a] a stock Mac (no timeout or gtimeout) bounds hq with perl alarm'
+# PATH holds only the tools the shim needs, with no timeout and no gtimeout.
+NO_TIMEOUT_BIN="$TMP/no-timeout-bin"
+mkdir -p "$NO_TIMEOUT_BIN"
+for tool in bash env jq mktemp rm cat perl tr grep awk uname; do
+  path="$(command -v "$tool" 2>/dev/null || true)"
+  [ -n "$path" ] && ln -sf "$path" "$NO_TIMEOUT_BIN/$tool"
+done
+ln -sf "$BIN/hq" "$NO_TIMEOUT_BIN/hq"
+invoke_direct 'gh pr merge 5 -R acme/widgets' "PATH=$NO_TIMEOUT_BIN" \
+  'HQ_HOLD_TEST_EXIT=0' 'HQ_HOLD_TEST_STDOUT={"ok":true}'
+if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && [ -z "$LAST_ERR" ] && [ -s "$TMP/calls" ]; then
+  ok 'no timeout binary: a clear no-hold answer still allows (perl bound)'
 else
-  bad "timed-out hq allows within the short bound (elapsed=${elapsed}s, rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+  bad "no timeout binary: a clear no-hold answer still allows (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+fi
+invoke_direct 'gh pr merge 5 -R acme/widgets' "PATH=$NO_TIMEOUT_BIN" \
+  'HQ_HOLD_TEST_EXIT=3' "HQ_HOLD_TEST_STDOUT=$HOLD_JSON"
+if [ "$LAST_RC" = 0 ] && jq -e '.hookSpecificOutput.permissionDecision == "deny"' <<<"$LAST_OUT" >/dev/null 2>&1; then
+  ok 'no timeout binary: a held repo still denies (perl bound)'
+else
+  bad "no timeout binary: a held repo still denies (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+fi
+# A stub perl answers as perl's alarm does when the 5 s pass (SIGALRM, 142),
+# at once, and records its arguments.
+PERL_STUB_BIN="$TMP/perl-stub-bin"
+mkdir -p "$PERL_STUB_BIN"
+for tool in bash env jq mktemp rm cat tr grep awk uname; do
+  path="$(command -v "$tool" 2>/dev/null || true)"
+  [ -n "$path" ] && ln -sf "$path" "$PERL_STUB_BIN/$tool"
+done
+printf '#!/bin/sh\nprintf "%%s\\000" "$@" > "$HQ_HOLD_TEST_PERL_ARGV"\nexit 142\n' > "$PERL_STUB_BIN/perl"
+chmod +x "$PERL_STUB_BIN/perl"
+ln -sf "$BIN/hq" "$PERL_STUB_BIN/hq"
+: > "$TMP/perl-argv"
+invoke_direct 'gh pr merge 5 -R acme/widgets' "PATH=$PERL_STUB_BIN" "HQ_HOLD_TEST_PERL_ARGV=$TMP/perl-argv"
+# The program is the shared perl-child-locale prefix plus the alarm.
+# shellcheck source=../lib/perl-child-locale.sh
+. "$ROOT/core/scripts/lib/perl-child-locale.sh"
+printf '%s\0' -e "${HQ_PERL_RESTORE_LOCALE}"'alarm shift; exec { $ARGV[0] } @ARGV' 5 "$PERL_STUB_BIN/hq" runners hold check \
+  --command 'gh pr merge 5 -R acme/widgets' --json > "$TMP/perl-argv-expected"
+if denied_fail_closed 'timed out (exit 142)' && cmp -s "$TMP/perl-argv-expected" "$TMP/perl-argv"; then
+  ok 'no timeout binary: an alarm timeout (142) blocks the merge; hq ran under a 5 s perl alarm'
+else
+  bad "no timeout binary: an alarm timeout blocks the merge under a 5 s perl alarm (rc=$LAST_RC, out=$LAST_OUT, argv=$(tr '\0' ' ' < "$TMP/perl-argv"))"
+fi
+# Neither timeout nor perl: there is no way to bound hq, so the merge is refused.
+NO_BOUND_BIN="$TMP/no-bound-bin"
+mkdir -p "$NO_BOUND_BIN"
+for tool in bash env jq mktemp rm cat tr grep awk uname; do
+  path="$(command -v "$tool" 2>/dev/null || true)"
+  [ -n "$path" ] && ln -sf "$path" "$NO_BOUND_BIN/$tool"
+done
+ln -sf "$BIN/hq" "$NO_BOUND_BIN/hq"
+invoke_direct 'gh pr merge 5 -R acme/widgets' "PATH=$NO_BOUND_BIN"
+if denied_fail_closed 'bounded timeout command is unavailable' && [ ! -s "$TMP/calls" ]; then
+  ok 'no timeout binary and no perl blocks the merge without starting hq'
+else
+  bad "no timeout binary and no perl blocks the merge (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 
 MISSING_HQ_BIN="$TMP/no-hq-bin"
@@ -489,10 +610,10 @@ for tool in bash jq mktemp rm cat timeout gtimeout perl; do
   [ -n "$path" ] && ln -sf "$path" "$MISSING_HQ_BIN/$tool"
 done
 invoke_direct 'gh pr merge 5 -R acme/widgets' "PATH=$MISSING_HQ_BIN"
-if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic && [ ! -s "$TMP/calls" ]; then
-  ok 'missing hq allows with one named diagnostic without invoking a stub'
+if denied_fail_closed 'hq is unavailable' && [ ! -s "$TMP/calls" ]; then
+  ok 'missing hq blocks the merge without invoking a stub'
 else
-  bad "missing hq allows with one named diagnostic (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+  bad "missing hq blocks the merge (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 
 echo '[6] command text reaches hq unchanged'
@@ -807,7 +928,7 @@ if [ "$(uname)" = Darwin ]; then
   fi
 fi
 
-echo '[9c] a missing tr fails open on a quote-split merge'
+echo '[9c] a missing tr blocks a quote-split merge'
 NO_TR="$TMP/no-tr-bin"
 mkdir -p "$NO_TR"
 for tool in bash jq mktemp rm cat timeout gtimeout perl; do
@@ -815,10 +936,10 @@ for tool in bash jq mktemp rm cat timeout gtimeout perl; do
   [ -n "$path" ] && ln -sf "$path" "$NO_TR/$tool"
 done
 invoke_direct 'gh pr m"erge" 5 -R acme/widgets' "PATH=$NO_TR"
-if [ "$LAST_RC" = 0 ] && [ -z "$LAST_OUT" ] && has_one_named_diagnostic && [ ! -s "$TMP/calls" ]; then
-  ok 'missing tr allows a quote-split merge with one diagnostic and does not call hq'
+if denied_fail_closed 'prefilter could not run' && [ ! -s "$TMP/calls" ]; then
+  ok 'missing tr blocks a quote-split merge and does not call hq'
 else
-  bad "missing tr allows a quote-split merge with one diagnostic (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
+  bad "missing tr blocks a quote-split merge (rc=$LAST_RC, out=$LAST_OUT, err=$LAST_ERR)"
 fi
 
 echo '[9b] uppercase merge still reaches hq'

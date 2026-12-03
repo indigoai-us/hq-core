@@ -1,0 +1,214 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "StopCancelled": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${HOME}/.grok/hooks/hq-hq-bridge.sh",
+            "timeout": 120,
+            "env": {
+              "BASH_ENV": "/dev/null"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

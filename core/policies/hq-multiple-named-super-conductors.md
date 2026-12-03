@@ -7,9 +7,9 @@ on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 public: true
 status: active
-version: 1
+version: 2
 created: 2026-11-19
-updated: 2026-11-19
+updated: 2026-12-03
 source: owner-directive
 ---
 
@@ -23,6 +23,7 @@ source: owner-directive
 6. An inbound item goes to the conductor whose scope matches, found with `super-conductor-registry.mjs route --from <name>`. A conductor that sees an item outside its scope forwards it once to the owning conductor's session, starting `FORWARDED from <name>:`, and does not act on it. When the owner is in the asker's `scope.no_forward_to`, the asker leaves the item alone, because that peer sweeps its own channels.
 7. A conductor never stops, re-arms or edits another conductor's heartbeat, link, profile, queue or save file.
 8. A preference the owner states for one conductor goes to that conductor's profile; only a preference for every conductor goes to the shared base file `personal/settings/super-conductor.yaml`.
+9. Every named super-conductor binds a company-scoped project under `companies/<company>/projects/<slug>/` (recorded in its profile's `project` field, defaulting to `sc-<name>`). Local runtime state (heartbeats, cursors, queues, ledgers) stays in `workspace/reports/conduct/`, while the live lane roster (`LANES.md`), tracked work (`prd.json`), and takeover state (`HANDOFF.md`) live in the bound project so teammates and Outpost agents can inspect or take over the conductor via `/hq-sync` and `/delegate`.
 
 ## Rationale
 

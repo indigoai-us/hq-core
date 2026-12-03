@@ -80,8 +80,8 @@ node core/scripts/super-conductor-registry.mjs list            # saved conductor
 node core/scripts/super-conductor-registry.mjs show <name>     # one profile (JSON)
 node core/scripts/super-conductor-registry.mjs resolve [<name>] [--session <local_id>]
 node core/scripts/super-conductor-registry.mjs questions       # the setup questionnaire
-node core/scripts/super-conductor-registry.mjs create --answers <file|-> [--dry-run]
-node core/scripts/super-conductor-registry.mjs bind <name> --link <id> --desktop <local_id> --transcript <id>
+node core/scripts/super-conductor-registry.mjs create --answers <file|-> [--project <slug>] [--dry-run]
+node core/scripts/super-conductor-registry.mjs bind <name> --link <id> --desktop <local_id> --transcript <id> [--project <slug>]
 node core/scripts/super-conductor-registry.mjs set|add|remove <name> <dotted.key> <value>...
 node core/scripts/super-conductor-registry.mjs render-prefs <name>   # prints the prefs file path
 node core/scripts/super-conductor-registry.mjs route [--from <name>] --session <id> | --company <slug> --text "<words>" | --channel email:<addr> | --group "<sidebar group>" | --title "<title>"
@@ -95,6 +95,7 @@ A profile holds:
 |---|---|
 | `name` | unique, lowercase; the conductor's handle in titles, logs and routing |
 | `company`, `companies`, `primary_for_companies` | the session's locked company set; `primary_for_companies` decides ties for unrouted items |
+| `project` | multiplayer project binding (`company`, `slug`, `path`, optional `shared`) under `companies/<co>/projects/<slug>/` (defaults to `sc-<name>`) |
 | `link`, `link_kind`, `session` | conduct link id (`lanes-link`, or `run-project` for a run-project conductor), and the conductor's desktop and transcript ids |
 | `scope.manages` | the tasks and areas it owns, in plain words |
 | `scope.session_groups`, `scope.title_match`, `scope.route_keywords` | how sessions and inbound items are matched to it |
@@ -198,7 +199,10 @@ from live data, never from memory:
    under `not_watching_sessions`, groups under `not_watching_groups`, and
    peers whose items this conductor should leave alone under
    `no_forward_to`.
-10. **Name**: suggest names from the scope answer that `list` does not show.
+10. **Project** (`project`): bind an existing active project in the company or
+    create `companies/<company>/projects/sc-<name>/` (Recommended) so the
+    conductor's lanes and handoff state sync to teammates and Outpost agents.
+11. **Name**: suggest names from the scope answer that `list` does not show.
     Must match `^[a-z][a-z0-9-]{1,31}$` and be unused.
 
 Write the answers to a scratch JSON file shaped like the registry keys
@@ -445,7 +449,7 @@ Record the link and this session on the profile, which also derives the
 runtime file paths, and write the name into the save file:
 
 ```bash
-node core/scripts/super-conductor-registry.mjs bind <name> --link <link> --desktop <local_id> --transcript <this session id>
+node core/scripts/super-conductor-registry.mjs bind <name> --link <link> --desktop <local_id> --transcript <this session id> [--project <slug>]
 node core/scripts/super-conductor-state.mjs set <files.state> conductor_name <name>
 ```
 
@@ -553,6 +557,28 @@ at all.
    message` when the message wake is on, and `; <channels> and DMs from
    <team> are critical and surface within <max_delay>s` when critical
    channels are set.
+
+## Step 2c: Bind or scaffold the conductor project
+
+Right after `hq runners link open` and `super-conductor-registry.mjs bind`,
+ensure the conductor has a vault-synced multiplayer project at `profile.project.path`
+(`companies/<company>/projects/<slug>/`, defaulting to `sc-<name>`):
+
+1. If `profile.project.path` does not exist yet, scaffold four files inside it:
+   - `README.md` — conductor name, conduct link, scope, standing orders, active
+     repos/workers, and takeover instructions.
+   - `prd.json` — active operational lanes or workstreams as tracked stories so
+     Work Mesh and teammates see live progress.
+   - `LANES.md` — live lane roster table (lane/session, repo/branch, story,
+     status, owner, next action).
+   - `HANDOFF.md` — current holder, active holds/gates, open deploy slots, and
+     how a teammate or Outpost agent takes over after `/hq-sync` or `/delegate`.
+2. Keep noisy local runtime files (heartbeat cursors, message-watch state,
+   decision/request logs) under `workspace/reports/conduct/`.
+3. On every major state change (lane added/closed, blocker, deploy slot,
+   `/handoff`, or `off`), mirror the concise lane table and active holds into
+   `LANES.md` and `HANDOFF.md` so another person or agent can take over without
+   reading local workspace logs.
 
 ## Step 3: Adopt every open session
 
