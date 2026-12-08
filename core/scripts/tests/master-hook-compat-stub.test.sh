@@ -112,10 +112,20 @@ OUT="$(printf '{}' | HOME="$H" CLAUDE_PROJECT_DIR="$HQ" HQ_MASTER_HOOK_STUB=1 sh
 #    non-zero exit as a refusal) gets a fail-closed exit 2, never the Claude-shaped
 #    exit-0 answer, even when the engine would allow. hq-hook is not called.
 install_engine app allow
-for harness in codex fleet-local; do
+rm -f "$TMP/args"
+OUT="$(printf '{}' | HOME="$H" CLAUDE_PROJECT_DIR="$HQ" HQ_HARNESS=codex sh -c "$OLD_CMD PreToolUse" 2>"$TMP/err")"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(cat "$TMP/args" 2>/dev/null)" = "run --host codex PreToolUse --hq-root $HQ_REAL" ]; then ok "HQ_HARNESS=codex reaches hq-hook as the codex host and an allow passes"; else bad "HQ_HARNESS=codex reaches hq-hook as codex (rc=$RC)" "$(cat "$TMP/args" 2>/dev/null) $(cat "$TMP/err")"; fi
+install_engine app block
+OUT="$(printf '{}' | HOME="$H" CLAUDE_PROJECT_DIR="$HQ" HQ_HARNESS=codex sh -c "$OLD_CMD PreToolUse" 2>"$TMP/err")"; RC=$?
+if [ "$RC" -eq 2 ] && grep -q 'engine says no' "$TMP/err"; then ok "HQ_HARNESS=codex: the engine's block reaches the adapter as exit 2"; else bad "HQ_HARNESS=codex engine block (rc=$RC)" "$(cat "$TMP/err")"; fi
+rm -rf "$H/.hq"
+OUT="$(printf '{}' | HOME="$H" CLAUDE_PROJECT_DIR="$HQ" HQ_HARNESS=codex sh -c "$OLD_CMD PreToolUse" 2>"$TMP/err")"; RC=$?
+if [ "$RC" -eq 2 ] && grep -q 'hq-hook not found' "$TMP/err"; then ok "HQ_HARNESS=codex with no hq-hook fails closed"; else bad "HQ_HARNESS=codex with no hq-hook (rc=$RC)" "$(cat "$TMP/err")"; fi
+install_engine app allow
+for harness in fleet-local grok; do
   rm -f "$TMP/args"
   OUT="$(printf '{}' | HOME="$H" CLAUDE_PROJECT_DIR="$HQ" HQ_HARNESS="$harness" sh -c "$OLD_CMD PreToolUse" 2>"$TMP/err")"; RC=$?
-  if [ "$RC" -eq 2 ] && [ ! -e "$TMP/args" ] && grep -q 'serves Claude Code only' "$TMP/err"; then ok "HQ_HARNESS=$harness fails closed without calling hq-hook"; else bad "HQ_HARNESS=$harness fails closed (rc=$RC)" "$(cat "$TMP/err")"; fi
+  if [ "$RC" -eq 2 ] && [ ! -e "$TMP/args" ] && grep -q 'serves Claude Code and Codex callers only' "$TMP/err"; then ok "HQ_HARNESS=$harness fails closed without calling hq-hook"; else bad "HQ_HARNESS=$harness fails closed (rc=$RC)" "$(cat "$TMP/err")"; fi
 done
 rm -f "$TMP/args"
 OUT="$(printf '{}' | HOME="$H" CLAUDE_PROJECT_DIR="$HQ" HQ_HARNESS=claude sh -c "$OLD_CMD PreToolUse" 2>"$TMP/err")"; RC=$?

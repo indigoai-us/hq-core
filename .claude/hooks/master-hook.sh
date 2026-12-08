@@ -10,10 +10,10 @@
 #   - it finds hq-hook the same way the shipped settings do and runs
 #     `hq-hook run --host claude <Event> --hq-root <this HQ root>`, passing stdin
 #     through, so the answer is the engine's own;
-#   - it serves Claude Code only. When another harness calls it (HQ_HARNESS set to
-#     anything but claude), it fails closed instead: those adapters read only a
-#     non-zero exit as a refusal, so a Claude-shaped answer would turn an ask into
-#     an allow;
+#   - a caller that sets HQ_HARNESS=codex (the hosted bot adapter does) is sent to
+#     `hq-hook run --host codex`, whose refusal is a non-zero exit, which is what
+#     those adapters read. Any other harness fails closed: a Claude-shaped answer
+#     would turn an ask into an allow;
 #   - engine failures block PreToolUse. Recognized non-guard events warn
 #     and proceed. An explicit native denial keeps its exit status;
 #   - HQ_MASTER_HOOK_STUB prevents a settings entry from re-entering this stub.
@@ -65,8 +65,9 @@ case "$EVENT" in
   *) fail "master-hook.sh was called with an unrecognized event name" ;;
 esac
 case "${HQ_HARNESS:-claude}" in
-  claude) ;;
-  *) fail "master-hook.sh serves Claude Code only, but HQ_HARNESS is ${HQ_HARNESS}; cannot handle $EVENT" ;;
+  claude) engine_host=claude ;;
+  codex) engine_host=codex ;;
+  *) fail "master-hook.sh serves Claude Code and Codex callers only, but HQ_HARNESS is ${HQ_HARNESS}; cannot handle $EVENT" ;;
 esac
 # Re-entry guard: some engine paths still run a settings entry that names this file.
 # If hq-hook comes back here, stop instead of looping.
@@ -87,9 +88,9 @@ done
 # unbounded and fail open on any engine fault.
 run_hq_pretool() { if command -v timeout >/dev/null 2>&1 && timeout --version >/dev/null 2>&1; then timeout --kill-after=1s 20s "$@"; elif [ "${OS:-}" = Windows_NT ] && [ -x /usr/bin/timeout ] && /usr/bin/timeout --version >/dev/null 2>&1; then /usr/bin/timeout --kill-after=1s 20s "$@"; elif [ "${OS:-}" != Windows_NT ] && command -v perl >/dev/null 2>&1; then HQ_PERL_LC_ALL="${LC_ALL-}" HQ_PERL_LC_ALL_SET="${LC_ALL+1}" LC_ALL=C perl -e "if (\$ENV{HQ_PERL_LC_ALL_SET}) { \$ENV{LC_ALL} = \$ENV{HQ_PERL_LC_ALL}; } else { delete \$ENV{LC_ALL}; } delete @ENV{qw(HQ_PERL_LC_ALL HQ_PERL_LC_ALL_SET)}; alarm 20; exec @ARGV or exit 127" "$@"; else return 125; fi; }
 if [ "$EVENT" = PreToolUse ]; then
-  run_hq_pretool "$h" run --host claude "$EVENT" --hq-root "$HQ_ROOT"
+  run_hq_pretool "$h" run --host "$engine_host" "$EVENT" --hq-root "$HQ_ROOT"
 else
-  "$h" run --host claude "$EVENT" --hq-root "$HQ_ROOT"
+  "$h" run --host "$engine_host" "$EVENT" --hq-root "$HQ_ROOT"
 fi
 status=$?
 [ "$status" -ne 0 ] || exit 0
