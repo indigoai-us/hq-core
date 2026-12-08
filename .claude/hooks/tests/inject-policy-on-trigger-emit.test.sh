@@ -78,7 +78,6 @@ EOF
   chmod +x "$ROOT/core/scripts/"*.sh
   cp "$HOOK" "$ROOT/.claude/hooks/inject-policy-on-trigger.sh"
   cp "$HQ_SRC/.claude/hooks/hook-gate.sh" "$ROOT/.claude/hooks/hook-gate.sh"
-  cp "$HQ_SRC/.claude/hooks/purge-policy-ledger-precompact.sh" "$ROOT/.claude/hooks/purge-policy-ledger-precompact.sh"
   HOOK_COPY="$ROOT/.claude/hooks/inject-policy-on-trigger.sh"
 }
 
@@ -697,12 +696,13 @@ OUT28A="$(run_hook_sid "$ROOT" "UserPromptSubmit" "workerprobe" "$SID28" HQ_POLI
 grep -q WORKER_REARM_MARKER <<<"$OUT28A" || fail "worker policy did not inject before compaction: $OUT28A"
 grep -Fxq worker-rearm "$ROOT/workspace/orchestrator/policy-trigger-state/$SID28.txt" \
   || fail "worker policy did not use the session policy ledger"
-purge_input="$(jq -cn --arg sid "$SID28" '{session_id:$sid,hook_event_name:"PreCompact"}')"
-env HQ_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$ROOT" \
-  bash "$ROOT/.claude/hooks/purge-policy-ledger-precompact.sh" <<<"$purge_input" >/dev/null 2>&1 \
-  || fail "PreCompact ledger purge failed"
-[ ! -f "$ROOT/workspace/orchestrator/policy-trigger-state/$SID28.txt" ] \
-  || fail "PreCompact did not remove the session ledger"
+# purge-policy-ledger-precompact.sh retired to native hq-hook (US-062). Simulate the native
+# FullPurge: remove the session's ledger set and its held copies, as the retired script did.
+STATE28="$ROOT/workspace/orchestrator/policy-trigger-state"
+for ext in txt turn.txt seen.tsv full.txt deferred.tsv deferred-soft.txt; do
+  rm -f "$STATE28/$SID28.$ext" "$STATE28/$SID28.held/$SID28.$ext"
+done
+rm -f "$STATE28/$SID28.held/$SID28.footer.txt"
 OUT28B="$(run_hook_sid "$ROOT" "UserPromptSubmit" "workerprobe" "$SID28" HQ_POLICY_EMIT=tsv HQ_POLICY_WORKER_DIR=personal/workers/worker-rearm)"
 grep -q WORKER_REARM_MARKER <<<"$OUT28B" || fail "worker policy did not re-arm after compaction: $OUT28B"
 ok "worker policy re-arms after PreCompact ledger purge"

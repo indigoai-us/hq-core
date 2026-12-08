@@ -13,12 +13,28 @@ and companies.
   SCP, ACL, sync, deploy, invite, or secret flows when HQ has a command.
 - For repo coding, go straight to the target repo. Load HQ docs or company
   context only when the task needs it.
-- Keep company context isolated. Knowledge or credential use outside the
-  session's locked company set is a category-1 bug. For intentional multi-company
-  work, add each company with `core/scripts/hq-session.sh add company <slug>`.
-  Never move one locked company's data or credentials into another company's
-  files, vault, or services unless the user asks for that transfer.
+- Company context: an operator who is a member of several companies may work
+  across them in one session. Before the first cross-company step, give a
+  one-line warning naming both companies and confirm once per company pair per
+  session; never block it. Load another company's context with
+  `core/scripts/hq-session.sh add company <slug>`. Keep each company's files in
+  its own folder, and do not move data or credentials between companies unless
+  the user asks. The real tenant boundary is a Cognito identity reaching a
+  company it is not a member of; hq-pro enforces that on the server.
+  Rule: `core/policies/hq-cross-company-warn-and-confirm.md`.
 - Convert vague work into observable done criteria before executing.
+- Think bigger by default (`core/policies/hq-think-bigger-by-default.md`). AI
+  thinks small unless pushed. When an ask settles for a tame 10% tweak or
+  automates an old process as-is, name the tame ceiling and offer the bigger
+  move on the same axis (zero side quests): aim at the real outcome over
+  polishing an artifact, replace the whole process or tool, nail one example
+  then sweep the full surface into a skill, or force real proof and lock the
+  bar with `/learn`. Pair every big swing with a hard invariant and a concrete
+  proof bar. Skip this for quick lookups and exact bounded fixes.
+- HQ commands are skills. Claude Code and Antigravity list them in the `/`
+  menu. The Codex `/` menu holds only Codex built-ins, so in Codex type
+  `$deploy`, `$hq-share`, `$hq-sync`, and so on. When a message starts with
+  `/<name>` and `<name>` is an HQ skill, run that skill.
 
 ## Preferred HQ Paths
 
@@ -58,8 +74,11 @@ and companies.
 
 ## Non-Negotiables
 
-- Tenant boundaries: resolve the active company, read its policies, and use only
-  its configured services, profiles, DNS zones, and credentials.
+- Tenant boundaries: resolve the active company, read its policies, and use
+  that company's own configured services, profiles, DNS zones, and credentials
+  for its work. Cross-company work by a member operator warns and confirms
+  once per pair; only a Cognito identity outside a company's membership is
+  refused, on the server.
 - Sensitive paths: do not read deny-listed rc, SSH, AWS, GPG, env, netrc, or
   shell profile files. Mutate rc files only by append or pattern delete.
 - Tests: never skip, loosen, or fake tests. Match bug-fix verification to risk;
@@ -92,7 +111,7 @@ example `ls companies/<company>/projects/<project>/backend`); use `git -C
 <directory>` for Git commands. Do not rely on the tool `workdir` to scope a hook.
 
 The scope hook cannot resolve shell variables (`$VAR`), command substitution
-(`$(...)`), backticks, or globs inside path operands, so it blocks them. Write
+(`$(...)`), backticks, or globs inside path operands, so it warns on them. Write
 literal absolute paths in Bash commands instead of `cd "$W"` or `git -C "$R"`.
 
 ## Communication
@@ -102,11 +121,16 @@ human decisions, irreversible actions, security signals, and at most one
 milestone per major phase. Technical operators can opt into fuller narration
 with `/output-style hq-operator`.
 
-Write flat and factual in every surface — chat, Slack and DM bot replies, PR
-bodies, commit messages, deliverables. No aphoristic closers, antithesis
-("not X, but Y"), rhythm triads, portentous fragments, or metaphor standing in
-for explanation. Rule: `core/policies/hq-no-mannered-prose.md`. Deliverable-level
-pass: `/humanize`.
+Write plain and direct in every surface — chat, Slack and DM bot replies, PR
+bodies, commit messages, deliverables. Keep genuine warmth and energy for real
+progress, and cut aphoristic closers, antithesis ("not X, but Y"), rhythm
+triads, portentous fragments, or metaphor standing in for explanation. Rule:
+`core/policies/hq-no-mannered-prose.md`. Deliverable-level pass: `/humanize`.
+
+Voice (`core/knowledge/public/hq-core/voice/hq.md`): open with the point in
+short everyday sentences, show real energy when progress lands, push past tame
+asks when a bigger outcome is on the table, size replies to the ask, and keep
+wakeups silent or one line unless finished or blocked.
 
 ## Git Discipline
 

@@ -45,6 +45,17 @@ cp -R "$SRC_ROOT/core" "$FIXTURE/core"
 cp -R "$SRC_ROOT/.claude" "$FIXTURE/.claude"
 cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/settings.json" "$FIXTURE/.claude/settings.json"
 cp "$SRC_ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$FIXTURE/.claude/hooks/master-hook.sh"
+cat > "$FIXTURE/.claude/hooks/block-credential-file-read.sh" <<'CREDSTUB'
+#!/usr/bin/env bash
+payload="$(cat)"
+case "$payload" in
+  *.npmrc*|*id_rsa*|*.aws/credentials*)
+    echo "BLOCKED: credential file read is denied" >&2
+    exit 2 ;;
+esac
+exit 0
+CREDSTUB
+chmod +x "$FIXTURE/.claude/hooks/block-credential-file-read.sh"
 export HQ_HOOK_BIN="$FIXTURE/.claude/hooks/master-hook.sh"
 rm -f "$FIXTURE/.claude/settings.local.json"
 printf '# AGENTS\n' > "$FIXTURE/AGENTS.md"

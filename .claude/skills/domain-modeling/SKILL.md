@@ -2,6 +2,9 @@
 name: domain-modeling
 description: "Sharpen a project's domain terms and maintain GLOSSARY.md as its glossary. Triggers: \"what should we call this\", \"domain model\"."
 allowed-tools: Read, Write, Edit, Grep, Glob
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Domain Modeling

@@ -2,6 +2,10 @@
 name: promote
 description: Change an HQ company member role or guest path scope.
 allowed-tools: Bash, Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /promote — Change a Member's Role

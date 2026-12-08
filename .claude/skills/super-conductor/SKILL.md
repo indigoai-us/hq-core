@@ -1,11 +1,21 @@
 ---
 name: super-conductor
-description: Run one of several named super-conductors. Each conductor has its own profile (scope, when it may start sessions, which running sessions it adopts, check cadence, channels and stats to sweep, decision desk or its own window, where child sessions ask, and areas it must not watch), its own conduct link, heartbeat, save file and decision queue, so several can run side by side without overlap. Startup reuses a saved conductor by name or sets one up through a short questionnaire. It adopts the open Claude Code desktop sessions in its scope, watches team comms for requests, resolves collisions, and keeps a persistent heartbeat until told to stop. Use when the user says "/super-conductor", "/super-conductor <name>", "/conduct-all" (deprecated alias), "start a new conductor", "manage all my sessions", "watch everything while I'm away", "going to bed, manage open sessions and the team", or "conduct everything".
-allowed-tools: Bash(bash core/scripts/decision-queue.sh:*), Bash(hq decide:*), Bash(sh core/scripts/conduct-runner-resolve.sh:*), Bash(hq runners link:*), Bash(hq runners list:*), Bash(hq runners show:*), Bash(hq runners stop:*), Bash(hq runners reap:*), Bash(bash core/scripts/hq-session.sh:*), Bash(node core/scripts/super-conductor-registry.mjs:*), Bash(SC_PREFS_FILE=*), Bash(hq dm:*), Bash(hq channels:*), Bash(hq integrations:*), Bash(hq monitor:*), Bash(hq monitor start --persistent --json --target "session:claude:$CLAUDE_CODE_SESSION_ID" --description "super-conductor heartbeat <name> <link>" -- env SC_PREFS_FILE=<absolute prefs file from render-prefs> bash core/scripts/super-conductor-heartbeat.sh:*), Bash(bash core/scripts/super-conductor-heartbeat.sh:*), Bash(hq mesh check:*), Bash(gh search prs:*), Bash(pgrep:*), Bash(ls:*), Bash(cat:*), Bash(tail:*), Bash(python3:*), Bash(node core/scripts/super-conductor-prefs.mjs:*), Bash(node core/scripts/super-conductor-sweep-check.mjs:*), Bash(node core/scripts/super-conductor-open-asks.mjs:*), Bash(node core/scripts/super-conductor-state.mjs:*), Bash(node core/scripts/super-conductor-requests.mjs:*), Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(node core/scripts/super-conductor-triage.mjs:*), mcp__ccd_session__start_session, Bash(hq runners questions:*), Bash(hq mesh story:*), Agent, Bash(node core/scripts/lib/super-conductor-scope.mjs:*), Read, Write, AskUserQuestion, ScheduleWakeup, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_session_mgmt__send_message, mcp__ccd_session_mgmt__list_events, mcp__ccd_session_mgmt__get_session, mcp__ccd_session_mgmt__set_session_title, mcp__visualize__show_widget, mcp__visualize__read_me
+description: "Run a named super-conductor that adopts open Claude Desktop sessions, watches team comms, resolves collisions, and queues owner decisions. Triggers: '/super-conductor', 'manage all my sessions'."
+allowed-tools: Bash(bash core/scripts/decision-queue.sh:*), Bash(hq decide:*), Bash(hq core conduct-runner-resolve:*), Bash(hq runners link:*), Bash(hq runners list:*), Bash(hq runners show:*), Bash(hq runners stop:*), Bash(hq runners reap:*), Bash(bash core/scripts/hq-session.sh:*), Bash(node core/scripts/super-conductor-registry.mjs:*), Bash(SC_PREFS_FILE=*), Bash(hq dm:*), Bash(hq channels:*), Bash(hq integrations:*), Bash(hq monitor:*), Bash(hq monitor start --persistent --json --target "session:claude:$CLAUDE_CODE_SESSION_ID" --description "super-conductor heartbeat <name> <link>" -- env SC_PREFS_FILE=<absolute prefs file from render-prefs> bash core/scripts/super-conductor-heartbeat.sh:*), Bash(bash core/scripts/super-conductor-heartbeat.sh:*), Bash(hq mesh check:*), Bash(gh search prs:*), Bash(pgrep:*), Bash(ls:*), Bash(cat:*), Bash(tail:*), Bash(python3:*), Bash(node core/scripts/super-conductor-prefs.mjs:*), Bash(node core/scripts/super-conductor-sweep-check.mjs:*), Bash(node core/scripts/super-conductor-open-asks.mjs:*), Bash(node core/scripts/super-conductor-state.mjs:*), Bash(node core/scripts/super-conductor-requests.mjs:*), Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(node core/scripts/super-conductor-triage.mjs:*), mcp__ccd_session__start_session, Bash(hq runners questions:*), Bash(hq mesh story:*), Agent, Bash(node core/scripts/lib/super-conductor-scope.mjs:*), Read, Write, AskUserQuestion, ScheduleWakeup, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_session_mgmt__send_message, mcp__ccd_session_mgmt__list_events, mcp__ccd_session_mgmt__get_session, mcp__ccd_session_mgmt__set_session_title, mcp__visualize__show_widget, mcp__visualize__read_me
 argument-hint: "[<name> | new | list | off | status | interval <1m|5m|10m|seconds> | channels <hq_dms,slack,email,x> | <note for the team>]"
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,hq-cli"
 ---
 
 # /super-conductor — named conductors, each with its own scope
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt`, `mcp__ccd_session__start_session`, `ScheduleWakeup`, and `hq monitor` targeting a Claude session). It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/super-conductor` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 An owner can run several conductors at once, for example one per company and
 a second one for a single large project inside a company. Every run of this
@@ -42,7 +52,7 @@ manager lanes.
 Resolve the conduct runner once at the start of every wakeup:
 
 ```bash
-sh core/scripts/conduct-runner-resolve.sh --session-id <this session id>
+hq core conduct-runner-resolve --session-id <this session id>
 ```
 
 It prints `subagent` (the default) or `runner` (advanced mode, the

@@ -88,8 +88,8 @@ mirrors() {
   find "$ROOT/companies" -path '*/workspace/sessions/*.json' 2>/dev/null | wc -l | tr -d ' '
 }
 
-rows() {
-  find "$ROOT/companies" -name index.jsonl -exec cat {} + 2>/dev/null | grep -c . || true
+index_files() {
+  find "$ROOT/companies" -name index.jsonl 2>/dev/null | wc -l | tr -d ' '
 }
 
 run_hook() {
@@ -111,8 +111,8 @@ run_hook "$(printf '%s\n' "${tenants[@]}" | jq -R . | jq -s -c .)" T-legacy || h
 if [[ "$hook_rc" -eq 0 ]]; then
   fail "mirror hook accepted an 11-company ownership array"
 fi
-if [[ "$(mirrors)" -ne 0 || "$(rows)" -ne 0 ]]; then
-  fail "ambiguous ownership broadcast full records to tenants (mirrors=$(mirrors) rows=$(rows))"
+if [[ "$(mirrors)" -ne 0 || "$(index_files)" -ne 0 ]]; then
+  fail "ambiguous ownership broadcast full records to tenants (mirrors=$(mirrors) index_files=$(index_files))"
 fi
 
 # 2. A single owner string and a one-element array still mirror to that owner.
@@ -121,6 +121,10 @@ mkdir -p "$ROOT/workspace/sessions/$SESSION"
 printf 'company_slug: tenant-0\n' > "$ROOT/workspace/sessions/$SESSION/meta.yaml"
 export CODEX_THREAD_ID="$SESSION"
 export HQ_SESSION_ID="$SESSION"
+STALE_INDEX="$ROOT/companies/tenant-0/workspace/index.jsonl"
+UNTOUCHED_INDEX="$ROOT/companies/tenant-1/workspace/index.jsonl"
+printf '{"thread_id":"T-old","ts":"fixture","kind":"handoff"}\n' > "$STALE_INDEX"
+printf '{"thread_id":"T-other","ts":"fixture","kind":"handoff"}\n' > "$UNTOUCHED_INDEX"
 
 for spec in 'string|"tenant-0"' 'array|["tenant-0"]'; do
   kind="${spec%%|*}"
@@ -138,6 +142,36 @@ done
 if [[ "$(mirrors)" -ne 2 ]]; then
   fail "expected two tenant-0 mirrors, got $(mirrors)"
 fi
+if [[ -e "$STALE_INDEX" ]]; then
+  fail "single-owner hook left workspace/index.jsonl in tenant-0"
+fi
+if [[ ! -f "$UNTOUCHED_INDEX" ]]; then
+  fail "single-owner hook removed workspace/index.jsonl from tenant-1, which it did not mirror into"
+fi
+rm -f "$UNTOUCHED_INDEX"
+IGNORE_PROBE="$TMP_ROOT/ignore-probe"
+mkdir -p "$IGNORE_PROBE"
+git -C "$IGNORE_PROBE" init -q
+hqignore_matches() {
+  git -C "$IGNORE_PROBE" -c core.excludesFile="$REPO_ROOT/.hqignore" check-ignore -q --no-index "$1"
+}
+if ! hqignore_matches "companies/tenant-0/workspace/index.jsonl"; then
+  fail ".hqignore does not keep a company workspace index.jsonl out of sync"
+fi
+for synced in \
+  "companies/tenant-0/workspace/sessions/T-single-string.json" \
+  "companies/tenant-0/workspace/.gitignore" \
+  "companies/tenant-0/workspace/brief/index.jsonl" \
+  "companies/tenant-0/workspace/sessions/index.jsonl" \
+  "companies/tenant-0/knowledge/workspace/index.jsonl" \
+  "companies/tenant-0/index.jsonl" \
+  "workspace/brief/index.jsonl" \
+  "workspace/index.jsonl" \
+  "personal/companies/tenant-0/workspace/index.jsonl"; do
+  if hqignore_matches "$synced"; then
+    fail ".hqignore keeps $synced out of sync"
+  fi
+done
 for tenant in "${tenants[@]:1}"; do
   if find "$ROOT/companies/$tenant/workspace/sessions" -name '*.json' 2>/dev/null | grep -q .; then
     fail "single-owner hook wrote into $tenant"

@@ -43,7 +43,7 @@ grep -qF 'hq runners list' "$SKILL" || fail 'hq runners list is not the one view
 grep -qF '.claude/skills/conduct/roles/' "$SKILL" || fail 'skill does not reference the shared role templates'
 grep -qF '.claude/skills/conduct/adopt.md' "$SKILL" || fail 'skill does not reference adopt.md'
 grep -qF '/conduct --runner runner' "$SKILL" || fail 'skill does not name the /conduct --runner runner route'
-grep -qF 'conduct-runner-resolve.sh' "$SKILL" || fail 'skill does not name the runner resolver'
+grep -qF 'hq core conduct-runner-resolve' "$SKILL" || fail 'skill does not name the runner resolver'
 grep -qi 'same report' "$SKILL" || fail 'conduct link reports are not tied to the default shape'
 [ -d "$DIR/roles" ] && fail 'role templates were copied instead of referenced'
 

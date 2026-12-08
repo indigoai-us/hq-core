@@ -28,7 +28,7 @@
 #                          subagents with spawn_agent in default mode.
 #       lane-reuse         (runner) a standing lane for this worker and company is open
 #       lane-open          (runner) open a lane; standing:true when a worker matches
-#     The runner comes from core/scripts/conduct-runner-resolve.sh, given
+#     The runner comes from hq core conduct-runner-resolve, given
 #     --runner and the session id; this script does not read the settings.
 #
 #   bash core/scripts/conduct-standing.sh agent-type --worker <id> [--company <slug>]
@@ -110,13 +110,15 @@ lane_closed() {
   return 1
 }
 
-# The runner comes from core/scripts/conduct-runner-resolve.sh, the one
-# resolver shared with lanes-workers.sh and the Stop gate.
+# The runner comes from `hq core conduct-runner-resolve` (hq-cli 5.345.312+),
+# shared with lanes-workers.sh. It resolves exactly as
+# core/scripts/conduct-runner-resolve.sh, which the Stop gate still runs.
 resolve_runner() {
   local r args=(--root "$ROOT")
   [ -z "$1" ] || args+=(--runner "$1")
   [ -z "$SID" ] || args+=(--session-id "$SID")
-  r="$(sh "$ROOT/core/scripts/conduct-runner-resolve.sh" "${args[@]}")" || die "could not resolve the conduct runner (subagent or runner)"
+  r="$("$HQ_BIN" core --hq-root "$ROOT" conduct-runner-resolve "${args[@]}")" \
+    || die "could not resolve the conduct runner (subagent or runner); hq core conduct-runner-resolve needs hq-cli 5.345.312 or later"
   printf '%s' "$r"
 }
 

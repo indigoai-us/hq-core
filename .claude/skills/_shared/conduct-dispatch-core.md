@@ -14,7 +14,7 @@ a conduct child session. The invoking session is its senior in every case.
 ## Runner
 
 Resolve the runner before the first dispatch with
-`sh core/scripts/conduct-runner-resolve.sh [--runner <value>] [--session-id <id>]`.
+`hq core conduct-runner-resolve [--runner <value>] [--session-id <id>]`.
 It prints `subagent` or `runner` and applies this order:
 
 1. A `--runner subagent|runner` flag or an owner instruction in this

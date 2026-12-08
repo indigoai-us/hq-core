@@ -36,7 +36,6 @@ mkdir -p \
 
 cp "$ROOT/.claude/hooks/hook-gate.sh" "$TMP/.claude/hooks/"
 cp "$ROOT/.claude/hooks/inject-policy-on-trigger.sh" "$TMP/.claude/hooks/"
-cp "$ROOT/.claude/hooks/hook-timeout-watchdog.sh" "$TMP/.claude/hooks/"
 cp "$ROOT/.claude/hooks/hook-timeout-probe.sh" "$TMP/.claude/hooks/"
 cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh" "$TMP/.codex/hooks/"
 cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh" "$TMP/.grok/hooks/"

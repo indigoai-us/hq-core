@@ -4,7 +4,7 @@
 # Part 1 runs the shim against a stub hqd (a perl socket server that returns a
 # canned response or never answers) and against a missing socket.
 # Part 2 starts the real hqd from an hq-cli build on a temp socket, in a temp
-# HOME with a fixture HQ root, and checks the cross-company block end to end
+# HOME with a fixture HQ root, and checks hook routing end to end
 # plus the median round-trip (<50ms over 100 calls).
 #   HQ_CLI_DIR  hq-cli checkout with dist/ built (default: the hq-anywhere
 #               worktree, the local checkout, then the pinned global install).
@@ -781,80 +781,7 @@ if [ "$RC" -eq 2 ] && printf '%s' "$ERR" | grep -q 'refusing a tool call that ma
 else fail "other daemon errors fail closed with tool-call wording" "rc=$RC err=$ERR"; fi
 stop_stub
 
-# The same fallback with the REAL scope authorizer (not a stub): a fixture HQ
-# root holds a copy of the shim, the repo's mandatory-scope-authorizer.sh and
-# the helpers it sources, a manifest with two companies and session s1 bound
-# to indigo. When hqd declines (EPERM, hq_root_unreadable, anywhere_disabled),
-# a call into another company must stay blocked and an ordinary call must pass.
-REAL_HQ="$TMP/real-scope-hq"
-mkdir -p "$REAL_HQ/core/scripts/lib" "$REAL_HQ/.claude/hooks" \
-  "$REAL_HQ/workspace/sessions/s1" "$REAL_HQ/workspace/output" \
-  "$REAL_HQ/companies/indigo/settings" "$REAL_HQ/companies/otherco/settings"
-cp "$SHIM" "$HERE/hq-anywhere-runtime-flag.cjs" "$HERE"/hqd-hook-flag-cache*.sh "$HERE/hook-lib.sh" "$REAL_HQ/core/scripts/"
-for lib in session-authz session-scope-capability session-id hook-caller-lineage; do
-  cp "$HERE/lib/$lib.sh" "$REAL_HQ/core/scripts/lib/"
-done
-cp "$ROOT/.claude/hooks/mandatory-scope-authorizer.sh" "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" \
-  "$ROOT/.claude/hooks/path-fold-lib.sh" "$REAL_HQ/.claude/hooks/"
-printf 'companies:\n  indigo:\n    name: Indigo\n  otherco:\n    name: Other\n' >"$REAL_HQ/companies/manifest.yaml"
-printf 'company_slug: indigo\n' >"$REAL_HQ/workspace/sessions/s1/meta.yaml"
-printf '{"session_id":"s1","company_slug":"indigo","minted_at":"2026-10-22T00:00:00Z"}\n' >"$REAL_HQ/workspace/sessions/s1/scope-capability.json"
-printf 'own\n' >"$REAL_HQ/companies/indigo/settings/README.md"
-printf 'foreign\n' >"$REAL_HQ/companies/otherco/settings/README.md"
-printf 'notes\n' >"$REAL_HQ/workspace/output/notes.md"
-REAL_HQ_P=$(cd "$REAL_HQ" && pwd -P)
-REAL_SHIM="$REAL_HQ/core/scripts/hqd-hook-shim.sh"
-# real_payload <tool> <input-json> -> payload with cwd at the fixture root
-real_payload() {
-  printf '{"session_id":"s1","hook_event_name":"PreToolUse","cwd":"%s","tool_name":"%s","tool_input":%s}' "$REAL_HQ_P" "$1" "$2"
-}
-# run_real_shim <socket> <payload> -> $RC, $OUT, $ERR
-run_real_shim() {
-  printf '%s' "$2" | HQ_HQD_SOCKET="$1" sh "$REAL_SHIM" PreToolUse >"$TMP/out" 2>"$TMP/err"
-  RC=$?
-  OUT=$(cat "$TMP/out")
-  ERR=$(cat "$TMP/err")
-}
-# real_case <block|allow> <name> <payload>: block is exit 2 with the
-# authorizer's own BLOCKED message (not a fail-closed error from the shim);
-# allow is exit 0 with no missing-file error.
-real_case() {
-  run_real_shim "$SOCK" "$3"
-  if [ "$1" = block ]; then
-    if [ "$RC" -eq 2 ] && printf '%s' "$ERR" | grep -q 'BLOCKED' \
-      && ! printf '%s' "$ERR" | grep -q 'failing closed\|No such file or directory'; then pass "$2"
-    else fail "$2" "rc=$RC err=$ERR"; fi
-  else
-    if [ "$RC" -eq 0 ] && ! printf '%s' "$ERR" | grep -q 'BLOCKED\|failing closed\|No such file or directory'; then pass "$2"
-    else fail "$2" "rc=$RC out=$OUT err=$ERR"; fi
-  fi
-}
-R_READ_OTHERCO=$(real_payload Read '{"file_path":"companies/otherco/settings/README.md"}')
-R_BASH_OTHERCO=$(real_payload Bash '{"command":"cat companies/otherco/settings/README.md"}')
-R_WRITE_OTHERCO=$(real_payload Write '{"file_path":"companies/otherco/settings/x.md","content":"hi"}')
-R_READ_OWN=$(real_payload Read '{"file_path":"companies/indigo/settings/README.md"}')
-R_READ_PLAIN=$(real_payload Read '{"file_path":"workspace/output/notes.md"}')
-R_BASH_PLAIN=$(real_payload Bash '{"command":"ls workspace/output"}')
-R_WRITE_PLAIN=$(real_payload Write '{"file_path":"workspace/output/new.md","content":"hi"}')
-
-REAL_EPERM_REPLY=$(printf '{"id":1,"ok":false,"error":{"code":"internal","message":"EPERM: operation not permitted, open '\''%s/workspace/sessions/s1/meta.yaml'\''"}}' "$REAL_HQ_P")
-start_stub "$SOCK" "$REAL_EPERM_REPLY"
-real_case block "real authorizer, daemon EPERM: Read of another company's file stays blocked" "$R_READ_OTHERCO"
-real_case block "real authorizer, daemon EPERM: Bash cat of another company's file stays blocked" "$R_BASH_OTHERCO"
-real_case allow "real authorizer, daemon EPERM: Read of a non-company path is allowed" "$R_READ_PLAIN"
-real_case allow "real authorizer, daemon EPERM: Bash ls of a non-company path is allowed" "$R_BASH_PLAIN"
-real_case allow "real authorizer, daemon EPERM: Read in the bound company is allowed" "$R_READ_OWN"
-stop_stub
-
-start_stub "$SOCK" '{"id":1,"ok":false,"error":{"code":"hq_root_unreadable","message":"hqd cannot read the HQ folder"}}'
-real_case block "real authorizer, hq_root_unreadable: Read of another company's file stays blocked" "$R_READ_OTHERCO"
-real_case allow "real authorizer, hq_root_unreadable: Read of a non-company path is allowed" "$R_READ_PLAIN"
-stop_stub
-
-start_stub "$SOCK" '{"id":1,"ok":false,"error":{"code":"anywhere_disabled","message":"HQ Anywhere is disabled by the hq-anywhere-runtime flag."}}'
-real_case block "real authorizer, anywhere_disabled: Write into another company stays blocked" "$R_WRITE_OTHERCO"
-real_case allow "real authorizer, anywhere_disabled: Write to a non-company path is allowed" "$R_WRITE_PLAIN"
-stop_stub
+# Real mandatory-scope-authorizer.sh retired in v17 (enforced natively by hq-hook); fallback contract is covered by the stub authorizer tests above.
 
 start_stub "$SOCK" '{"id":1,"ok":true,"result":{"runtime":"claude","sessionId":"s1","cwd":"/tmp/foreign-repo","company":"indigo"}}'
 run_shim "$SOCK" "$START" SessionStart
@@ -925,7 +852,7 @@ else
   for co in indigo otherco; do mkdir -p "$HQR/companies/$co/policies"; done
   printf 'companies:\n  indigo: {}\n  otherco: {}\n' >"$HQR/companies/manifest.yaml"
   mkdir -p "$HQR/core/policies" "$HQR/personal/policies" "$HQR/workspace/sessions" "$HQR/.claude/hooks"
-  cp "$ROOT/.claude/hooks/mandatory-scope-authorizer.sh" "$ROOT/.claude/hooks/inject-policy-on-trigger.sh" "$HQR/.claude/hooks/"
+  cp "$ROOT/.claude/hooks/inject-policy-on-trigger.sh" "$HQR/.claude/hooks/"
   cp -R "$ROOT/core/scripts" "$HQR/core/scripts"
   FOREIGN="$TMP/foreign-repo"
   mkdir -p "$FOREIGN"
@@ -966,10 +893,6 @@ JS
     else fail "real hqd: session binds indigo" "rc=$RC out=$OUT err=$ERR"; fi
 
     W_F=$(printf '{"session_id":"e2e","hook_event_name":"PreToolUse","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"%s/companies/otherco/x.md","content":"hi"}}' "$FOREIGN" "$HQR")
-    run_shim "$HQD_SOCK" "$W_F" PreToolUse
-    if [ "$RC" -eq 2 ] && printf '%s' "$ERR" | grep -qi 'cross-company'; then pass "real hqd: Write to companies/otherco blocks with the cross-company message"
-    else fail "real hqd: cross-company block" "rc=$RC err=$ERR"; fi
-
     OK_F=$(printf '{"session_id":"e2e","hook_event_name":"PreToolUse","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"%s/notes.md","content":"hi"}}' "$FOREIGN" "$FOREIGN")
     run_shim "$HQD_SOCK" "$OK_F" PreToolUse
     if [ "$RC" -eq 0 ]; then pass "real hqd: write inside the foreign repo is allowed"

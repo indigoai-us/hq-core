@@ -28,18 +28,19 @@
 # session environment at all (cron, CI, a bare shell).
 #
 # RESOLUTION ORDER (first syntactically valid, non-empty value wins)
-#   1. HQ_SESSION_ID           — explicit caller/test override
-#   2. CLAUDE_CODE_SESSION_ID  — Claude Code CLI and app
-#   3. CLAUDE_SESSION_ID       — Claude Code (alternate/legacy)
-#   4. CODEX_SESSION_ID        — Codex
-#   5. CODEX_THREAD_ID         — Codex, thread-scoped runs
-#   6. GROK_SESSION_ID         — Grok Build (Desktop / CLI)
-#   7. HQ_FLEET_SESSION_ID     — HQ Fleet runtime (v2.67+) scheduled jobs, which
-#                                export only this variable. Ranked after the
-#                                agent-harness variables: when a job runs
-#                                Claude/Codex/Grok, that harness id is the one
-#                                the scope guard sees in its hook payload.
-#   8. workspace/sessions/.current — no session env; last-writer-wins fallback
+#   1. HQ_SESSION_ID               — explicit caller/test override
+#   2. CLAUDE_CODE_SESSION_ID      — Claude Code CLI and app
+#   3. CLAUDE_SESSION_ID           — Claude Code (alternate/legacy)
+#   4. CODEX_SESSION_ID            — Codex
+#   5. CODEX_THREAD_ID             — Codex, thread-scoped runs
+#   6. GROK_SESSION_ID             — Grok Build (Desktop / CLI)
+#   7. ANTIGRAVITY_CONVERSATION_ID — Google Antigravity
+#   8. HQ_FLEET_SESSION_ID         — HQ Fleet runtime (v2.67+) scheduled jobs, which
+#                                    export only this variable. Ranked after the
+#                                    agent-harness variables: when a job runs
+#                                    Claude/Codex/Grok/Antigravity, that harness id
+#                                    is the one the scope guard sees in its hook payload.
+#   9. workspace/sessions/.current — no session env; last-writer-wins fallback
 #
 # Cursor is deliberately absent. Its agent shells carry CURSOR_AGENT=1 (a flag,
 # not an id) and its terminals carry CURSOR_TRACE_ID, which every chat in the
@@ -53,10 +54,11 @@
 # rewrite a Cursor session supplies its id through hq-session.sh --session-id;
 # hq-session.sh prints that hint when a Cursor write has no identity.
 #
-# Google Antigravity is absent for the same reason: its docs name no
-# session-id variable for agent shells. On macOS its shells carry
-# __CFBundleIdentifier=com.google.antigravity (an app id, not a session id),
-# and hq-session.sh prints the --session-id / HQ_SESSION_ID hint there too.
+# Google Antigravity exports ANTIGRAVITY_CONVERSATION_ID to agent shells, so
+# commands resolve their session identity directly without a rewrite. If
+# ANTIGRAVITY_CONVERSATION_ID is unset or invalid in an Antigravity shell
+# (detected on macOS via __CFBundleIdentifier=com.google.antigravity),
+# hq-session.sh prints the --session-id / HQ_SESSION_ID fallback hint.
 #
 # HOOK PAYLOADS
 #
@@ -103,7 +105,7 @@ session_id_from_env() {
 }
 
 # SESSION_ID_ENV_VARS — the variables session_id_from_env reads, in order.
-SESSION_ID_ENV_VARS="HQ_SESSION_ID CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID HQ_FLEET_SESSION_ID"
+SESSION_ID_ENV_VARS="HQ_SESSION_ID CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID ANTIGRAVITY_CONVERSATION_ID HQ_FLEET_SESSION_ID"
 
 # session_id_env_distinct
 #   Print one "VAR=id" line for each variable whose valid id differs from every

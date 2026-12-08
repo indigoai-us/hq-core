@@ -2,6 +2,9 @@
 name: out-of-scope
 description: Record rejected ideas so future planning does not revisit them.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Out of Scope

@@ -2,6 +2,10 @@
 name: hq-checkup
 description: "Check HQ health and fix what is safe: start the app, back up unsaved work, re-enable safety checks. Reports the rest in plain language."
 allowed-tools: Bash, Bash(bash .claude/skills/hq-checkup/hq-checkup.sh:*), Read, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Checkup

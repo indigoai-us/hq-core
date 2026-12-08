@@ -13,7 +13,7 @@ bad() { echo "FAIL: $*" >&2; fail=1; }
 FRONT="$(awk 'NR == 1 && /^---$/ { on = 1; next } on && /^---$/ { exit } on { print }' "$SKILL")"
 ALLOWED="$(grep '^allowed-tools:' <<< "$FRONT")"
 for tool in 'Agent' 'SendMessage' 'spawn_agent' 'wait_agent' \
-  'Bash(sh core/scripts/conduct-runner-resolve.sh:*)' 'Bash(hq runners create:*)'; do
+  'Bash(hq core conduct-runner-resolve:*)' 'Bash(hq runners create:*)'; do
   grep -Fq "$tool" <<< "$ALLOWED" || bad "allowed-tools lacks $tool"
 done
 
@@ -29,7 +29,7 @@ section() {
 # --- step 5: resolve and record the runner ---
 STEP5="$(section '### 5. Initialize Execution State')"
 [ -n "$STEP5" ] || bad "step 5 missing"
-grep -Fq 'sh core/scripts/conduct-runner-resolve.sh --session-id {session-id}' <<< "$STEP5" \
+grep -Fq 'hq core conduct-runner-resolve --session-id {session-id}' <<< "$STEP5" \
   || bad "step 5 must resolve the runner with the shared resolver"
 grep -Fq '"runner": "subagent|runner"' <<< "$STEP5" || bad "step 5 execution state must record runner"
 

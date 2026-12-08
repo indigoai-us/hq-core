@@ -2,6 +2,10 @@
 name: hq-sync
 description: Run a full bidirectional sync for cloud-backed HQ companies.
 allowed-tools: Bash, Read, Bash(. .claude/skills/hq-sync/scripts/hq-sync-events.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /hq-sync — Full HQ sync from the CLI

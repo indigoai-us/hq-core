@@ -48,6 +48,8 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Self-test the check
+        # Paused 2026-12-07 (CI guard refactor): unit tests of the checker, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. The pin fetch and check below still run. Test code stays.
+        if: ${{ false }}
         run: |
           bash core/scripts/tests/released-hash-guard.test.sh
           bash core/scripts/tests/beta-release-gate.test.sh

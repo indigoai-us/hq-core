@@ -42,13 +42,13 @@ case "$required_floor" in
     || fail "core/core.yaml requiresHqCli must be >=5.345.263 (got $required_floor)" ;;
   *) fail "core/core.yaml requiresHqCli must use >=X.Y.Z (got $required_floor)" ;;
 esac
-grep -Fq 'hq_cli_floor_check handoff 5.345.263' "$SKILL" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh handoff 5.345.263' "$SKILL" \
   || fail "/handoff must check the 5.345.263 CLI floor before Step 1"
 grep -Fq 'Upgrade hq-cli to 5.345.263 or newer' "$SKILL" \
   || fail "/handoff must carry an upgrade message for older installs"
 grep -Fq 'hq core handoff run \' "$SKILL" \
   || fail "/handoff must invoke hq core handoff run directly"
-FLOOR_LINE="$(grep -nF 'hq_cli_floor_check handoff 5.345.263' "$SKILL" | head -n1 | cut -d: -f1)"
+FLOOR_LINE="$(grep -nF 'bash core/scripts/hq-cli-floor-check.sh handoff 5.345.263' "$SKILL" | head -n1 | cut -d: -f1)"
 STEP1_LINE="$(grep -n '^### 1\.' "$SKILL" | head -n1 | cut -d: -f1)"
 RUN_LINE="$(grep -nF 'hq core handoff run \' "$SKILL" | head -n1 | cut -d: -f1)"
 [ "$FLOOR_LINE" -lt "$STEP1_LINE" ] || fail "CLI floor check must precede Step 1 so older CLIs stop before writing temp files or closing the journal"
@@ -63,29 +63,29 @@ grep -Fq 'hq core handoff archive-decision' "$ROOT/.claude/skills/handoff-and-ar
   || fail "handoff-and-archive must reference hq core handoff archive-decision"
 grep -Fq 'hq core handoff pointer-company' "$ROOT/.claude/skills/discover/SKILL.md" \
   || fail "discover must reference hq core handoff pointer-company"
-grep -Fq 'hq_cli_floor_check discover 5.345.263' "$ROOT/.claude/skills/discover/SKILL.md" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh discover 5.345.263' "$ROOT/.claude/skills/discover/SKILL.md" \
   || fail "discover must check the 5.345.263 CLI floor before pointer-company"
 grep -Fq 'hq core handoff post' "$ROOT/.claude/skills/document-release/SKILL.md" \
   || fail "document-release must reference hq core handoff post"
 grep -Fq 'hq core handoff-sync-prefetch' "$ROOT/.claude/skills/resumework/SKILL.md" \
   || fail "resumework must call hq core handoff-sync-prefetch"
-grep -Fq 'hq_cli_floor_check resumework 5.345.263' "$ROOT/.claude/skills/resumework/SKILL.md" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh resumework 5.345.263' "$ROOT/.claude/skills/resumework/SKILL.md" \
   || fail "resumework must check the 5.345.263 CLI floor before prefetch"
-RW_FLOOR_LINE="$(grep -nF 'hq_cli_floor_check resumework 5.345.263' "$ROOT/.claude/skills/resumework/SKILL.md" | head -n1 | cut -d: -f1)"
+RW_FLOOR_LINE="$(grep -nF 'bash core/scripts/hq-cli-floor-check.sh resumework 5.345.263' "$ROOT/.claude/skills/resumework/SKILL.md" | head -n1 | cut -d: -f1)"
 RW_PREFETCH_LINE="$(grep -nF 'hq core handoff-sync-prefetch || true' "$ROOT/.claude/skills/resumework/SKILL.md" | head -n1 | cut -d: -f1)"
 [ "$RW_FLOOR_LINE" -lt "$RW_PREFETCH_LINE" ] || fail "resumework CLI floor check must precede hq core handoff-sync-prefetch"
 grep -Fq 'hq core handoff-sync-prefetch' "$ROOT/.claude/skills/startwork/SKILL.md" \
   || fail "startwork must call hq core handoff-sync-prefetch"
-grep -Fq 'hq_cli_floor_check startwork 5.345.263' "$ROOT/.claude/skills/startwork/SKILL.md" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh startwork 5.345.263' "$ROOT/.claude/skills/startwork/SKILL.md" \
   || fail "startwork must check the 5.345.263 CLI floor before prefetch"
-SW_FLOOR_LINE="$(grep -nF 'hq_cli_floor_check startwork 5.345.263' "$ROOT/.claude/skills/startwork/SKILL.md" | head -n1 | cut -d: -f1)"
+SW_FLOOR_LINE="$(grep -nF 'bash core/scripts/hq-cli-floor-check.sh startwork 5.345.263' "$ROOT/.claude/skills/startwork/SKILL.md" | head -n1 | cut -d: -f1)"
 SW_PREFETCH_LINE="$(grep -nE '^[[:space:]]*hq core handoff-sync-prefetch[[:space:]]*$' "$ROOT/.claude/skills/startwork/SKILL.md" | head -n1 | cut -d: -f1)"
 [ "$SW_FLOOR_LINE" -lt "$SW_PREFETCH_LINE" ] || fail "startwork CLI floor check must precede hq core handoff-sync-prefetch"
 grep -Fq 'hq core handoff builder-route' "$ROOT/.claude/skills/retro/SKILL.md" \
   || fail "retro must call hq core handoff builder-route"
 grep -Fq 'hq core handoff autofile' "$ROOT/.claude/skills/retro/SKILL.md" \
   || fail "retro must call hq core handoff autofile"
-grep -Fq 'hq_cli_floor_check retro 5.345.263' "$ROOT/.claude/skills/retro/SKILL.md" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh retro 5.345.263' "$ROOT/.claude/skills/retro/SKILL.md" \
   || fail "retro must check the 5.345.263 CLI floor before builder-route/autofile"
 for skill in handoff handoff-and-archive discover document-release resumework startwork retro; do
   if grep -Eq 'handoff-(archive-decision|autofile|builder-route|finalize|knowledge-commit|open-steps|pointer-company|post|run|sync-prefetch|sync-publish)\.sh' "$ROOT/.claude/skills/$skill/SKILL.md"; then

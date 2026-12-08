@@ -1,11 +1,21 @@
 ---
 name: archive-finished
-description: "Hand off and archive every finished child session of this session. Checks each child the session started (report done, every PR merged or closed, no open ask, idle, owner not active), sends the finished ones /handoff-and-archive, logs one line per closed session, and reports the skipped ones with reasons. Use from a conductor or parent session. Triggers: \"archive finished sessions\", \"close the done children\", \"hand off and archive finished one-offs\"."
+description: "Hand off and archive finished child sessions of this session, logging closures and skipped reasons. Triggers: \"archive finished sessions\", \"close the done children\"."
 allowed-tools: Bash(bash .claude/skills/archive-finished/scripts/classify.sh:*), Bash(gh pr view:*), Bash(git -C:*), Bash(mkdir:*), Bash(date:*), Read, Write, Edit, AskUserQuestion, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_session_mgmt__get_session, mcp__ccd_session_mgmt__list_events, mcp__ccd_session_mgmt__send_message, mcp__ccd_session_mgmt__archive_session
 argument-hint: "[--dry-run] [--include <id,...>] [--exclude <id,...>] [--archive-unanswered] [--log <path>]"
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and gh CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,gh-cli"
 ---
 
 # /archive-finished — close the finished child sessions
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt` session-management tools) and `gh` CLI to inspect, message, and archive child sessions. It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/archive-finished` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 **Arguments:** `$ARGUMENTS`
 

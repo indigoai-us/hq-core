@@ -5,7 +5,6 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 LIB="$ROOT/core/scripts/lib/hq-core-source.sh"
-HOOK="$ROOT/.claude/hooks/check-hq-update.sh"
 BASH_BIN="$(type -P bash)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -227,56 +226,5 @@ printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$TMP/hq/core/scripts/remove-stra
 printf '%s\n' '#!/usr/bin/env bash' 'if [ "${1:-}" = "--version" ]; then printf "hq 5.200.0\n"; fi' > "$TMP/bin/hq"
 chmod +x "$TMP/bin/hq" "$TMP/hq/core/scripts/remove-stray-gate-hooks.sh"
 
-run_hook() {
-  local label="$1"; shift
-  rm -rf "$TMP/hq/workspace/.hq-update-check"
-  env -i PATH="$TMP/bin:$PATH" HOME="$TMP/home" BASH_ENV= \
-    CLAUDE_PROJECT_DIR="$TMP/hq" HQ_ROOT="$TMP/hq" \
-    HQ_UPDATE_CHECK_STATE_DIR="$TMP/$label.state" \
-    HQ_TEST_CALLS="$TMP/$label" "$@" \
-    "$BASH_BIN" "$HOOK" > "$TMP/$label.out" 2> "$TMP/$label.err" < /dev/null
-}
-
-run_hook hook-default
-grep -Fqx 'release view -R indigoai-us/hq-core --json tagName -q .tagName' "$TMP/hook-default.gh" \
-  || fail "hook default did not query indigoai-us/hq-core via gh: $(cat "$TMP/hook-default.gh" 2>/dev/null)"
-[ ! -e "$TMP/hook-default.curl" ] || fail 'hook default used curl'
-grep -q 'latest:  v99.0.0' "$TMP/hook-default.out" || fail 'hook default did not report the newer release'
-pass 'update check uses gh release view on indigoai-us/hq-core by default'
-
-run_hook hook-repo "HQ_CORE_SOURCE={\"repo\":\"acme/hq-core\"}"
-grep -Fqx 'release view -R acme/hq-core --json tagName -q .tagName' "$TMP/hook-repo.gh" \
-  || fail 'hook did not use the overridden repo on GitHub'
-pass 'update check follows a repo override on GitHub'
-
-run_hook hook-override "HQ_CORE_SOURCE=$OVERRIDE" "GH_TOKEN=$FAKE_TOKEN" "GITHUB_TOKEN=$FAKE_TOKEN"
-[ ! -e "$TMP/hook-override.gh" ] || fail "hook called gh for a non-GitHub source: $(cat "$TMP/hook-override.gh")"
-grep -Fq '[https://git.example.test/api/v3/repos/acme/hq-core/releases/latest]' "$TMP/hook-override.curl" \
-  || fail "hook queried the wrong URL: $(cat "$TMP/hook-override.curl" 2>/dev/null)"
-grep -Fqx 'GH_TOKEN=unset GITHUB_TOKEN=unset' "$TMP/hook-override.curl" || fail 'hook passed GitHub tokens to a non-GitHub host'
-grep -Fiq 'authorization' "$TMP/hook-override.curl" && fail 'hook sent an Authorization header to a non-GitHub host'
-grep -q 'latest:  v99.0.0' "$TMP/hook-override.out" || fail 'hook did not report the release from the overridden source'
-pass 'update check queries the overridden host with curl and no GitHub credentials'
-
-run_hook hook-invalid-json "HQ_CORE_SOURCE=not json"
-grep -Fqx 'release view -R indigoai-us/hq-core --json tagName -q .tagName' "$TMP/hook-invalid-json.gh" \
-  || fail 'hook did not fall back to the default source on invalid JSON'
-[ ! -s "$TMP/hook-invalid-json.err" ] || fail 'hook wrote to stderr on invalid HQ_CORE_SOURCE'
-pass 'update check falls back to the default source on invalid HQ_CORE_SOURCE and stays quiet'
-
-run_hook hook-badtag 'HQ_CORE_SOURCE={"apiBase":"https://badtag.example.test/api/v3"}'
-grep -Fq '[https://badtag.example.test/api/v3/repos/indigoai-us/hq-core/releases/latest]' "$TMP/hook-badtag.curl" \
-  || fail 'bad-tag fixture was not queried'
-[ ! -s "$TMP/hook-badtag.out" ] || fail "hook printed a banner for a non-X.Y.Z tag: $(cat "$TMP/hook-badtag.out")"
-[ ! -e "$TMP/hq/workspace/.hq-update-check/last-check.json" ] || fail 'hook cached a non-X.Y.Z tag'
-pass 'update check ignores a release tag that is not X.Y.Z from an overridden host'
-
-run_hook hook-down 'HQ_CORE_SOURCE={"apiBase":"https://down.example.test/api/v3"}'
-grep -Fq '[https://down.example.test/api/v3/repos/indigoai-us/hq-core/releases/latest]' "$TMP/hook-down.curl" \
-  || fail 'down-host fixture was not queried'
-[ ! -s "$TMP/hook-down.out" ] || fail 'hook printed output when the overridden host failed'
-[ ! -e "$TMP/hq/workspace/.hq-update-check/last-check.json" ] || fail 'hook cached a release when the host failed'
-[ -f "$TMP/hook-down.state/release-network-attempt.last" ] || fail 'hook did not record the failed network attempt'
-pass 'update check stays silent and records the attempt when the overridden host fails'
-
-printf 'all hq-core-source tests passed\n'
+# check-hq-update.sh retired to native hq-hook (US-027).
+echo 'PASS: hq-core-source'

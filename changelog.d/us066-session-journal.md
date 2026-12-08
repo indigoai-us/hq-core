@@ -1,0 +1,1 @@
+Changed: `core/scripts/session-journal.sh` now forwards to `hq core session-journal` from hq-cli 5.345.316 or later, keeping the same subcommands (`write`, `list`, `read`, `index-path`, `dir-path`, `tool-counter`), options and exit codes. With an older hq-cli it prints one line asking you to update.

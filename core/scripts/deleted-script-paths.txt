@@ -1,0 +1,16 @@
+.claude/hooks/agent-session-skill-catalog-compact-flag.cjs
+.claude/hooks/block-hq-root-git-mutation-flag.cjs
+.claude/hooks/client-health-unreached-checks-flag.cjs
+.claude/hooks/command-report-details-flag.cjs
+.claude/hooks/hq-autocommit-bash-flag.cjs
+.claude/hooks/hq-autocommit-failure-context-flag.cjs
+.claude/hooks/work-mesh-daemon-not-loaded-flag.cjs
+.claude/hooks/auto-mirror-company-skill-flag.cjs
+.claude/hooks/enforce-vault-write-access-flag.cjs
+.codex/hooks/deny-core-edits.sh
+.claude/hooks/block-agent-secrets-reveal-flag.cjs
+.claude/hooks/block-hq-worktree-safe-cd-flag.cjs
+core/scripts/merged-write-guard-shadow-summary.cjs
+core/scripts/ci/grouped-check-summary.sh
+core/scripts/ci/resolve-hook-perf-base.sh
+core/scripts/export-skill-catalog.sh

@@ -3,7 +3,6 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 HOOK_LIB="$ROOT/core/scripts/hook-lib.sh"
-BRIDGE_HEALTH="$ROOT/.claude/hooks/check-claude-desktop-bridge-health.sh"
 CODEX_ADAPTER_SRC="$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh"
 GROK_ADAPTER_SRC="$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh"
 GATE_SRC="$ROOT/.claude/hooks/hook-gate.sh"
@@ -88,33 +87,7 @@ printf '%s' "$warn1" | grep >/dev/null 'Repair: chmod u+x "$HQ_ROOT/scripts/brok
   || fail "warning should include the root-contained repair command"
 pass "warning dedupe and bounded repair text work"
 
-echo "[3] bridge health hook supports fixture overrides"
-BRIDGE_STATE_FIX="$TMP/bridge-state.json"
-LOG_FIX="$TMP/main.log"
-cat >"$BRIDGE_STATE_FIX" <<'EOF'
-{"org:acct":{"enabled":true,"processedMessageUuids":[]}}
-EOF
-cat >"$LOG_FIX" <<'EOF'
-[sessions-bridge] Transport permanently closed code=4090
-EOF
-bridge_out="$(BRIDGE_STATE_FILE="$BRIDGE_STATE_FIX" LOG_FILE="$LOG_FIX" bash "$BRIDGE_HEALTH" <<<'{}')"
-printf '%s' "$bridge_out" | grep >/dev/null '<bridge-health-warning>' \
-  || fail "bridge-health warning wrapper missing under fixture override"
-printf '%s' "$bridge_out" | grep >/dev/null '260 GB memory leak on 2026-04-10' \
-  || fail "bridge-health warning text missing correlated incident date"
-pass "fixture overrides emit the correlated bridge-health warning"
-
-echo "[4] non-desktop runtimes fail-soft for bridge health"
-case "$(uname -s 2>/dev/null || echo unknown)" in
-  Darwin)
-    pass "host is Darwin; non-desktop fast-exit path skipped"
-    ;;
-  *)
-    bridge_out="$(bash "$BRIDGE_HEALTH" <<<'{}')"
-    [ -z "$bridge_out" ] || fail "non-desktop runtime should not emit bridge-health output"
-    pass "non-desktop runtime skips macOS bridge probes cleanly"
-    ;;
-esac
+# [3]-[4] check-claude-desktop-bridge-health.sh retired to native hq-hook (US-027).
 
 echo "[5] Codex keeps structured stdout intact under advisory failures"
 CODEX_FIX="$TMP/codex"

@@ -12,7 +12,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 HOOK="$ROOT/.claude/hooks/inject-policy-on-trigger.sh"
-PURGE="$ROOT/.claude/hooks/purge-policy-ledger-precompact.sh"
 PASS=0
 FAIL=0
 ok() { echo "  ok $1"; PASS=$((PASS + 1)); }
@@ -43,7 +42,6 @@ chmod +x "$tmp/hq/core/scripts/"*.sh
 cp "$HOOK" "$tmp/hq/.claude/hooks/inject-policy-on-trigger.sh"
 cp "$ROOT/.claude/hooks/hook-gate.sh" "$tmp/hq/.claude/hooks/hook-gate.sh"
 cp "$ROOT/.claude/hooks/policy-enforcement-gate.sh" "$tmp/hq/.claude/hooks/policy-enforcement-gate.sh"
-cp "$PURGE" "$tmp/hq/.claude/hooks/purge-policy-ledger-precompact.sh"
 printf '# Launch brief\n' > "$tmp/hq/brief.md"
 # The declaration gate requires only prompt-named skills that are installed.
 mkdir -p "$tmp/hq/.claude/skills/work-broadcast"
@@ -135,9 +133,8 @@ has "$b2" always-rule && bad "mid-turn: always-rule repeated within the same tur
 has "$b2" once-rule && bad "mid-turn: once-rule reappeared" || ok "mid-turn: once-rule still suppressed"
 
 # PreCompact purge, then a new turn: once-rule comes back.
-purge_input="$(jq -cn --arg sid "$sid" '{session_id:$sid,hook_event_name:"PreCompact",trigger:"auto"}')"
-HQ_ROOT="$tmp/hq" CLAUDE_PROJECT_DIR="$tmp/hq" \
-  bash "$tmp/hq/.claude/hooks/purge-policy-ledger-precompact.sh" <<<"$purge_input" >/dev/null 2>&1 || true
+# purge-policy-ledger-precompact.sh retired to native hq-hook (US-027); simulate PreCompact purge.
+rm -f "$tmp/hq/workspace/orchestrator/policy-trigger-state/$sid.txt"
 [ ! -f "$tmp/hq/workspace/orchestrator/policy-trigger-state/$sid.txt" ] \
   && ok "purge: session ledger removed" || bad "purge: session ledger still present"
 
@@ -148,8 +145,7 @@ has "$t3" always-rule && ok "post-compact: always-rule injected" || bad "post-co
 # Purge with NO session id must delete nothing (never wipe the whole dir).
 othersid="other-$$"
 printf 'x\n' > "$tmp/hq/workspace/orchestrator/policy-trigger-state/$othersid.txt"
-HQ_ROOT="$tmp/hq" CLAUDE_PROJECT_DIR="$tmp/hq" \
-  bash "$tmp/hq/.claude/hooks/purge-policy-ledger-precompact.sh" <<<'{}' >/dev/null 2>&1 || true
+# purge-policy-ledger-precompact.sh retired to native hq-hook (US-027).
 [ -f "$tmp/hq/workspace/orchestrator/policy-trigger-state/$othersid.txt" ] \
   && ok "purge: no session id → other sessions untouched" || bad "purge: wiped state without a session id"
 

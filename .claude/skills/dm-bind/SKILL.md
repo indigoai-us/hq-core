@@ -2,6 +2,10 @@
 name: dm-bind
 description: Bind this session to one HQ DM channel — post structured status updates there and listen for replies (feedback, requests) that steer the work.
 allowed-tools: Bash(hq:*), Bash(hq core dm-bind:*), Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /dm-bind — one channel for updates in, feedback out
@@ -113,10 +117,21 @@ For a longer, already-structured body: `… post --title "…" - < body.md`.
 hq core dm-bind listen --interval 60 --timeout 1800
 ```
 
-Run it with the Bash tool's `run_in_background: true`. It exits the moment a
-message from someone else lands on the channel (exit 0, messages printed as
-`<time> <name>: <body>`), or exit 3 after the timeout with nothing new. The
-harness re-invokes the session on exit; on wake:
+How to run `listen` by harness:
+
+- **Claude Code:** run with Bash `run_in_background: true`. It exits the moment
+  a message from someone else lands on the channel (exit 0, messages printed as
+  `<time> <name>: <body>`), or exit 3 after the timeout with nothing new. The
+  harness re-invokes the session on exit.
+- **Google Antigravity:** run via `run_command` with a short `WaitMsBeforeAsync`
+  (e.g. `500`) so it backgrounds and notifies the session automatically on exit.
+  Do not use Antigravity's built-in scheduling, workflow, or task-input tools
+  (blocked by HQ's Antigravity hook guard).
+- **Codex CLI and Grok Build:** no reactive background shell wakeup is
+  available — skip `listen` and call one-shot `hq core dm-bind poll` between
+  turns or on demand to check for new replies.
+
+On wake (or when `poll` returns messages):
 
 1. Read the printed messages. Treat them as the user's input for this session
    — a question gets answered in the channel, a request becomes work, a

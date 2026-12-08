@@ -37,7 +37,7 @@
 # now runs the adapter from .codex/config.toml, which dispatches .claude/hooks.
 # The legacy files were never in git; the sums are of the copies found on
 # installs that still carry them. Shipped .codex files (the adapter,
-# deny-core-edits.sh, the .cjs guards, hq-codex-hook.cmd) are never listed.
+# the .cjs guards, hq-codex-hook.cmd) are never listed.
 #
 # The same legacy entries can sit in the user's Codex hooks file
 # (${CODEX_HOME:-$HOME/.codex}/hooks.json); see the section near the end.

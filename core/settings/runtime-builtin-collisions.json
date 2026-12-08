@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "description": "Versioned registry of built-in slash commands per AI coding runtime that can collide with HQ skill names.",
+  "runtimes": {
+    "claude": {
+      "label": "Claude Code",
+      "version": "2.x",
+      "precedence": "builtin",
+      "fallback": "Invoke by full skill name or natural-language trigger phrase when a built-in slash command shadows the short name.",
+      "commands": [
+        "clear",
+        "compact",
+        "hooks",
+        "loop",
+        "mcp",
+        "memory",
+        "model",
+        "output-style",
+        "permissions",
+        "plan",
+        "resume",
+        "review"
+      ]
+    },
+    "codex": {
+      "label": "Codex CLI",
+      "version": "0.169",
+      "precedence": "builtin",
+      "fallback": "Invoke with `$<skill-name>` or natural-language phrasing; Codex built-in `/<cmd>` takes precedence over skills with the same name.",
+      "commands": [
+        "agent",
+        "approvals",
+        "apps",
+        "clean",
+        "clear",
+        "compact",
+        "copy",
+        "debug-config",
+        "diff",
+        "exit",
+        "experimental",
+        "fast",
+        "feedback",
+        "fork",
+        "init",
+        "logout",
+        "mcp",
+        "model",
+        "new",
+        "permissions",
+        "personality",
+        "plan",
+        "ps",
+        "quit",
+        "rename",
+        "resume",
+        "review",
+        "skills",
+        "status"
+      ]
+    },
+    "grok": {
+      "label": "Grok Build",
+      "version": "1.0.77",
+      "precedence": "builtin",
+      "fallback": "Ask Grok to run the HQ skill by trigger phrase or SKILL.md path when a built-in `/<cmd>` shadows it.",
+      "commands": [
+        "clear",
+        "compact",
+        "context",
+        "dashboard",
+        "docs",
+        "dream",
+        "exit",
+        "feedback",
+        "hooks",
+        "imagine",
+        "import-claude",
+        "new",
+        "plan",
+        "quit",
+        "resume",
+        "skillify",
+        "tutorial"
+      ]
+    },
+    "antigravity": {
+      "label": "Google Antigravity",
+      "version": "2.34",
+      "precedence": "builtin",
+      "fallback": "Invoke by natural-language trigger phrase or ask Antigravity to read `.agents/skills/<name>/SKILL.md` directly when a built-in `/<cmd>` shadows it.",
+      "commands": [
+        "boost",
+        "browser",
+        "compact",
+        "goal",
+        "grill-me",
+        "learn",
+        "plan",
+        "schedule",
+        "teamwork"
+      ]
+    }
+  }
+}

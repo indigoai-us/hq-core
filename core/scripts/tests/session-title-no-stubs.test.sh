@@ -15,15 +15,12 @@
 #   T3 hqwork's hq-core company fallback alone is still a stub
 #   T4 a resolved project still titles normally (suppression is not too broad)
 #   T5 a repo/product with no project still titles (product carries meaning)
-#   T6 the wrapper emits nothing, records nothing, and mutes nothing on a stub
-#   T7 once a project resolves, the wrapper takes the title back
 set -uo pipefail
 
 command -v node >/dev/null 2>&1 || { echo "session-title-no-stubs: skipped (node missing)"; exit 0; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TITLE="$ROOT/core/scripts/session-title.sh"
-HOOK="$ROOT/.claude/hooks/session-title.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/session-title-no-stubs.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -67,46 +64,5 @@ out="$(compute --session-id absent --command chat --cwd "$HQ/repos/public/thing-
 [ -n "$out" ] || fail "T5: a repo/product must still produce a title"
 case "$out" in *Thing*) ;; *) fail "T5: expected the repo in '$out'" ;; esac
 ok "T5 a repo with no project still titles"
-
-# ── T6/T7: wrapper behaviour on a stub ─────────────────────────────────────
-# The host has already written its own summary. HQ must leave it entirely
-# alone: no emission, no state, and above all no manual-rename marker (which
-# would disable naming for the rest of the session).
-cp -R "$ROOT/core/scripts/hook-lib.sh" "$HQ/core-hook-lib.sh" 2>/dev/null || true
-SD="$HQ/.claude/state"
-TR="$TMP/transcript.jsonl"
-printf '%s\n' '{"type":"custom-title","customTitle":"Host Written Summary","sessionId":"stub1"}' > "$TR"
-
-run_hook() {
-  printf '%s' "$1" |
-    HQ_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$ROOT" HQ_STATE_OVERRIDE="" bash "$HOOK"
-}
-
-# Drive the real wrapper against the real tree, but with a session id that has
-# no project of its own — the production shape of the "chat" sessions.
-SID="nostub-$$"
-rm -f "$ROOT/.claude/state/session-title-$SID" \
-      "$ROOT/.claude/state/session-title-$SID".* 2>/dev/null
-payload="$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"hello","session_id":"%s","transcript_path":"%s"}' "$SID" "$TR")"
-out="$(run_hook "$payload")"
-# The first prompt of a session may carry the model-facing naming nudge
-# (session-title-desktop-nudge.test.sh); what must be absent is a TITLE.
-case "$out" in *sessionTitle*) fail "T6: the wrapper must emit no title for a stub, got '$out'" ;; esac
-[ -f "$ROOT/.claude/state/session-title-$SID.manual" ] &&
-  fail "T6: a stub turn must never mark the session manually renamed"
-[ -f "$ROOT/.claude/state/session-title-$SID.autoname" ] &&
-  fail "T6: a stub turn must not spend the host-autoname free pass"
-ok "T6 the wrapper stays silent and leaves the host's title alone"
-
-printf '%s\n' "$ROOT/personal/projects/widget-overhaul" \
-  > "$ROOT/.claude/state/auto-session-project-$SID"
-mkdir -p "$ROOT/personal/projects/widget-overhaul"
-out="$(run_hook "$payload")"
-case "$out" in *sessionTitle*) ;; *) fail "T7: a resolved project must retake the title, got '$out'" ;; esac
-rm -f "$ROOT/.claude/state/session-title-$SID" \
-      "$ROOT/.claude/state/session-title-$SID".* \
-      "$ROOT/.claude/state/auto-session-project-$SID" 2>/dev/null
-rmdir "$ROOT/personal/projects/widget-overhaul" 2>/dev/null || true
-ok "T7 a resolved project takes the title back"
 
 printf '\nAll %s session-title stub-suppression checks passed.\n' "$n"

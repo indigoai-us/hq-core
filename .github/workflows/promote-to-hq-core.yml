@@ -446,9 +446,9 @@ jobs:
               echo "> [!IMPORTANT]"
               echo "> **On hold: owner go required.** This is a stable release. It opens with the \`hold-release\` label and auto-merge is not armed. Do not merge this PR or tag \`v${INPUT_VERSION}\` until the owner gives an explicit go on the current head. The go is given by removing \`hold-release\`. Each new push re-applies \`hold-release\`, so a go covers only the head it was given on."
               if [ "$INPUT_MODE" = "auto" ]; then
-                echo "> After the go, the release-gate recheck (every six hours) merges this PR once every check on that head passes (run \`recheck-hq-core-release-gate.yml\` with workflow_dispatch to merge sooner)."
+                echo "> After the go, run \`recheck-hq-core-release-gate.yml\` on hq-core-staging with workflow_dispatch. It merges this PR only when every check on that head has passed and \`hold-release\` is gone; if a check is still running it stops without merging, so run it again once the checks finish."
               else
-                echo "> After the go, a person merges this PR by hand: the release gate and its six-hourly recheck cover only \`promote/auto-main\`, not \`release/v*\` branches."
+                echo "> After the go, a person merges this PR by hand: the release gate and its manual recheck cover only \`promote/auto-main\`, not \`release/v*\` branches."
               fi
               echo
             } >> "$BODY_FILE"
@@ -613,9 +613,10 @@ jobs:
           echo "head_sha=${PR_HEAD_SHA}" >> "$GITHUB_OUTPUT"
 
       # Gate the exact target PR head. Auto mode is always a stable release, so
-      # the PR carries hold-release here and the gate exits without merging.
-      # After the owner removes hold-release, the six-hourly recheck merges once
-      # every check on that head has passed.
+      # the PR carries hold-release here and the gate exits at once without
+      # merging or waiting. After the owner removes hold-release, a manual
+      # dispatch of recheck-hq-core-release-gate.yml merges once every check on
+      # that head has passed.
       - name: Gate every check and merge auto-mode release PR
         if: >-
           steps.params.outputs.mode == 'auto' &&

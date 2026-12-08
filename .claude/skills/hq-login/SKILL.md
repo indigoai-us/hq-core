@@ -2,6 +2,10 @@
 name: hq-login
 description: Sign into HQ Cognito, preferring status, refresh, then browser login.
 allowed-tools: Bash(hq:*), Bash(jq:*), Bash(cat:*), Bash(date:*), Bash(test:*), Bash(ls:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /hq-login — HQ Cognito sign-in

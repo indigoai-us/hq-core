@@ -2,6 +2,10 @@
 name: work-broadcast
 description: Draft Slack broadcasts for completed or proposed HQ work.
 allowed-tools: Read, Bash, Write, Edit
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # Work Broadcast

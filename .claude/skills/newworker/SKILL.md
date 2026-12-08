@@ -2,6 +2,9 @@
 name: newworker
 description: Scaffold a new HQ worker with skills, tools, and knowledge.
 allowed-tools: Read, Write, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # New Worker Builder
@@ -116,7 +119,7 @@ instructions: |
 
 ### Registry — Auto-Generated
 
-`core/workers/registry.yaml` is an auto-generated index produced by `hq core generate-workers-registry` (invoked from `.claude/hooks/reindex.sh` on every Stop / PostToolUse-Write). **Do not edit it directly.** Just create the worker.yaml with `worker.id`, `worker.type`, `worker.description` and the registry regenerates automatically. Optional fields the generator picks up: `worker.status` (default "active"), `worker.company`, `worker.team`.
+`core/workers/registry.yaml` is an auto-generated index produced by `hq core generate-workers-registry` (invoked natively by the `reindex` hook on every Stop / PostToolUse-Write). **Do not edit it directly.** Just create the worker.yaml with `worker.id`, `worker.type`, `worker.description` and the registry regenerates automatically. Optional fields the generator picks up: `worker.status` (default "active"), `worker.company`, `worker.team`.
 
 ### Context needs live on the worker
 

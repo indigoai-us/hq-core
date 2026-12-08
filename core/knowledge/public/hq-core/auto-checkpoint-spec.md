@@ -4,7 +4,7 @@ Auto-checkpoint has two layers: (1) a PostToolUse trigger that fires after speci
 
 ## PostToolUse Trigger
 
-The PostToolUse trigger is **advisory**. `.claude/hooks/auto-checkpoint-trigger.sh` detects checkpoint-worthy events and injects `AUTO-CHECKPOINT SUGGESTED`. When it appears, write a lightweight thread file at the next natural pause and continue. Do not interrupt in-flight work. Only the context-threshold and pre-compaction hooks emit the mandatory `AUTO-CHECKPOINT REQUIRED`. Do **NOT** rebuild INDEX, update `recent.md`, run `qmd update`, or write legacy checkpoint files on auto-checkpoints. Commit changes only when they belong to a Git repository. Company knowledge changes are distributed by company vault sync.
+The PostToolUse trigger is **advisory**. The native `auto-checkpoint-trigger` hook (hq-hook PostToolUse; its shell script was retired in US-062) detects checkpoint-worthy events and injects `AUTO-CHECKPOINT SUGGESTED`. When it appears, write a lightweight thread file at the next natural pause and continue. Do not interrupt in-flight work. Only the context-threshold and pre-compaction hooks emit the mandatory `AUTO-CHECKPOINT REQUIRED`. Do **NOT** rebuild INDEX, update `recent.md`, run `qmd update`, or write legacy checkpoint files on auto-checkpoints. Commit changes only when they belong to a Git repository. Company knowledge changes are distributed by company vault sync.
 
 | Tool         | Pattern                                                     | Trigger                   | Gate                    |
 | ------------ | ----------------------------------------------------------- | ------------------------- | ----------------------- |
@@ -31,7 +31,7 @@ Also checkpoint after worker skill completion. Schema: `core/knowledge/public/hq
 Context-threshold checkpoints run in two stages. Both are mandatory checkpoint directives, not user-choice prompts. **When either banner appears**, run `/checkpoint` immediately. Do not ask the user first, and do not continue normal task work until the checkpoint is complete.
 
 1. **50% checkpoint (Stop hook).** `.claude/hooks/context-warning-50.sh` fires after an assistant turn when the transcript size crosses ~50% of the context window. Prints once per session (gated via `workspace/.context-warnings/{session_id}`). This leaves enough context to preserve state and, if the remaining task is large, orchestrate subagents after the checkpoint.
-2. **PreCompact backup.** `.claude/hooks/auto-checkpoint-precompact.sh` fires immediately before autocompact runs (threshold set by `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). Autocompact cannot be blocked in Claude Code or Codex, so the banner tells the next assistant turn to run `/checkpoint` before continuing.
+2. **PreCompact backup.** The native `auto-checkpoint-precompact` hook fires immediately before autocompact runs (threshold set by `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). Autocompact cannot be blocked in Claude Code or Codex, so the banner tells the next assistant turn to run `/checkpoint` before continuing.
 
 **Grok compaction:** Grok Build 1.0.44 removed the hint argument from `/compact`. After `/checkpoint`, run `/compact` with no extra text. Do not use `/compact with a hint`, `/compact [context]`, or `/compact keep …`. Auto-compact still fires from PreCompact; the HQ step is checkpoint first, then a bare `/compact`.
 

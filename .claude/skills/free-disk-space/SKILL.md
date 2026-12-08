@@ -1,7 +1,11 @@
 ---
 name: free-disk-space
-description: Reclaim disk from stale linked worktrees, build dirs, allowlisted dev caches, unreachable HQ git objects, and disabled HQ sync mirrors. Dry-run unless --apply; never deletes full clones, .env, or unpushed work.
+description: "Reclaim disk from stale worktrees, build dirs, allowlisted caches, unreachable HQ git objects, and disabled sync mirrors. Dry-run unless --apply; preserves full clones, .env, and unpushed work."
 allowed-tools: Bash(bash core/scripts/free-disk-space.sh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /free-disk-space

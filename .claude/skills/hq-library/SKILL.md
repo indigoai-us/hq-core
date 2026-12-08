@@ -1,7 +1,11 @@
 ---
 name: hq-library
-description: Find, add, tag, link, fetch or remove images, videos and other media in the company's HQ Asset Library (`hq library`). Use for "find the photo of…", "what assets do we have for…", "add these images to the library", "tag this video", "get a link to the video", "send me the logo file", "remove this from the library", and for Claude using the library through the hosted HQ connector (`hq_library_*` tools) or a bot using a library API key. Not for documents, folder ACLs or sharing vault paths with people (use /hq-files or /hq-share).
+description: "Find, add, tag, link, fetch, or remove media in the company HQ Asset Library (hq library). Use for images, videos, and logos; not for docs or vault ACLs (/hq-files, /hq-share)."
 allowed-tools: Bash(hq:*), Read, Glob, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Library — the company asset library

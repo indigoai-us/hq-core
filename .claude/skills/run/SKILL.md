@@ -2,6 +2,9 @@
 name: run
 description: Run or list HQ workers, preferring isolated Codex subagents when available.
 allowed-tools: Read, Grep, Bash(qmd:*), Bash(grep:*), Bash(ls:*), Bash(git:*), Bash(cat:*), Bash(which:*), Bash(wc:*), Bash(hq:*), Edit, Write, Task, Glob, Bash, WebSearch, WebFetch, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Run - Worker Execution

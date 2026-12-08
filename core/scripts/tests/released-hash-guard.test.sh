@@ -50,9 +50,10 @@ empty="$(text_sha '')"
 # ---------------------------------------------------------------------------
 # A registry tree. make_registry DIR VERSION builds a good one.
 make_cli_pkg() {
-  local root="$1" version="$2"
+  local root="$1" version="$2" engine_version="$3"
   mkdir -p "$root/package/dist/lib/hook-engine"
-  printf '{"name":"@indigoai-us/hq-cli","version":"%s"}\n' "$version" > "$root/package/package.json"
+  printf '{"name":"@indigoai-us/hq-cli","version":"%s","optionalDependencies":{"@indigoai-us/hq-hook-darwin-arm64":"%s","@indigoai-us/hq-hook-linux-arm64":"%s"}}\n' \
+    "$version" "$engine_version" "$engine_version" > "$root/package/package.json"
   cat > "$root/package/dist/lib/hook-engine/coverage.js" <<EOF
 export const GUARD_PINS = [
     { relative: '.claude/hooks/guard.sh', accepted: ['$guard_v1', '$guard_v2'] },
@@ -94,15 +95,15 @@ publish() {
     "$name" "$version" "$tgz" "$(sri "$tgz")" > "$reg/@indigoai-us/$name/$version"
 }
 make_registry() {
-  local reg="$1" version="$2" p
+  local reg="$1" version="$2" engine_version="${3:-$2}" p
   rm -rf "$reg" "$reg.src"
   mkdir -p "$reg.src"
-  make_cli_pkg "$reg.src/cli" "$version"
+  make_cli_pkg "$reg.src/cli" "$version" "$engine_version"
   publish "$reg" hq-cli "$version" "$reg.src/cli"
   cp "$reg/@indigoai-us/hq-cli/$version" "$reg/@indigoai-us/hq-cli/latest"
   for p in darwin-arm64 linux-arm64; do
     make_engine_pkg "$reg.src/$p" "$p"
-    publish "$reg" "hq-hook-$p" "$version" "$reg.src/$p"
+    publish "$reg" "hq-hook-$p" "$engine_version" "$reg.src/$p"
   done
 }
 
@@ -139,7 +140,18 @@ grep -qxF "core/scripts/retired-json.sh" "$released/missing-allowed" && ok "fetc
 grep -qxF ".claude/hooks/guard.sh" "$released/missing-allowed" && not_ok "fetch does not mark a pin without missing: 'allowed' as accepted missing" || ok "fetch does not mark a pin without missing: 'allowed' as accepted missing"
 grep -qxF "core/scripts/not-a-path.txt" "$released/missing-allowed" && not_ok "fetch keeps only script paths in missing-allowed" || ok "fetch keeps only script paths in missing-allowed"
 
+make_registry "$reg" 1.2.3 1.2.2
+fetch_expect "a CLI release reusing the previous engine version" 0 "$reg"
+fetch_expect "an explicit CLI version reusing the previous engine version" 0 "$reg" --version 1.2.3
+make_registry "$reg" 1.2.3 '^1.2.2'
+fetch_expect "an engine dependency range fails closed" 2 "$reg"
+make_registry "$reg" 1.2.3
+printf '{"name":"@indigoai-us/hq-cli","version":"1.2.3"}\n' > "$reg.src/cli/package/package.json"
+publish "$reg" hq-cli 1.2.3 "$reg.src/cli"
+fetch_expect "a missing engine dependency fails closed" 2 "$reg"
+
 # --- fetch: every failure is exit 2 ------------------------------------------
+make_registry "$reg" 1.2.3
 fetch_expect "an explicit stable --version" 0 "$reg" --version 1.2.3
 fetch_expect "a version the registry does not have fails" 2 "$reg" --version 9.9.9
 fetch_expect "a prerelease --version fails" 2 "$reg" --version 1.2.3-beta.1

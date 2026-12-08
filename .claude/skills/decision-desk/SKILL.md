@@ -1,11 +1,21 @@
 ---
 name: decision-desk
-description: The owner's decision desk for one /super-conductor link. It opens one picker per queued decision, writes the answer back to the link's decision queue, and does nothing else. Use when the user says "/decision-desk <link>", "open the decision desk", or "ask me the conductor's decisions here".
+description: "Owner decision desk for a /super-conductor link: opens one picker per queued decision and writes answers back. Triggers: '/decision-desk <link>', 'open the decision desk'."
 allowed-tools: Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(bash core/scripts/decision-queue.sh:*), Bash(hq decide:*), Bash(hq monitor:*), Bash(hq runners link send:*), Bash(bash core/scripts/hq-session.sh:*), Bash(cat:*), Bash(ls:*), Read, AskUserQuestion, PushNotification, mcp__ccd_session_mgmt__set_session_title, mcp__ccd_session_mgmt__send_message
 argument-hint: "<link>"
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,hq-cli"
 ---
 
 # /decision-desk — the only session that asks the owner
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt`, `PushNotification`, and `hq monitor` targeting a Claude session) paired with a `/super-conductor` link. It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/decision-desk` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 **Input:** $ARGUMENTS
 

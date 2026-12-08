@@ -27,7 +27,7 @@ comment is removed too. -->
 - Check the PR out in your own worktree under the HQ workspace (hooks block
   edits in worktrees placed under `repos/`):
   `unset GH_TOKEN GITHUB_TOKEN`, then
-  `git -C {repo_path} fetch origin pull/{pr_number}/head:qa/{slug} && git -C {repo_path} worktree add {hq_root}/workspace/worktrees/{repo_name}/qa-{slug} qa/{slug}`
+  `git -C {repo_path} fetch origin pull/{pr_number}/head:qa/{slug} && bash {hq_root}/core/scripts/worktree-backend.sh add --repo {repo_path} --path {hq_root}/workspace/worktrees/{repo_name}/qa-{slug} --branch qa/{slug}`
 - Read the company's UI rules: the policies under `companies/{company}/policies/`
   whose names mention UI, design or product. A violation is a finding.
 - Run the app or the repo's UI test harness and walk every done criterion.

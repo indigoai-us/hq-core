@@ -18,7 +18,6 @@ seed:
   - skills/.gitkeep
   - sources/meetings/source.yaml
   - workspace/.gitignore
-  - workspace/index.jsonl
   - workspace/sessions/.gitkeep
 
 # These files and placeholders are only for a local /newcompany scaffold.

@@ -86,4 +86,36 @@ else
   pass "CRLF dirty status exits 2 (caller must clean first)"
 fi
 
+# Regression (feedback 4536b55b): when committed blobs still store CRLF, the
+# script exits 2 and must leave the real index exactly as it was. An earlier
+# version ran `git add --renormalize .` on the real index first, so exit 2
+# left every renormalized file staged and autosave stopped committing them.
+HQ2="$TMP/hq-crlf-blobs"
+mkdir -p "$HQ2/core"
+git -C "$HQ2" init -q
+git -C "$HQ2" config user.email "test@example.com"
+git -C "$HQ2" config user.name "test"
+git -C "$HQ2" config core.autocrlf false
+echo "version: 1" >"$HQ2/core/core.yaml"
+printf 'one\r\ntwo\r\n' >"$HQ2/core/a.md"
+printf 'three\r\nfour\r\n' >"$HQ2/core/b.md"
+git -C "$HQ2" add -A
+git -C "$HQ2" commit -q -m "crlf blobs, no attributes"
+printf '* text=auto eol=lf\n' >"$HQ2/.gitattributes"
+git -C "$HQ2" add .gitattributes
+git -C "$HQ2" commit -q -m "add eol=lf"
+# Precondition: status is clean, so the script reaches the renormalize step.
+git -C "$HQ2" diff --quiet && git -C "$HQ2" diff --cached --quiet \
+  || fail "fixture precondition: CRLF-blob tree should report a clean status"
+index_before="$(git -C "$HQ2" ls-files -s | shasum | cut -d' ' -f1)"
+code=0
+bash "$SCRIPT" "$HQ2" >/dev/null 2>&1 || code=$?
+[ "$code" = "2" ] || fail "expected exit 2 when committed blobs store CRLF, got $code"
+git -C "$HQ2" diff --cached --quiet || fail "exit 2 left files staged in the real index: $(git -C "$HQ2" diff --cached --name-only | tr '\n' ' ')"
+index_after="$(git -C "$HQ2" ls-files -s | shasum | cut -d' ' -f1)"
+[ "$index_before" = "$index_after" ] || fail "real index entries changed on exit 2"
+leftover="$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'normalize-eol-lf-index.*' -newer "$HQ2/.gitattributes" 2>/dev/null | head -1)"
+[ -z "$leftover" ] || fail "temporary index left behind: $leftover"
+pass "CRLF blobs exit 2 without staging anything in the real index"
+
 echo "ALL PASS"

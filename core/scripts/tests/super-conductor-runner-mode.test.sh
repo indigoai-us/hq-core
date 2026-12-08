@@ -27,11 +27,11 @@ section() {
 }
 
 # --- super-conductor: resolver and Runner mode section ---
-grep -Fq 'Bash(sh core/scripts/conduct-runner-resolve.sh:*)' "$SC" \
+grep -Fq 'Bash(hq core conduct-runner-resolve:*)' "$SC" \
   || bad "super-conductor allowed-tools lacks the shared resolver"
 RM="$(section "$SC" '## Runner mode')"
 [ -n "$RM" ] || bad "super-conductor has no '## Runner mode' section"
-grep -Fq 'sh core/scripts/conduct-runner-resolve.sh --session-id' <<< "$RM" \
+grep -Fq 'hq core conduct-runner-resolve --session-id' <<< "$RM" \
   || bad "Runner mode does not call the shared resolver"
 grep -Fq 'once at the start of every wakeup' <<< "$RM" || bad "Runner mode must resolve once per wakeup"
 grep -Fq 'hq runners link list' <<< "$RM" || bad "default mode must read hq runners link list"
@@ -125,7 +125,7 @@ for cmd in 'hq runners link list' 'hq runners link read' 'hq runners link send' 
 done
 
 # --- overnight ---
-grep -Fq 'sh core/scripts/conduct-runner-resolve.sh --session-id' "$ON" \
+grep -Fq 'hq core conduct-runner-resolve --session-id' "$ON" \
   || bad "overnight must resolve the runner with the shared resolver"
 OADV="$(section "$ON" '### Advanced mode (conduct.runner runner)')"
 [ -n "$OADV" ] || bad "overnight has no advanced-mode heading"

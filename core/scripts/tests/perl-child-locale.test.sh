@@ -203,9 +203,6 @@ hq_perl_spawn_argv 'alarm shift; exec {\$ARGV[0]} @ARGV'
   extracted "conduct-lanes-session-start.sh run_bounded" \
     .claude/hooks/conduct-lanes-session-start.sh run_bounded .claude/hooks/conduct-lanes-session-start.fn.sh \
     "run_bounded @SECS@ @CMD@"
-  extracted "lanes-senior-monitor-stop-gate.sh run_hq_with_timeout" \
-    .claude/hooks/lanes-senior-monitor-stop-gate.sh run_hq_with_timeout .claude/hooks/lanes-senior-monitor-stop-gate.fn.sh \
-    "run_hq_with_timeout @SECS@ '$TMP/deadline-marker' @CMD@"
   extracted "anywhere-vm-test.sh run_bounded" \
     core/scripts/anywhere-vm-test.sh run_bounded core/scripts/anywhere-vm-test.fn.sh \
     "run_bounded @SECS@ @CMD@"

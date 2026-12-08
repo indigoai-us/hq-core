@@ -24,6 +24,23 @@ before that use the original `hq lanes` spelling for the same subcommands.
   existence checks) with `file:line`. For manual upgrades, run `--check` and
   then `--apply` before deleting retired scripts.
 
+- No action needed for companies without a feature map. `/brainstorm`, `/prd`
+  and `/deep-plan` now search a company's feature map before asking questions
+  and write feature records when a PRD is created, and `/handoff` lists the
+  feature records a session touched. All of it runs only when
+  `companies/<co>/feature-map/features/` exists. hq-core ships no `.hqinclude`
+  file and `/update-hq` never edits one, so an install that syncs through an
+  `.hqinclude` allowlist and keeps a feature map or a resource registry adds
+  these lines by hand, under its per-company block:
+
+  ```
+  # Feature map and resource registry records, shared with the company.
+  companies/*/feature-map/
+  companies/*/feature-map/**
+  companies/*/registry/
+  companies/*/registry/**
+  ```
+
 ## Release: v16.0.55-beta.1
 
 - No action needed. After a PR opens (a raw `gh pr create` or

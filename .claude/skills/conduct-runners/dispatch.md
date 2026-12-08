@@ -119,10 +119,11 @@ blocked by retired, superseded, or pending-question state; run them in
    set, for every `/conduct` lane. A user flag overrides the matching session
    pin. When neither a `conduct_child_account` pin nor a user `--account` flag
    is set, pass `--account auto` so hq-cli picks the account with the most room
-   from the shared pool. Add the placement flag (`--outpost <id>`, with the
-   lane's `--company` for a company Outpost, `--placement auto`, or
-   `--placement local`) chosen under
-   `core/policies/hq-lane-outpost-choice.md`; never pick an Outpost silently.
+   from the shared pool. Add the placement flag (`--outpost <id>` for a
+   personal Outpost, `--placement auto`, or `--placement local`) chosen under
+   `core/policies/hq-lane-outpost-choice.md`; never pick an Outpost silently
+   and never offer a company Outpost for a lane (Auto can still reach a
+   lane-ready company Outpost until an hq-cli fix; see the policy's rule 8).
    A repeated create for the same worker and senior continues its prior lane
    thread. If the lane is live, send follow-up work with
    `hq runners message <lane> --text <instruction>`.

@@ -1,8 +1,11 @@
 ---
 name: grilling
-description: Shared interview engine for /brainstorm, /prd, and grill-me. Asks only the open frontier of a question set, looks up facts instead of asking them, and returns a question count. Engine only; not invoked on its own.
+description: "Shared interview engine for /brainstorm, /prd, and /grill-me. Asks only open frontier questions, looks up facts first, and returns question count. Engine only; not invoked directly."
 user-invocable: false
 allowed-tools: Read, Grep, Glob, AskUserQuestion, Task, Bash(bash .claude/skills/grilling/frontier.sh:*), Bash(bash .claude/skills/_shared/journal.sh:*), Bash
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Grilling Engine

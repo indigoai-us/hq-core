@@ -2,6 +2,10 @@
 name: team-access
 description: "Set, change, or repair members' default read/write access to company vault folders, and find rules that lock members out."
 allowed-tools: Bash(hq:*), Bash(jq:*), Bash(awk:*), Bash(test:*), Bash(mkdir:*), Bash(printf:*), Read, Write, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /team-access — Member access baseline for a company vault

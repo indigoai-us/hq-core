@@ -2,6 +2,9 @@
 name: finish-estimate
 description: Mark a pending time estimate complete with actual duration.
 allowed-tools: Bash, Read, Edit
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /finish-estimate - Record Actual Time

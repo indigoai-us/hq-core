@@ -538,7 +538,7 @@ rule that re-appears the first time its condition is met in each turn it applies
 **Compaction resets the ledgers.** The injected `<policy-reminder>` text lives
 in the conversation turns, so when autocompact condenses older turns that text
 is dropped from context. A PreCompact hook
-([`purge-policy-ledger-precompact.sh`](../../../../.claude/hooks/purge-policy-ledger-precompact.sh))
+(the native `purge-policy-ledger-precompact` hook)
 deletes the current session's ledgers just before the compaction, so the next
 event re-injects the **entire** SessionStart baseline and every once-per-session
 policy — the guardrails come back exactly as at session start, rather than

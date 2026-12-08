@@ -2,6 +2,10 @@
 name: create-skill
 description: "Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills."
 allowed-tools: Bash(hq:*), Read, Write, Edit
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # Create a company skill

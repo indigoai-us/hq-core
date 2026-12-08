@@ -2,6 +2,9 @@
 name: cleanup
 description: Audit and clean HQ structures, indexes, and stale content.
 allowed-tools: Task, Read, Glob, Grep, Bash, Write, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /cleanup - HQ Maintenance
@@ -129,7 +132,7 @@ git status --short
    case "$knowledge_path" in
      companies/*/knowledge) continue ;;  # company knowledge is never a Git repository
    esac
-   [ -d "$knowledge_path/.git" ] || continue
+   git -C "$knowledge_path" rev-parse --git-dir >/dev/null 2>&1 || continue
      repo_dir=$(cd "$knowledge_path" && git rev-parse --show-toplevel 2>/dev/null) || continue
      dirty=$(cd "$repo_dir" && git status --porcelain)
      [ -z "$dirty" ] && continue
@@ -237,10 +240,11 @@ done
 **With --fix**: Create qmd collection for each missing company. If an `hq-*` sub-collection is missing, recreate just that one with its targeted `qmd collection add` — the exact operations `core/scripts/setup.sh` performs, without running the full installer (which can replace the globally installed qmd, rewrite the PATH snapshot in `.claude/settings.json`, and prompt to install content packs):
 
 ```bash
-qmd collection add "$REPO_ROOT/.claude"  --name hq-infra     --mask "**/*.{md,yaml,yml,json,sh}"
-qmd collection add "$REPO_ROOT/workers"  --name hq-workers   --mask "**/*.{md,yaml,yml,json}"
-qmd collection add "$REPO_ROOT/knowledge" --name hq-knowledge --mask "**/*.{md,yaml,yml}"
-qmd collection add "$REPO_ROOT/projects" --name hq-projects  --mask "**/*.{md,json}"
+# Replace <hq-root> with the literal absolute HQ root path:
+qmd collection add <hq-root>/.claude   --name hq-infra     --mask "**/*.{md,yaml,yml,json,sh}"
+qmd collection add <hq-root>/workers   --name hq-workers   --mask "**/*.{md,yaml,yml,json}"
+qmd collection add <hq-root>/knowledge --name hq-knowledge --mask "**/*.{md,yaml,yml}"
+qmd collection add <hq-root>/projects  --name hq-projects  --mask "**/*.{md,json}"
 ```
 
 ---

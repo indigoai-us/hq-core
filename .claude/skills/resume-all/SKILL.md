@@ -2,9 +2,19 @@
 name: resume-all
 description: "Relaunch every session from a /handoff-all batch as a new Claude Code desktop session running its /resumework command. Triggers: \"resume all sessions\", \"bring back the handed-off sessions\"."
 allowed-tools: Bash, Read, AskUserQuestion, mcp__ccd_session_mgmt__start_session, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_session_mgmt__get_session
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt). Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt"
 ---
 
 # Resume All Sessions
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt__start_session`) to launch new desktop sessions for a `/handoff-all` batch. It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/resume-all` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 Start one new desktop session per thread recorded by a `/handoff-all` batch.
 Each new session runs that thread's `/resumework <thread-id>`. Only batch

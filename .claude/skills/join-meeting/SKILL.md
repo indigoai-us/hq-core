@@ -2,6 +2,10 @@
 name: join-meeting
 description: Ride a live meeting transcript in this session. Pick a live meeting or invite the bot with a join link, stay bound until it ends, then save the transcript.
 allowed-tools: Bash(bash core/scripts/meeting-tail.sh:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq meetings live:*), Bash(hq meetings transcript:*), Read, Write(workspace/executive/meetings/**), AskUserQuestion, Monitor
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /join-meeting: ride a live meeting from this session
@@ -141,12 +145,18 @@ exiting), wait a few seconds and start it once more; if it is refused again,
 stop the old monitor with TaskStop first. While a watcher runs, `step` for
 the same meeting is refused.
 
-Without a Monitor tool (for example in Codex), ride in the foreground
-instead, repeating:
+Without a `Monitor` tool (Codex CLI, Grok Build, and Google Antigravity —
+where Claude's `Monitor` and `TaskStop` tools are unavailable), ride in the
+foreground instead, repeating:
 
 ```bash
 bash core/scripts/meeting-tail.sh step <meeting id> --wait 120 --interval 15
 ```
+
+Do not use Antigravity's built-in scheduling or workflow tools for polling
+(they are blocked by HQ's Antigravity hook guard). When `AskUserQuestion` is
+unavailable, use `ask_question` in Antigravity or a numbered plain-text picker
+in Codex/Grok.
 
 `step` returns the lines finalized since the last read (`lines`, `new`), plus
 `status`, `ended` and `partial`. It returns early when new lines arrive and
@@ -216,8 +226,9 @@ leave`:
 bash core/scripts/meeting-tail.sh unbind
 ```
 
-Then stop the monitor with TaskStop. A watcher that is still running sees
-the binding is gone on its next poll and stops by itself. This releases the session's binding only. The bot stays in the call and the
+Then stop the monitor with `TaskStop` (Claude Code only; in Codex CLI, Grok
+Build, and Google Antigravity, `unbind` alone is enough). A watcher that is
+still running sees the binding is gone on its next poll and stops by itself. This releases the session's binding only. The bot stays in the call and the
 cursor stays where it is, so `/join-meeting` can pick the meeting up again
 later without replaying old lines. If the user wants the final transcript
 saved now anyway, run `bash core/scripts/meeting-tail.sh finalize <id>`.

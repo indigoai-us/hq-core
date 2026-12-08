@@ -175,7 +175,7 @@ anything unclassified. An empty slot renders as nothing.
 Company leads the text because it is the top-level filter, and because sidebar
 groups are user-curated and frequently absent — the title cannot rely on them.
 
-The grammar is also the ownership signal. `.claude/hooks/session-title.sh`
+The grammar is also the ownership signal. The native `session-title` hook
 decides whether a title is HQ's or a human rename, and a title set via
 `set_session_title` is by design absent from both of HQ's ledgers. Ownership is
 tested by grammar match (`hq_title_grammar`): a SHOUTCASE company token before

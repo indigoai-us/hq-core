@@ -2,6 +2,9 @@
 name: investigate
 description: "Root-cause debugging before any fix: scope lock, hypothesis testing, debug report. Triggers: \"debug this\", \"why is this broken\"."
 allowed-tools: Read, Grep, Glob, Write, Bash(git:*), Bash(qmd:*), Bash(hq core resolve-company:*), Bash(hq core work-mesh-bind-trusted:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Iron Law Debugging

@@ -5,8 +5,9 @@ when: outpost || outposts
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: soft
 tier: 2
-version: 1
+version: 2
 created: 2026-11-20
+updated: 2026-12-06
 public: true
 ---
 
@@ -63,8 +64,11 @@ has been tested end to end on a company Outpost yet:
 | Morning summary of open pull requests and failing checks | GitHub usable and shared with the company. Not yet tested end to end on a company Outpost |
 | Weekly digest of new and changed files in the company vault | File sync on. Not yet tested end to end on a company Outpost |
 
-Starting a lane on an Outpost is a separate choice: follow
-`core/policies/hq-lane-outpost-choice.md`.
+A company Outpost is a job runner. Suggest only scheduled jobs for it, never
+sessions, lanes or Remote Control work. Running sessions and lanes on a
+personal Outpost is a separate choice: follow
+`core/policies/hq-lane-outpost-choice.md`. When the user asks to run work "on
+the Outpost", that rule applies, and this one does not.
 
 Keep company isolation: use only the active company's sessions, files, apps and
 Outpost. Never propose a job that reads another company's data.

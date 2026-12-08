@@ -2,6 +2,9 @@
 name: track-estimate
 description: Manually log a time estimate.
 allowed-tools: Bash, Read, Edit
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /track-estimate - Manual Estimate Capture

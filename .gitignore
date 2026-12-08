@@ -18,6 +18,7 @@ tokens/
 # the handoff finalizer's sensitive-path list (feedback_87abfe55).
 core/settings/**/*.json
 !core/settings/pure-ralph.json
+!core/settings/runtime-builtin-collisions.json
 core/settings/**/*.env
 core/settings/**/*.env.*
 core/settings/secrets/

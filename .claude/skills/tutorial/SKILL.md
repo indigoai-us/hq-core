@@ -2,6 +2,10 @@
 name: tutorial
 description: Run hands-on HQ workflow lessons.
 allowed-tools: Read, Glob, Grep, Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Grok Build 1.0.77+, /tutorial collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_collisions: "grok:tutorial"
 ---
 
 # Tutorial — Learn HQ by Doing

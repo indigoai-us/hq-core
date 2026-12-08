@@ -13,6 +13,11 @@ pass() { echo "  ok: $*"; }
 fail() { echo "FAIL: $*" >&2; FAIL=1; }
 
 [ -x "$CHECK" ] || { echo "FAIL: shrink-check.sh missing or not executable" >&2; exit 1; }
+# shrink-check.sh forwards to `hq deploy shrink-check` (hq-cli 5.345.311 or later).
+bash "$ROOT/core/scripts/hq-cli-floor-check.sh" deploy-shrink-guard.test.sh 5.345.311 >/dev/null 2>&1
+floor_rc=$?
+[ "$floor_rc" -ne 127 ] || { echo "SKIP: needs hq-cli 5.345.311 or later on PATH (shrink-check runs in the CLI)"; exit 0; }
+[ "$floor_rc" -eq 0 ] || { echo "FAIL: hq-cli version check failed (exit $floor_rc)" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq is required" >&2; exit 1; }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/deploy-shrink-test.XXXXXX")"

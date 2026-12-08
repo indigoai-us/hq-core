@@ -357,67 +357,7 @@ check_eq "kill switch spawns nothing" "$(runs)" "0"
 check_eq "kill switch writes no capability cache" "$(cap_files)" "0"
 rm -f "$EMPTY_ROOT/personal/settings/fingerprint.yaml"
 
-# 8. End-to-end autosave commit in a throwaway HQ root.
-HQ="$TMP_PARENT/hq"
-mkdir -p "$HQ/.claude/hooks" "$HQ/core/scripts/lib"
-cp "$SRC_ROOT/.claude/hooks/hq-autocommit.sh" "$HQ/.claude/hooks/hq-autocommit.sh"
-cp "$LIB" "$HQ/core/scripts/lib/fingerprint.sh"
-cp "$SRC_ROOT/core/scripts/lib/hq-cli-floor.sh" "$HQ/core/scripts/lib/hq-cli-floor.sh"
-printf '/workspace/sessions/\n' >"$HQ/.gitignore"
-printf 'hqVersion: "test"\n' >"$HQ/core/core.yaml"
-git -C "$HQ" init -q
-git -C "$HQ" config user.email "fingerprint-test@example.com"
-git -C "$HQ" config user.name "Fingerprint Test"
-git -C "$HQ" add -A
-git -C "$HQ" commit -q -m init
-
-autosave() { # bin file sid
-  local payload
-  printf '%s\n' "$RANDOM" >"$HQ/$2"
-  payload="$(jq -cn --arg path "$HQ/$2" '{tool_name:"Edit",tool_input:{file_path:$path},session_id:"fp-test"}')"
-  printf '%s' "$payload" | (cd "$HQ" && HQ_AUTOCOMMIT_STRICT=1 HQ_SESSION_ID="$3" HQ_FINGERPRINT_BIN="$1" CLAUDE_PROJECT_DIR="$HQ" bash .claude/hooks/hq-autocommit.sh)
-}
-
-# Autosave commits carry no HQ-Fingerprint trailer and never start the
-# builder: a fingerprint marks work a session produced, never the session
-# saving itself. Each case below would have produced a trailer under the
-# earlier behavior.
-rm -f "$COUNT_FILE"
-autosave "$STUBS/hq-value" notes.md fp-autosave
-check_eq "autosave commit message is the autosave subject" "$(git -C "$HQ" log -1 --format=%s)" "autosave(hq): notes.md"
-check_eq "autosave commit with a session and a working hq carries no HQ-Fingerprint trailer" \
-  "$(git -C "$HQ" log -1 --format=%B)" "autosave(hq): notes.md"
-
-autosave "$STUBS/hq-null" notes-null.md fp-autosave-null
-check_eq "autosave with a null fingerprint keeps the old message byte for byte" \
-  "$(git -C "$HQ" log -1 --format=%B)" "autosave(hq): notes-null.md"
-
-# Repeated autosaves in one session never run the builder.
-rm -f "$COUNT_FILE"
-autosave "$STUBS/hq-count" notes-a.md fp-autosave-repeat
-autosave "$STUBS/hq-count" notes-b.md fp-autosave-repeat
-autosave "$STUBS/hq-count" notes-c.md fp-autosave-repeat
-check_eq "three autosaves in one session run the builder zero times" "$(runs)" "0"
-check_eq "a repeated autosave commit carries no trailer" \
-  "$(git -C "$HQ" log -1 --format=%B)" "autosave(hq): notes-c.md"
-
-# Real-CLI-shape autosaves: hq on PATH (no HQ_FINGERPRINT_BIN) that boots
-# slowly and lacks the command. No autosave boots it.
-rm -rf "$CAP_CACHE_DIR"; rm -f "$COUNT_FILE"
-slow_unknown 202605010000
-PATH="$SLOW/bin:$PATH" autosave "" notes-slow-1.md fp-autosave-slow
-PATH="$SLOW/bin:$PATH" autosave "" notes-slow-2.md fp-autosave-slow
-PATH="$SLOW/bin:$PATH" autosave "" notes-slow-3.md fp-autosave-slow-next
-check_eq "autosaves never boot the hq on PATH" "$(runs)" "0"
-check_eq "autosave with an hq on PATH keeps the old message" \
-  "$(git -C "$HQ" log -1 --format=%B)" "autosave(hq): notes-slow-3.md"
-check_eq "autosaves write no capability cache" "$(cap_files)" "0"
-
-# No session id: the old message and no builder run.
-rm -f "$COUNT_FILE"
-autosave "$STUBS/hq-count" notes-nosid.md ""
-check_eq "autosave without a session id keeps the old message" \
-  "$(git -C "$HQ" log -1 --format=%B)|$(runs)" "autosave(hq): notes-nosid.md|0"
+# 8. hq-autocommit.sh retired to native hq-hook (US-027).
 
 echo "fingerprint-explicit-trailer: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

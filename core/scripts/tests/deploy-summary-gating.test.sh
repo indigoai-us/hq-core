@@ -38,6 +38,11 @@ make_fixture() {
     "$case_dir/.claude/skills/deploy/scripts" "$case_dir/bin" \
     "$case_dir/build" "$case_dir/companies" "$case_dir/pages" "$case_dir/tmp"
   cp "$SRC" "$case_dir/.claude/skills/project-summary/scripts/deploy-summary.sh"
+  : > "$case_dir/.claude/CLAUDE.md"   # HQ-root marker (core/ is made below)
+  # deploy-summary.sh checks the hq-cli version with core/scripts/hq-cli-floor-check.sh.
+  mkdir -p "$case_dir/core/scripts/lib"
+  cp "$ROOT/core/scripts/hq-cli-floor-check.sh" "$case_dir/core/scripts/"
+  cp "$ROOT/core/scripts/lib/hq-cli-floor.sh" "$case_dir/core/scripts/lib/"
   printf '<!doctype html>\n' > "$case_dir/build/index.html"
   printf 'companies:\n  acme:\n    cloud_uid: cmp_acme\n' > "$case_dir/companies/manifest.yaml"
   : > "$case_dir/calls"
@@ -111,6 +116,7 @@ EOF
   cat > "$case_dir/bin/hq" <<'EOF'
 #!/usr/bin/env bash
 set -uo pipefail
+if [ "${1:-}" = --version ]; then printf '%s\n' "${MOCK_HQ_VERSION:-5.345.311}"; exit 0; fi
 [ "${1:-}" = deploy ] || { echo "unexpected hq command: $*" >&2; exit 9; }
 shift
 printf '%s\n' "$*" >> "$MOCK_DIR/hq-argv"
@@ -194,7 +200,7 @@ run_case() {
   [ -d "$case_dir" ] || make_fixture "$case_dir"
   set +e
   out="$(env PATH="$case_dir/bin:$PATH" MOCK_DIR="$case_dir" PUT_STATUS=204 PASSWORD_STATUS=200 \
-    HQ_DEPLOY_API='http://api.test' HQ_DEPLOY_GATE_ATTEMPTS=3 HQ_DEPLOY_GATE_SLEEP_SECS=0 HOME="$case_dir" TMPDIR="$case_dir/tmp" "$@" \
+    HQ_DEPLOY_API='https://api.test' HQ_DEPLOY_GATE_ATTEMPTS=3 HQ_DEPLOY_GATE_SLEEP_SECS=0 HOME="$case_dir" TMPDIR="$case_dir/tmp" "$@" \
     bash "$case_dir/.claude/skills/project-summary/scripts/deploy-summary.sh" \
     "$case_dir/build" summary ${CASE_CO-acme} 2>&1)"
   code=$?
@@ -282,6 +288,13 @@ printf '%s' "$CASE_OUT" | grep >/dev/null 'ERR: hq_cli_missing' || fail "missing
 assert_no_upload "$CASE_DIR"; assert_no_mode
 pass "no hq CLI -> no deploy"
 
+echo "[2d] an hq-cli older than 5.345.311 fails before any call"
+run_case old-hq 1 MOCK_HQ_VERSION=5.345.310
+printf '%s' "$CASE_OUT" | grep >/dev/null 'ERR: hq_cli_too_old' || fail "older hq did not fail closed: $CASE_OUT"
+[ ! -s "$CASE_DIR/calls" ] || fail "hq deploy was called with an older hq-cli: $(cat "$CASE_DIR/calls")"
+assert_no_upload "$CASE_DIR"; assert_no_mode
+pass "older hq CLI -> no deploy"
+
 echo "[3] a failed list fails closed: no create, no upload"
 make_fixture "$TMP/list-fail"
 printf '%s\n' '{"apps":[],"nextCursor":"cur2"}' > "$TMP/list-fail/pages/first.json"
@@ -312,10 +325,10 @@ hq_calls="$(grep -c . "$CASE_DIR/hq-calls")"
 for sub in list create inspect access access-get upload; do
   grep -q "^$sub " "$CASE_DIR/hq-calls" || fail "no hq deploy $sub call: $(cat "$CASE_DIR/hq-calls")"
 done
-bad_hq="$(grep -v ' company=acme personal=0 api=http://api.test ' "$CASE_DIR/hq-calls" || true)"
+bad_hq="$(grep -v ' company=acme personal=0 api=https://api.test ' "$CASE_DIR/hq-calls" || true)"
 [ -z "$bad_hq" ] || fail "hq deploy calls without --company acme on the resolved API: $bad_hq"
 grep -q '^access company=acme .* json=1 yes=1$' "$CASE_DIR/hq-calls" || fail "the gate write did not pass --json --yes: $(cat "$CASE_DIR/hq-calls")"
-pass "all $hq_calls hq deploy calls name acme on http://api.test; no direct API call"
+pass "all $hq_calls hq deploy calls name acme on https://api.test; no direct API call"
 
 echo "[4c] company slug with no cloud_uid fails closed before any API call"
 make_fixture "$TMP/no-uid"
@@ -342,7 +355,7 @@ printf '%s' "$CASE_OUT" | grep >/dev/null '^PASSWORD=test-password$' || fail "pe
 assert_before "$CASE_DIR" 'HQ list summary' 'HQ create summary'
 assert_before "$CASE_DIR" 'HQ password-gate app-1' 'HQ upload summary'
 assert_before "$CASE_DIR" 'HQ inspect app-1' 'HQ upload summary'
-bad_hq="$(grep -v ' company= personal=1 api=http://api.test ' "$CASE_DIR/hq-calls" || true)"
+bad_hq="$(grep -v ' company= personal=1 api=https://api.test ' "$CASE_DIR/hq-calls" || true)"
 [ -z "$bad_hq" ] || fail "personal hq deploy calls without --personal (or with a company): $bad_hq"
 grep -q '^access' "$CASE_DIR/hq-calls" && fail "a personal deck set a company gate"
 [ "$(cat "$CASE_DIR/password-seen")" = test-password ] || fail "the CLI did not get the password through --password-file"

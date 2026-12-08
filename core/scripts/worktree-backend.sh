@@ -3,12 +3,21 @@
 # worktree-backend.sh — the one place HQ creates and removes code-repo worktrees.
 #
 # Backend selection (first match wins):
-#   1. HQ_WORKTREE_BACKEND env var            (git | twig)
+#   1. HQ_WORKTREE_BACKEND env var            (git | cow | twig)
 #   2. personal/settings/worktrees.yaml       worktrees.backend
 #   3. core/settings/worktrees.yaml           worktrees.backend   (ships: git)
 #   4. git
 #
 # With backend=git this runs plain `git worktree add`, exactly as before.
+#
+# With backend=cow (or the older name twig) it first uses `hq-hook worktree new`,
+# HQ's own copy-on-write worktree command (a fork of git-twig shipped inside the
+# hq-hook binary from hq-cli). It clones the source checkout with APFS clonefile
+# or a Linux reflink, lets Git write only the files that would change bytes on
+# checkout (eol=crlf, filters) or that differ from the requested base, verifies
+# the result, and falls back to stock `git worktree add` by itself when CoW is
+# not possible. When the installed hq-hook has no `worktree` command, this
+# script tries git-twig as described below, then plain git.
 #
 # With backend=twig it uses `git twig new` (https://twig.leostera.dev) when twig
 # is installed and the platform is macOS or Linux, so new worktrees are made with
@@ -35,7 +44,7 @@
 # `remove` always uses `git worktree remove`. worktree-gc.sh, free-disk-space.sh,
 # worktree-preserve.sh and /clean-worktree need no twig awareness.
 #
-# Soak log: when the effective backend is twig, every `add` appends one JSON line
+# Soak log: when the effective backend is cow or twig, every `add` appends one JSON line
 # to workspace/reports/twig-soak/events.jsonl (repo, path, mode, duration, disk
 # delta, fallback reason, error). twig-soak-summary.sh turns it into a daily
 # report. Logging failures never fail worktree creation.
@@ -201,6 +210,61 @@ wb_mark_stock() {
   mkdir -p "$cache" 2>/dev/null && : > "$cache/$(printf '%s' "$top" | cksum | cut -d' ' -f1)" 2>/dev/null || true
 }
 
+# wb_cow_bin — print an hq-hook binary that has the `worktree` command, or
+# nothing. When HQ_HOOK_BIN is set, only that path is considered (set it to a
+# path that does not exist to turn the cow command off). stdin is closed for
+# the probe: an older hq-hook without the command reads stdin before exiting.
+wb_cow_bin() {
+  local c candidates
+  if [ -n "${HQ_HOOK_BIN:-}" ]; then
+    candidates="$HQ_HOOK_BIN"
+  else
+    candidates="$HOME/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook
+$HOME/.hq/bin/hq-hook/stable/hq-hook
+$(command -v hq-hook 2>/dev/null || true)"
+  fi
+  while IFS= read -r c; do
+    [ -n "$c" ] && [ -x "$c" ] || continue
+    "$c" worktree --version </dev/null >/dev/null 2>&1 && { printf '%s\n' "$c"; return 0; }
+  done <<EOF
+$candidates
+EOF
+  return 0
+}
+
+# wb_json_field <json> <key> — print a string or number field from one JSON line.
+# Only feeds the soak log; a value cut short at a comma or quote is acceptable.
+wb_json_field() {
+  local v
+  v="$(printf '%s' "$1" | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([^\",}]*\).*/\1/p" | head -1)"
+  [ "$v" = null ] && v=""
+  printf '%s' "$v"
+}
+
+# wb_cow_add <bin> <repo> <path> — run hq-hook worktree new for $MODE. Sets
+# COW_BACKEND (cow, cow+checkout, git), COW_REASON, COW_FILES and COW_ERR.
+# Returns its exit code. hq-hook needs no hooks view: unlike stock twig it
+# does not refuse repos with post-index-change or reference-transaction hooks.
+wb_cow_add() {
+  local bin="$1" repo="$2" path="$3" out rc
+  local -a args=(worktree new --json)
+  case "$MODE" in
+    new) [ "$NO_TRACK" -eq 1 ] && args+=(--no-track); args+=(-b "$NEW_BRANCH" "$path" "$BASE") ;;
+    existing) args+=("$path" "$BRANCH") ;;
+    detach) args+=(--detach "$path" "$BASE") ;;
+  esac
+  HOOKS_VIEW_USED=no
+  out="$(cd "$repo" && "$bin" "${args[@]}" </dev/null 2>"$WB_TRACE")"; rc=$?
+  cat "$WB_TRACE" >&2 2>/dev/null || true
+  COW_BACKEND="$(wb_json_field "$out" backend)"
+  COW_REASON="$(wb_json_field "$out" reason)"
+  COW_FILES="$(wb_json_field "$out" cloned_files)"
+  COW_ERR=""
+  COW_RC=$rc
+  [ "$rc" -eq 0 ] || COW_ERR="$(tail -3 "$WB_TRACE" 2>/dev/null | tr '\n' ' ')"
+  return "$rc"
+}
+
 # wb_twig_new <repo> <hooks-view> <args...> — run git twig new with trace on,
 # stderr captured to $WB_TRACE. Returns twig's exit code.
 wb_twig_new() {
@@ -217,6 +281,12 @@ wb_twig_mode() { # read $WB_TRACE: cow or stock
 }
 
 wb_registered() { git -C "$1" worktree list --porcelain 2>/dev/null | grep -qxF "worktree $2"; }
+
+# wb_abs_path <path> — absolute, symlink-resolved form of a path whose parent exists.
+wb_abs_path() {
+  local d; d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || { printf '%s' "$1"; return; }
+  printf '%s/%s' "$d" "$(basename "$1")"
+}
 
 # wb_discard_partial <repo> <path> — remove a worktree this call created and
 # could not finish. Only called when the path did not exist before this call.
@@ -304,12 +374,14 @@ cmd_add() {
   read -r configured source <<EOF
 $(wb_configured)
 EOF
-  if [ "$configured" != twig ]; then
-    [ "$configured" = git ] || echo "worktree-backend: unknown backend '$configured' ($source); using git" >&2
-    wb_git_add "$repo" "$path"; return $?
-  fi
+  case "$configured" in
+    cow|twig) ;;
+    *)
+      [ "$configured" = git ] || echo "worktree-backend: unknown backend '$configured' ($source); using git" >&2
+      wb_git_add "$repo" "$path"; return $? ;;
+  esac
 
-  # twig requested. Measure and log everything from here on.
+  # cow (or twig) requested. Measure and log everything from here on.
   local parent start free0 free1 rc status ver="" fallback="" used
   parent="$(dirname "$path")"; mkdir -p "$parent" 2>/dev/null || true
   start="$(wb_now_ms)"; free0="$(wb_free_kb "$parent")"
@@ -317,7 +389,31 @@ EOF
   TWIG_RESULT=""; TWIG_ERR=""; HOOKS_VIEW_USED=no
   WB_TRACE="$(mktemp 2>/dev/null || echo "/tmp/wb-trace.$$")"
   local preexisting=0; [ -e "$path" ] && preexisting=1
+  local cow_bin=""
+  case "$(uname -s 2>/dev/null)" in Darwin|Linux) cow_bin="$(wb_cow_bin)" ;; esac
+  COW_FILES=""
+  if [ -n "$cow_bin" ]; then
+    status=hq
+    ver="$("$cow_bin" worktree --version </dev/null 2>/dev/null | awk '{print $NF}')"
+    if wb_cow_add "$cow_bin" "$repo" "$path"; then
+      rc=0
+      case "$COW_BACKEND" in
+        cow*) used="hq-$COW_BACKEND" ;;
+        *) used=git; fallback="cow-${COW_REASON:-stock}" ;;
+      esac
+    elif [ "$preexisting" -eq 0 ] && { wb_registered "$repo" "$path" || wb_registered "$repo" "$(wb_abs_path "$path")"; }; then
+      # hq-hook finished the worktree but reported an error after it (a
+      # failing post-checkout hook, or a rollback it could not complete).
+      # Keep it and return the code, as `git worktree add` does.
+      rc=$COW_RC; used="hq-cow-incomplete"; fallback=""; TWIG_ERR="$COW_ERR"
+    else
+      [ "$preexisting" -eq 0 ] && wb_discard_partial "$repo" "$path"
+      fallback="cow-error"; TWIG_ERR="$COW_ERR"; used=git
+      wb_git_add "$repo" "$path"; rc=$?
+    fi
+  fi
   case "$status" in
+    hq) ;;
     ok\ *)
       ver="${status#ok }"
       fallback="$(wb_twig_preflight "$repo")"
@@ -342,7 +438,8 @@ EOF
   [ -n "$free0" ] && [ -n "$free1" ] && delta=$(( free0 - free1 ))
   wb_log "repo=$repo" "path=$path" "mode=$MODE" "backend=$used" "twig_version=$ver" \
     "fallback=$fallback" "error=$TWIG_ERR" "hooks_view=$HOOKS_VIEW_USED" \
-    "duration_ms=$dur" "disk_delta_kb=${delta:-}" "rc=$rc" "setting_source=$source"
+    "duration_ms=$dur" "disk_delta_kb=${delta:-}" "cloned_files=${COW_FILES:-}" \
+    "rc=$rc" "setting_source=$source"
   rm -f "$WB_TRACE" 2>/dev/null || true
   return "$rc"
 }
@@ -367,7 +464,10 @@ cmd_backend() {
   read -r configured source <<EOF
 $(wb_configured)
 EOF
-  if [ "$configured" != twig ]; then echo "git (configured: $configured, from $source)"; return 0; fi
+  case "$configured" in cow|twig) ;; *) echo "git (configured: $configured, from $source)"; return 0 ;; esac
+  local cow_bin=""
+  case "$(uname -s 2>/dev/null)" in Darwin|Linux) cow_bin="$(wb_cow_bin)" ;; esac
+  if [ -n "$cow_bin" ]; then echo "cow via $("$cow_bin" worktree --version 2>/dev/null) (from $source)"; return 0; fi
   status="$(wb_twig_status)"
   case "$status" in
     ok\ *) echo "twig ${status#ok } (from $source)" ;;

@@ -4,9 +4,9 @@ title: Isolate high-volume data collection from parent session
 when: monitor || dashboard
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: soft
-version: 1
+version: 2
 created: 2026-04-03
-updated: 2026-04-03
+updated: 2026-12-04
 source: success-pattern
 public: true
 ---
@@ -21,4 +21,4 @@ Instead:
 
 The parent session should only see the final formatted output, never raw query results.
 
-Company-scoped collection must remain inside the session's locked company set. Add a company with `core/scripts/hq-session.sh add company <slug>` before collecting its data. Never copy one locked company's results or credentials into another company's files, vault, or services unless the user asks for that transfer.
+Store each company's collected data in that company's own folder. Collecting across several of the operator's own companies is allowed after a one-line warning and one confirmation per company pair (`hq-cross-company-warn-and-confirm`); load each company's context with `core/scripts/hq-session.sh add company <slug>`. Never copy one company's results or credentials into another company's files, vault, or services unless the user asks for that transfer.

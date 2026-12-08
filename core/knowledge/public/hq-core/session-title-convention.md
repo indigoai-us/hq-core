@@ -5,15 +5,11 @@ HQ automatically renames each Claude Code session so the desktop sidebar
 status dashboard. Instead of an opaque auto-summary, every session reads as
 *which company, which project, which mode, and whether work is live*.
 
-This is driven by two files:
-
-- `core/scripts/session-title.sh` — pure compute. Given a session id and an
-  optional command word, it reads existing session/orchestrator state and
-  prints one title string.
-- `.claude/hooks/session-title.sh` — a SessionStart + UserPromptSubmit hook.
-  It detects the active slash command, persists it across turns, calls the
-  helper, and emits `hookSpecificOutput.sessionTitle` — but only when the
-  computed title actually changes (a live, change-only cadence).
+The native `session-title` hook runs on SessionStart and UserPromptSubmit.
+It detects the active slash command, persists it across turns, computes the
+title from session and orchestrator state, and emits
+`hookSpecificOutput.sessionTitle` when the title changes.
+`core/scripts/session-title.sh` also computes a title for direct shell callers.
 
 ## Format
 

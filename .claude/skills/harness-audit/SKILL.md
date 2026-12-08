@@ -2,6 +2,10 @@
 name: harness-audit
 description: Score an HQ setup across hooks, context, gates, persistence, search, security, and cost.
 allowed-tools: Read, Bash, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /harness-audit - HQ Infrastructure Quality Score
@@ -239,7 +243,7 @@ NOTES:
       "details": "Missing observe-patterns.sh",
       "files": [
         ".claude/hooks/detect-secrets.sh",
-        ".claude/hooks/observe-patterns.sh"
+        ".claude/hooks/policy-enforcement-gate.sh"
       ]
     },
     ...
@@ -248,7 +252,7 @@ NOTES:
     {
       "rank": 1,
       "description": "Add missing hook",
-      "file": ".claude/hooks/observe-patterns.sh",
+      "file": ".claude/hooks/policy-enforcement-gate.sh",
       "severity": "S",
       "reason": "Needed for Stop hook in settings.json"
     }

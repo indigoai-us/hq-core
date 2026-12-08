@@ -2,6 +2,9 @@
 name: search
 description: Search HQ content and indexed repos with qmd, falling back to grep.
 allowed-tools: Read, Grep, Bash(qmd:*), Bash(grep:*), Bash(ls:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Search - HQ + Codebase Search
@@ -56,8 +59,9 @@ qmd search "$QUERY" -n $N --json [-c $COLLECTION]
 In the same Bash call as the availability check, probe the GGUF cache and skip vsearch when it is empty:
 
 ```bash
-MODELS="${QMD_MODELS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/qmd/models}"
-if ls "$MODELS"/*.gguf >/dev/null 2>&1; then
+# Check the default GGUF cache (~/.cache/qmd/models; substitute your literal
+# QMD_MODELS_DIR or XDG_CACHE_HOME path if overridden):
+if ls ~/.cache/qmd/models/*.gguf >/dev/null 2>&1; then
   qmd vsearch "$QUERY" -n $N --json [-c $COLLECTION]
 else
   echo "qmd embeddings not cached; using BM25. Run: hq index background"
@@ -67,8 +71,9 @@ fi
 
 **Hybrid (BM25 + vector + re-rank) — same cache gate as semantic:**
 ```bash
-MODELS="${QMD_MODELS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/qmd/models}"
-if ls "$MODELS"/*.gguf >/dev/null 2>&1; then
+# Check the default GGUF cache (~/.cache/qmd/models; substitute your literal
+# QMD_MODELS_DIR or XDG_CACHE_HOME path if overridden):
+if ls ~/.cache/qmd/models/*.gguf >/dev/null 2>&1; then
   qmd query "$QUERY" -n $N --json [-c $COLLECTION]
 else
   echo "qmd embeddings not cached; using BM25. Run: hq index background"

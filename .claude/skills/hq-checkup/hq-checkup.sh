@@ -301,6 +301,65 @@ except Exception: print(0)
   fi
 fi
 
+# ===================== Leftover staged files =================================
+# Older normalize-eol-lf.sh runs (called by /update-hq) ran
+# `git add --renormalize .` on the real index and exited without unstaging,
+# which could leave tens of thousands of files staged. Autosave will not
+# commit a file that is already staged, so those edits stop being saved
+# (feedback 4536b55b). Unstage them only when that is provably harmless:
+#   - no git operation is in progress (merge, rebase, cherry-pick, revert,
+#     or an index.lock held by another git process);
+#   - every staged entry is a plain modification with the same file mode;
+#   - every staged entry differs from HEAD only by CR at end of line.
+# Unstaging is `git reset -q` (index only). The files on disk are never
+# touched, and `git reset --hard` is never used. Anything else is reported
+# for the person to decide.
+# HQ_CHECKUP_STAGED_MIN is a test override; production leaves it unset.
+staged_min="${HQ_CHECKUP_STAGED_MIN:-100}"
+if command -v git >/dev/null 2>&1 \
+   && git -C "$HQ_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+   && git -C "$HQ_ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  N_STAGED=$(git -C "$HQ_ROOT" diff --cached --no-renames --name-only 2>/dev/null | grep -c . 2>/dev/null)
+  if [ "${N_STAGED:-0}" -ge "$staged_min" ] 2>/dev/null; then
+    git_busy=0
+    for marker in index.lock MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+      marker_path="$(git -C "$HQ_ROOT" rev-parse --git-path "$marker" 2>/dev/null)"
+      case "$marker_path" in ""|/*) ;; *) marker_path="$HQ_ROOT/$marker_path" ;; esac
+      [ -n "$marker_path" ] && [ -e "$marker_path" ] && git_busy=1
+    done
+    eol_only=0
+    if [ "$git_busy" -eq 0 ]; then
+      # Raw lines look like ":100644 100644 <old> <new> M<TAB>path". Any other
+      # status, or a mode change, counts as a real change.
+      OTHER=$(git -C "$HQ_ROOT" diff --cached --no-renames --raw 2>/dev/null \
+        | awk -F'\t' '{ split($1, f, " "); sub(/^:/, "", f[1]); if (f[5] != "M" || f[1] != f[2]) n++ } END { print n + 0 }')
+      if [ "${OTHER:-1}" -eq 0 ] 2>/dev/null \
+         && capped 300 git -C "$HQ_ROOT" diff --cached --no-renames --ignore-cr-at-eol --quiet >/dev/null 2>&1; then
+        eol_only=1
+      fi
+    fi
+    if [ "$git_busy" -eq 1 ]; then
+      say YOU "$(commas "$N_STAGED") files are staged in HQ's git index while a git operation is in progress, so autosave can't save edits to them" \
+        "Finish or abort that git operation, then run /hq-checkup again"
+    elif [ "$eol_only" -eq 1 ]; then
+      if [ "$FIX" -eq 1 ] && git -C "$HQ_ROOT" reset -q >/dev/null 2>&1 \
+         && git -C "$HQ_ROOT" diff --cached --quiet >/dev/null 2>&1; then
+        say FIXED "Unstaged $(commas "$N_STAGED") files left staged by an old line-ending update, so autosave works again (your files were not changed)" ""
+      elif [ "$FIX" -eq 1 ]; then
+        say YOU "$(commas "$N_STAGED") files were left staged by an old line-ending update, and unstaging them failed, so autosave can't save edits to them" \
+          "Run: git -C \"$HQ_ROOT\" reset -q    (unstages only; your files stay as they are)"
+      else
+        say YOU "$(commas "$N_STAGED") files were left staged by an old line-ending update, so autosave can't save edits to them" \
+          "Run /hq-checkup without --check to unstage them (your files stay as they are)"
+      fi
+    else
+      # Some staged entries carry real changes; only the person can decide.
+      say YOU "$(commas "$N_STAGED") files are staged in HQ's git index and some hold real changes, so autosave can't save edits to them" \
+        "Review with: git -C \"$HQ_ROOT\" diff --cached --stat    then commit them, or unstage with: git -C \"$HQ_ROOT\" reset -q (your files stay as they are)"
+    fi
+  fi
+fi
+
 # ===================== HQ's own safety checks ================================
 if [ "$NO_HOOKS" -eq 0 ] && [ -n "$CLI_VER" ]; then
   DFAIL=$(HQ_NO_UPDATE_CHECK=1 capped 150 hq doctor --json 2>/dev/null | python3 -c "

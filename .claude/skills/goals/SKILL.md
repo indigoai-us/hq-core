@@ -2,6 +2,9 @@
 name: goals
 description: View and manage company OKRs and key results.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /goals - OKR Management

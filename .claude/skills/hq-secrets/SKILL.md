@@ -2,6 +2,10 @@
 name: hq-secrets
 description: Use HQ CLI secrets safely through env injection or one-off exec.
 allowed-tools: Bash(hq:*), Bash(source:*), Bash(bash:*), Bash(hq secrets exec --only NOTION_TOKEN -- bash core/scripts/notion-upload-file.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Secrets

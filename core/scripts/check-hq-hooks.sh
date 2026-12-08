@@ -384,19 +384,23 @@ check_required_command_hooks() {
   # restore-hook-settings.sh used to rewrite Stop to master-hook.sh only and
   # drop the shipped waiter. SessionStart/PreToolUse still passed, so this
   # checker stayed green. Require the waiter when the script ships.
+  # `hq reindex` (hq-cli reconcile.ts migrateMonitorStop) rewrites the shell
+  # waiter to the native `hq monitor wait --provider <host>` command, so that
+  # form counts as the waiter too.
   if [ -f "$HQ_ROOT/.claude/hooks/hq-monitor-session-hook.sh" ]; then
     if ! jq -e '
       [
         .hooks.Stop[]?.hooks[]?
         | select(.type == "command"
                  and (.command | type == "string")
-                 and (.command | contains("hq-monitor-session-hook.sh"))
-                 and (.command | endswith(" wait"))
+                 and (((.command | contains("hq-monitor-session-hook.sh"))
+                       and (.command | endswith(" wait")))
+                      or (.command | test("^hq monitor wait( |$)")))
                  and .asyncRewake == true
                  and .timeout == 86400)
       ] | length > 0
     ' "$settings" >/dev/null 2>&1; then
-      REQUIRED_COMMAND_HOOK_ISSUES+=("Stop is missing the hq-monitor-session-hook.sh wait command (asyncRewake, timeout 86400) in .claude/settings.json")
+      REQUIRED_COMMAND_HOOK_ISSUES+=("Stop is missing the monitor wait command (hq monitor wait or hq-monitor-session-hook.sh wait, asyncRewake, timeout 86400) in .claude/settings.json")
     fi
   fi
 }
@@ -575,18 +579,9 @@ check_hook_helpers() {
 done <<'EOF'
 # CALL_SITE_MAP_START
 .claude/hooks/block-on-active-run.sh|core/scripts/repo-run-registry.sh|exec
-.claude/hooks/check-repo-active-runs.sh|core/scripts/repo-run-registry.sh|exec
-.claude/hooks/hq-auto-acl-suggest.sh|core/scripts/share-suggestion-state.sh|exec
 .claude/hooks/inject-policy-on-trigger.sh|core/scripts/derive-trigger-facts.sh|bash
 .claude/hooks/inject-policy-on-trigger.sh|core/scripts/eval-trigger.sh|guard
-.claude/hooks/journal-due.sh|core/scripts/session-journal.sh|exec
-.claude/hooks/journal-precompact.sh|core/scripts/session-journal.sh|exec
-.claude/hooks/native-plan-project-sync.sh|core/scripts/session-project.sh|exec
 .claude/hooks/repair-stale-review-base.sh|core/scripts/detect-stale-review-base.sh|bash
-.claude/hooks/session-title.sh|core/scripts/session-title.sh|exec
-.claude/hooks/session-title.sh|core/scripts/session-title-config.sh|guard
-.claude/hooks/validate-policy-frontmatter.sh|core/scripts/eval-trigger.sh|bash
-.claude/hooks/migrate-policy-triggers-if-changed.sh|core/scripts/migrate-policy-triggers.sh|bash
 core/scripts/migrate-policy-triggers.sh|core/scripts/migrate-policy-triggers.sh|exec
 core/scripts/migrate-policy-triggers.sh|core/scripts/eval-trigger.sh|bash
 core/hooks/SessionStart/35-work-mesh-session-start.sh|core/scripts/register-project.sh|bash

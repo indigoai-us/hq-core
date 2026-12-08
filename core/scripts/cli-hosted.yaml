@@ -41,47 +41,18 @@ entries:
     note: |
       This SessionStart helper runs on the hq core fast path and retains its
       bundled shell fallback while the core-native-hook-helpers flag is off.
-  - path: .claude/hooks/block-foreground-timeout-over-harness-ceiling.sh
-    command: timeout-guard
-    kind: hybrid
+  - path: core/scripts/hq-pr-create.sh
+    command: pr-create
+    kind: generated
     root: cwd
     interpreter: bash
-    min_cli: 5.99.1
+    min_cli: 5.345.312
     state: forwarded
-    path_operands: none
+    path_operands: options:--body-file
     note: |
-      The hook forwards its payload to the CLI command and fails open when hq is missing.
-  - path: .claude/hooks/checkpoint-stop-gate.sh
-    command: checkpoint-stop-gate
-    kind: hybrid
-    root: live
-    interpreter: bash
-    min_cli: 5.99.0
-    state: forwarded
-    path_operands: none
-    note: |
-      The hook probes CLI capabilities and falls back to the in-tree implementation.
-  - path: .claude/hooks/hook-timeout-watchdog.sh
-    command: sentry report
-    kind: hybrid
-    root: live
-    interpreter: bash
-    min_cli: 5.112.0
-    state: forwarded
-    path_operands: none
-    note: |
-      The hook invokes sentry report without --hq-root, so hq-cli resolves the live root;
-      hq core commands --json reports root: live for the command.
-  - path: core/scripts/hq-session.sh
-    command: hq-session
-    kind: hybrid
-    root: live
-    interpreter: bash
-    min_cli: 5.99.0
-    state: forwarded
-    path_operands: none
-    note: |
-      This call site probes CLI capabilities and falls back to the in-tree implementation.
+      US-066: gh pr create with HQ-Fingerprint footer runs natively in
+      hq core pr-create, preserving all gh pr create flags, stdin body-file,
+      fingerprint cache and timeout behavior.
   - path: core/scripts/policy-retire.sh
     command: policy retire
     kind: generated
@@ -116,6 +87,19 @@ entries:
       Why the implementation moved: it is a cold, explicitly-invoked operation where
       process startup is immaterial, so hosting it in the CLI costs nothing and
       keeps the scaffold to configuration rather than code.
+  - path: core/scripts/session-journal.sh
+    command: session-journal
+    kind: generated
+    root: live
+    interpreter: bash
+    min_cli: 5.345.316
+    state: forwarded
+    path_operands: options:--body-file
+    note: |
+      US-066: session journal reads, writes, index paths and tool-counter ops
+      run natively in hq core session-journal (5.345.316+ includes the
+      MSYS/Win32 newline-slug fix). The HQ root is $HQ_ROOT when exported,
+      else the tree the script sits in.
   - path: core/scripts/worktree.sh
     command: worktree
     kind: hybrid
@@ -126,6 +110,45 @@ entries:
     path_operands: options:--source
     note: |
       The wrapper captures CLI stdout and writes a worktree creation stamp after a successful call.
+  - path: core/scripts/worktree-gc.sh
+    command: worktree-gc
+    kind: generated
+    root: live
+    interpreter: bash
+    min_cli: 5.345.312
+    state: forwarded
+    path_operands: none
+    note: |
+      US-066: the worktree collector runs in the CLI, including --apply. Options
+      (--days, --apply, --dry-run, --gated, --json), output lines, JSON and
+      exit codes match the former script. The HQ root is $HQ_ROOT when that is
+      exported, else the tree the script sits in.
+  - path: core/scripts/worktree-preserve.sh
+    command: worktree-preserve
+    kind: generated
+    root: live
+    interpreter: bash
+    min_cli: 5.345.312
+    state: forwarded
+    path_operands: first-nonoption;options:--root
+    note: |
+      US-066: worktree preservation runs natively in hq core worktree-preserve,
+      keeping every safety guard (HQ-root markers, denylist, size cap, secret
+      scan) and ledger write. The HQ root is $HQ_ROOT when exported, else the
+      tree the script sits in.
+  - path: core/scripts/worktree-sweep.sh
+    command: worktree-sweep
+    kind: generated
+    root: live
+    interpreter: bash
+    min_cli: 5.345.311
+    state: forwarded
+    path_operands: options:--root
+    note: |
+      US-066: the read-only worktree report runs in the CLI. Arguments, output
+      lines and exit codes match the former script. Without --root it sweeps
+      $HQ_ROOT when that is exported, else the tree the script sits in; the
+      former script always used its own tree. Pass --root to pick one.
   - path: core/scripts/startwork-context.sh
     command: work-mesh-bind-trusted
     kind: hybrid

@@ -3,9 +3,19 @@ name: handoff-and-archive
 description: "Run /handoff, then archive this Claude Code desktop session. Shortcut for /handoff --archive. Triggers: \"handoff and archive\", \"wrap up and close this session\"."
 allowed-tools: Skill, Read
 argument-hint: "[handoff message]"
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,hq-cli"
 ---
 
 # /handoff-and-archive — handoff, then close this session
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt__archive_session`) to archive the active desktop session after `/handoff`. It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/handoff-and-archive` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 **Input:** $ARGUMENTS
 

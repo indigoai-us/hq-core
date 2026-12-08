@@ -2,6 +2,9 @@
 name: run-pipeline
 description: Multi-project pipeline orchestrator — triage, execute, PR, review, deploy with safety gates
 allowed-tools: Bash, Read, Write, Glob, Grep, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /run-pipeline - Multi-Project Pipeline Orchestrator

@@ -11,15 +11,20 @@ relates_to:
 
 # Company Outposts
 
-An Outpost is a cloud machine that runs HQ work while your own computer is off.
-A company Outpost is the same machine with two differences: it syncs one
-company's vault, and the company's owners and admins decide which members may
-use it. The company pays for it.
+HQ has two kinds of Outpost, and they do different jobs.
 
-Outposts are company-scoped by default. Create a personal Outpost (your own
-machine, billed to you, carrying your personal HQ) only when the user says they
-want a personal one. When a user asks for "an Outpost" while working for a
-company, create or use that company's Outpost.
+- A personal Outpost is a cloud machine a person signs in to and runs
+  sessions, lanes and projects on. It carries that person's HQ and is billed
+  to them.
+- A company Outpost is a job runner for a company's scheduled jobs. It syncs
+  one company's vault, the company's owners and admins decide which members
+  may use it, and the company pays for it.
+
+When a user says "the Outpost" or "my Outpost", or asks to run a session or
+lane "on the Outpost", they mean their personal Outpost. Never offer a company
+Outpost as a place to run sessions, lanes, builds or Remote Control work;
+`core/policies/hq-lane-outpost-choice.md` has the placement rule. Offer a
+company Outpost only for scheduled company jobs, or when the user names one.
 
 Commands below follow the help text of hq-cli 5.345.241. `<company>` is the
 company slug. `<outpost>` is an Outpost name or id from `hq outposts list
@@ -57,8 +62,10 @@ hq outposts list --company <company>
 hq outposts status --company <company> --outpost <outpost>
 ```
 
-`hq outposts list` without `--company` lists only your personal Outposts. A
-company Outpost never shows there.
+`hq outposts list` without `--company` prints a Personal section and then one
+section per company you belong to. `hq outposts list --json` without
+`--company` returns only your personal Outposts; use it when you need personal
+Outposts for lane placement.
 
 When the company has more than one Outpost, pass `--outpost <outpost>` on every
 company command (`status`, `exec`, `terminal`, `login`, `login-code`,
@@ -191,32 +198,34 @@ Files that already synced stay in the company vault.
 
 ## Lanes and runners
 
-Before starting a lane, ask the user where it runs, as
-`core/policies/hq-lane-outpost-choice.md` describes. The choices map to these flags on
-`hq runners create` (alias `hq lanes`):
+Lanes and sessions run on a personal Outpost or on this machine. A company
+Outpost is not offered for lanes. Before starting a lane, ask the user where it
+runs, as `core/policies/hq-lane-outpost-choice.md` describes. The choices map
+to these flags on `hq runners create` (alias `hq lanes`):
 
 | Choice | Flag |
 |---|---|
 | A personal Outpost | `--outpost <id>` |
-| A company Outpost | `--company <company> --outpost <opc_id>` |
 | Auto (whatever has room) | `--placement auto` |
 | This machine | `--placement local` |
 
-`--placement auto` sits behind a feature gate and can be refused; then
-offer a named Outpost or this machine. Pass `--placement local` for this
-machine so the choice is explicit. A lane started by another lane with no
-placement flag takes the parent's `--default-placement`. Offer only personal
-Outposts and the lane's own company's Outposts. `--loop` and
-`--remote-control` lanes run only on this machine.
+`--placement auto` sits behind a feature gate and can be refused; then offer a
+personal Outpost or this machine. Pass `--placement local` for this machine so
+the choice is explicit. A lane started by another lane with no placement flag
+takes the parent's `--default-placement`. `--loop` and `--remote-control` lanes
+run only on this machine.
 
-`--outpost` takes the Outpost id from `hq outposts list --json` or
-`hq outposts list --company <company> --json`, not the Outpost name. Lanes on a
-company Outpost are refused until the server marks that Outpost ready for
-lanes in the company Outpost list; a refused lane prints that the Outpost "is
-not set up for lanes yet" and dispatches nothing. `--placement auto` skips
-company Outposts that are not marked ready. To run recurring company work on a
-company Outpost, use a scheduled job. `/outpost-host` (serve an app from the box) runs only in a
-session on the box itself.
+`--outpost` takes the personal Outpost id from `hq outposts list --json`, not
+its name. hq-cli still accepts `--company <company> --outpost <id>` for a
+company Outpost, but a lane there is refused until the server marks that
+Outpost ready for lanes, and it prints that the Outpost "is not set up for
+lanes yet". Use that flag only when the user names a company Outpost.
+Known gap: `--placement auto` can still place a lane on a company Outpost the
+server marks ready for lanes. Offering Auto is a stopgap until an hq-cli fix
+limits it to personal Outposts and this machine. To run
+recurring company work on a company Outpost, use a scheduled job.
+`/outpost-host` (serve an app from the box) runs only in a session on the box
+itself.
 
 ## Known limits today
 
@@ -224,8 +233,10 @@ session on the box itself.
   its result into the company folder, or post through a company app such as
   Slack when that app is usable.
 - Changes made on the box reach other devices on the next sync cycle.
-- A lane on a company Outpost is refused until the server marks that Outpost
-  ready for lanes (see above).
+- A company Outpost is a job runner. A lane on it is refused until the server
+  marks it ready for lanes, and sessions and lanes are not offered there.
+  `--placement auto` can still pick a lane-ready company Outpost until an
+  hq-cli fix limits Auto to personal Outposts.
 - The sign-in hint in `status` leaves out `--outpost`. Add it when the company
   has more than one Outpost.
 - `hq outposts pull` works with personal Outpost ids only.

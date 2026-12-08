@@ -2,6 +2,10 @@
 name: knowledge-pulse
 description: Run a lightweight freshness pass over company knowledge and policies.
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(hq core policy frontmatter:*), Bash(hq core policy frontmatter:*), Bash(bash core/scripts/knowledge-pulse-lock.sh:*), Bash(node core/scripts/knowledge-pulse-stale.mjs:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # Knowledge Pulse — Background Gardening

@@ -2,6 +2,9 @@
 name: document-release
 description: "Update in-repo docs (README, CLAUDE.md, architecture, INDEX) to match what shipped. Use after a merge, project, or release."
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(git:*), Bash(qmd:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Post-Ship Documentation Sync

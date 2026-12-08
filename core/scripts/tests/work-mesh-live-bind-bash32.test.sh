@@ -35,6 +35,9 @@ if env \
   CLAUDE_SESSION_ID= \
   CODEX_SESSION_ID= \
   CODEX_THREAD_ID= \
+  GROK_SESSION_ID= \
+  ANTIGRAVITY_CONVERSATION_ID= \
+  HQ_FLEET_SESSION_ID= \
   HQ_HQ_SESSION_NO_CLI=1 \
   HQ_WORK_MESH_RECONCILE_STUB=1 \
   /bin/bash "$HQ/core/scripts/work-mesh-live-bind-trusted.sh" \
@@ -90,6 +93,8 @@ run_bind() {
     CODEX_SESSION_ID= \
     CODEX_THREAD_ID= \
     GROK_SESSION_ID= \
+    ANTIGRAVITY_CONVERSATION_ID= \
+    HQ_FLEET_SESSION_ID= \
     HQ_HQ_SESSION_NO_CLI=1 \
     HQ_WORK_MESH_RECONCILE_STUB=1 \
     "$@" \
@@ -121,6 +126,16 @@ for BASH_BIN in /bin/bash bash; do
   [ -z "$(find "$OBS_TMP" -mindepth 1 2>/dev/null | head -1)" ] \
     || fail "$BASH_BIN bind wrote into the system temp folder"
   pass "$BASH_BIN: GROK_SESSION_ID is a caller-owned session id"
+
+  rm -f "$MARKER"
+  BIND_SESSION_ARGS="" run_bind "$BASH_BIN" ANTIGRAVITY_CONVERSATION_ID="$SID" \
+    || fail "$BASH_BIN ANTIGRAVITY_CONVERSATION_ID project bind failed"
+  grep -qx 'authority=trusted' "$MARKER" \
+    || fail "$BASH_BIN ANTIGRAVITY_CONVERSATION_ID bind did not record trusted authority"
+  OBS="$(obs_file)"
+  [ -n "$OBS" ] && grep -q '"authority":"trusted"' "$OBS" \
+    || fail "$BASH_BIN ANTIGRAVITY_CONVERSATION_ID bind did not send trusted authority"
+  pass "$BASH_BIN: ANTIGRAVITY_CONVERSATION_ID is a caller-owned session id"
 
   rm -f "$MARKER" "$META"
   if BIND_SESSION_ARGS="--session bad/../id" run_bind "$BASH_BIN" 2>/dev/null; then

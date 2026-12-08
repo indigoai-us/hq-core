@@ -1,7 +1,10 @@
 ---
 name: startwork
 description: Resolve current HQ context and surface useful next work options.
-allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(hq_cli_floor_check:*), Bash(hq core resume-thread-lock:*), Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash, AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/startwork-context.sh:*)
+allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core resume-thread-lock:*), Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash, AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/startwork-context.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Start Work Session
@@ -144,7 +147,7 @@ When a task id becomes available later, §2.4 adds it to the session.
    Requires hq-cli 5.345.263 or newer so native `hq core handoff-sync-prefetch` keeps a newer local `handoff.json` pointer when a vault pull lands an older or invalid copy. Check the installed version before prefetching:
 
    ```bash
-   source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check startwork 5.345.263
+   bash core/scripts/hq-cli-floor-check.sh startwork 5.345.263
    ```
 
    If the check fails, stop. Upgrade hq-cli to 5.345.263 or newer with `npm install -g @indigoai-us/hq-cli@latest`, then retry.

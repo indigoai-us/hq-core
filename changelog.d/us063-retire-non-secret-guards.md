@@ -1,0 +1,1 @@
+Removed: retired 5 native-only hook guard scripts (`block-plans-dir-during-deep-plan.sh`, `env-file-no-trailing-newline.sh`, `image-context-guard.sh`, `lanes-repo-merge-hold.sh`, `validate-policy-frontmatter.sh`) and their shell tests now that `hq-cli 5.345.315+` enforces them natively without the `port_flags.rs` bash fallback (US-063). Raised `requiresHqCli` to `>=5.345.315`.

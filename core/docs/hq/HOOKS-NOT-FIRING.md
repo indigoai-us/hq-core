@@ -155,20 +155,26 @@ enforcement for safety-critical work.
 
 ## Hooks running through the `hq-hook` native engine
 
-HQ runs hooks directly through the compiled `hq-hook` binary installed under
-`~/.hq/bin/hq-hook/<version>/` (linked at `~/.hq/bin/hq-hook/stable/`). The
-legacy shell dispatcher, per-hook bridge mode, and the local kill switches
-(`HQ_HOOK_ENGINE=off`, `~/.hq/hook-engine.off`, `HQ_CORE_NEXT=off`,
-`~/.hq/state/core-next.off`) were removed in US-027; hooks run via
-`hq-hook run --host <claude|codex|grok> <Event>` and setting removed kill
-switches has no effect.
+Native registrations call the compiled `hq-hook` engine. The versioned binary
+is installed under `~/.hq/bin/hq-hook/<version>/`, with a `stable` link.
+Older checkouts may still contain compatibility scripts.
 
-To inspect which core each host and event calls, run:
+From the affected HQ checkout, run:
 
 ```bash
-hq doctor
+hq --version
 hq doctor --only hook-engine
+hq doctor
 ```
+
+Compare the CLI version with the `requiresHqCli` value in `core/core.yaml`.
+The focused Doctor check reports the pinned engine and checks the stable link
+on native-only checkouts. Full Doctor checks host registrations. Inspect the
+installed command for the affected event, then confirm the event through the
+actual host. Record the host, operating system, CLI version and observed route.
+The retired controls `HQ_HOOK_ENGINE=off`, `~/.hq/hook-engine.off`,
+`HQ_CORE_NEXT=off`, and `~/.hq/state/core-next.off` have no effect on
+native-only dispatch.
 
 If host configuration files are missing entries, run `hq reindex`. If the
 pinned binary itself is damaged, stop running hook processes and run

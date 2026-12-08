@@ -2,6 +2,6 @@ interface:
   display_name: >-
     Job
   short_description: >-
-    Deprecated alias for /schedule — Outpost recurring agent jobs.
+    Deprecated alias for /schedule — recurring agent jobs on a personal or company Outpost.
 policy:
   allow_implicit_invocation: false

@@ -2,6 +2,9 @@
 name: sync-registry
 description: Rebuild a company resource registry index.
 allowed-tools: Bash, Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /sync-registry

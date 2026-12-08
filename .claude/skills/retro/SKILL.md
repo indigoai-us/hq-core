@@ -1,7 +1,10 @@
 ---
 name: retro
 description: Run a project or session retrospective and capture reusable lessons.
-allowed-tools: Read, Write, Glob, Grep, Bash(git:*), Bash(qmd:*), Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(hq_cli_floor_check:*), Bash(hq core handoff builder-route:*), Bash(hq core handoff autofile:*), Bash(bash core/scripts/retro-merge-deficiencies.sh:*), AskUserQuestion
+allowed-tools: Read, Write, Glob, Grep, Bash(git:*), Bash(qmd:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core handoff builder-route:*), Bash(hq core handoff autofile:*), Bash(bash core/scripts/retro-merge-deficiencies.sh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Retrospective
@@ -303,7 +306,7 @@ Write "None found." when the merged array is empty.
 qmd update 2>/dev/null || true
 ```
 
-**SESSION mode, hq-core deficiencies.** When `{retro_thread_file}` has any `kind: "hq-core"` item, offer to file them (ask; never file without a yes). Check that hq-cli 5.345.263 or newer is installed (`source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check retro 5.345.263`; if the check fails, stop and upgrade with `npm install -g @indigoai-us/hq-cli@latest`), then reuse the `/handoff` commands with `{retro_thread_file}` as the thread:
+**SESSION mode, hq-core deficiencies.** When `{retro_thread_file}` has any `kind: "hq-core"` item, offer to file them (ask; never file without a yes). Check that hq-cli 5.345.263 or newer is installed (`bash core/scripts/hq-cli-floor-check.sh retro 5.345.263`; if the check fails, stop and upgrade with `npm install -g @indigoai-us/hq-cli@latest`), then reuse the `/handoff` commands with `{retro_thread_file}` as the thread:
 
 ```bash
 hq core handoff builder-route --root "$PWD" --thread "{retro_thread_file}"

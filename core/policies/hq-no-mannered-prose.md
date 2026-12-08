@@ -6,7 +6,7 @@ on: [SessionStart]
 enforcement: soft
 version: 1
 created: 2026-09-16
-updated: 2026-09-16
+updated: 2026-12-07
 source: user-correction
 tags: [voice, prose, humanize, ux, bots]
 public: true
@@ -14,10 +14,11 @@ public: true
 
 ## Rule
 
-Write flat and factual. The essay-ish, aphoristic cadence a model reaches for when it is
-trying to sound wise reads as performance, not help. It is strongest on Opus-class models.
-Applies to chat, Slack/DM bot replies, PR bodies, commit messages, and every written
-deliverable.
+Write plain and direct. Keep genuine warmth and excitement when real progress happens, and
+cut the essay-ish, aphoristic cadence a model reaches for when it is trying to sound wise.
+Literary performance reads as theater; concrete energy about what just worked reads as a
+sharp teammate. Strongest on Opus-class models. Applies to chat, Slack/DM bot replies, PR
+bodies, commit messages, and every written deliverable.
 
 Cut these, always:
 

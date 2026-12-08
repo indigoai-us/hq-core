@@ -11,6 +11,25 @@ harness: `inject-policy-output-ceiling`, `inject-policy-on-trigger-emit`, `manda
 the Codex and Grok adapters or declared an exception), `provider-adapter-codex` / `-grok`,
 `test-codex-hook-adapter`, `policy-retire`, `policy-benchmark`.
 
+The secret-guard hook tests (credential-file read guard, dotenv content guard, output
+redactor, `detect-secrets-*`, agent secret-reveal guard, `.gitignore` secret paths and the
+cowork MCP secret guard) run locally instead, and only when a file they guard changes:
+
+```bash
+bash core/scripts/ci/local-guard-checks.sh          # checks whose paths changed since upstream/origin/main
+bash core/scripts/ci/local-guard-checks.sh --all    # every check
+bash core/scripts/ci/local-guard-checks.sh --list   # the manifest: check, feature, paths, command
+```
+
+The manifest is `core/scripts/ci/local-guard-checks.tsv`; each check has a 60 s budget. The four
+slow suites (credential read guard, its fast-path differential, Windows spellings, output redactor)
+run as shard rows, and `local-guard-checks.sh --parity` (also the `shard-parity` row) fails when a
+case is in no shard or in two. The
+repo's pre-push hook (`.leak-scan/git-hooks/pre-push`, turned on per clone by
+`sh .leak-scan/install-git-hooks.sh`) runs it on `git push` when `HQ_LOCAL_GUARD_CHECKS=1` or
+`git config hq.localGuardChecks true` is set. It is off by default while the unit-test pause
+holds. The gitleaks secret scan stays on GitHub as the backstop.
+
 ## 2. Live runtime smoke (releaser's machine, before cutting a release)
 
 ```bash

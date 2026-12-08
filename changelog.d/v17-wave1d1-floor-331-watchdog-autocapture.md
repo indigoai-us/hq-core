@@ -1,0 +1,1 @@
+- Bumped `requiresHqCli` floor to `>=5.345.331` and retired `.claude/hooks/hook-timeout-watchdog.sh` and `.claude/hooks/auto-capture-registry.sh` (plus 6 paired legacy shell tests and 1 CI runner), now enforced natively in `hq-hook`.

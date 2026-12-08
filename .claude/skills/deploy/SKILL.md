@@ -1,7 +1,11 @@
 ---
 name: deploy
 description: Deploy or share generated HQ artifacts through hq-deploy.
-allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(.claude/skills/deploy/scripts/identity-resolve.sh:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/password-helper.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(SHRINK_JSON=$(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(.claude/skills/deploy/scripts/comments-watch.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Bash(hq deploy:*), Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(bash .claude/skills/project-summary/scripts/deploy-summary.sh:*), Edit, Write
+allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(printf:*), Bash(python3:*), Bash(.claude/skills/deploy/scripts/identity-resolve.sh:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ORG_JSON=$(hq deploy resolve-org:*), Bash(API="$(.claude/skills/deploy/scripts/resolve-deploy-api.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(SHRINK_JSON=$(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(.claude/skills/deploy/scripts/comments-watch.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Bash(hq deploy:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(bash .claude/skills/project-summary/scripts/deploy-summary.sh:*), Bash(HQ_DEPLOY_SUMMARY_REGATE=1 bash .claude/skills/project-summary/scripts/deploy-summary.sh:*), Edit, Write
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # Deploy Engine
@@ -10,13 +14,24 @@ Skill for deploying web artifacts to hq-deploy infrastructure. Invoked directly 
 
 **Guiding principle:** quick casual handoff — preview, upload, link. Sensitive artifacts get the lowest-friction appropriate gate: password, Cognito company access, or an email allowlist when the user names recipients.
 
-**Fast path: single static page, company-gated.** For one static `index.html` (no build step) that should be visible only to the active company's members, skip the rest of this file and run:
+**Fast path first.** Use the fast path for every deploy it covers, and skip the rest of this file for those. It covers:
+
+- a static site that is already built: a folder with `index.html` at its top level, plus non-`.html` assets. The host serves `index.html` for any other `.html` path, so build a multi-page site as one `index.html` with hash routes. No build step runs. The guardrails allow at most 100 files and 10 MB compressed;
+- company-only access: pass the active company's slug, taken from the session's company context. Never copy the example slug. For another company, follow the cross-company warn-and-confirm rule (`core/policies/hq-cross-company-warn-and-confirm.md`) first. The company needs a `cloud_uid` in `companies/manifest.yaml`; otherwise the script stops and deploys nothing. It never falls back to a password for a company;
+- password access: leave out the company slug. The deploy goes to the user's personal scope, not the company's, behind a generated password. The fast path does not read the `.deploy.access.sensitiveDefault` preference. For company work, prefer the company gate unless the user asks for a password;
+- redeploys: the same app name updates the same app and URL. The app is matched by exact name within the scope, so in company scope it can be a teammate's app. An existing app that its owner made public stays public. A new app is never public.
+
+It needs hq-cli 5.345.311 or later, a signed-in `hq login`, `jq`, and an HQ checkout (or `HQ_ROOT`). Run it as one command with your three values. The folder is an absolute path or a path relative to the HQ root. In this example the folder is `workspace/reports/q3-summary`, the app name is `q3-summary` and the company slug is `acme`. Replace each with your own values:
 
 ```bash
-bash .claude/skills/project-summary/scripts/deploy-summary.sh <build-dir> <app-name> [company-slug]
+bash .claude/skills/project-summary/scripts/deploy-summary.sh workspace/reports/q3-summary q3-summary acme
 ```
 
-It applies and proves the gate before uploading, reuses `<app-name>` so the URL stays stable, falls back to a password gate when no company resolves, and prints `LIVE=`, `MODE=`, `GATE=` (and `PASSWORD=` in password mode). Use the full flow below for anything else: builds, public deploys, email allowlists, or route mode.
+It applies and proves the gate before uploading, and takes the app down if the gate cannot be proven afterwards. It prints `LIVE=`, `MODE=`, `GATE=` (and `PASSWORD=` in password mode).
+
+Before a first deploy, pick a specific app name, not a generic one like `summary`. Before a redeploy, check that `hq deploy list <name> --company <slug> --json` (or `--personal`) shows only the app you expect. After the run, read the `MODE=` line. `MODE=public` means the app was already public by its owner's earlier choice: the script kept it public and printed a `NOTE:` saying so. If the user asked for a gate, tell them at once that the app is public, and offer to rerun with `HQ_DEPLOY_SUMMARY_REGATE=1` set, which puts the gate back.
+
+The fast path does not cover builds, `api/` backends, SSR or database apps, a public new app, email allowlists or selected people, route mode, comments, site events, the localhost preview, or the deploy record. For those, the full flow below may currently be refused by the HQ guards. Do not try the full flow for these cases. If any /deploy command, the fast path included, is refused by an HQ guard, stop. Do not rerun it in another form: no eval, bash -c, sh -c, heredoc, a script file written with Write or Edit, a split into smaller commands, or a different path or variable spelling. Tell the user what was refused, and anything that was already created. Tell the user that deploying this kind of artifact from HQ is not available yet, and that pre-built static sites behind a company or password gate can deploy through the fast path now.
 
 **Reuse before creating.** When a static artifact belongs on a site that is already live, add it as a route on that app instead of creating a new one. When it is unclear whether it belongs there, ask the user. See "Reuse an existing deploy (route mode)" in C.2.
 
@@ -143,7 +158,6 @@ The engine is **three phases**, structured by data-dependency. Independent work 
 | `.claude/skills/deploy/scripts/sensitivity-check.sh <path> [user_msg]` | Classifies artifact sensitivity (filename-list grep, no content surfaces) | `{"sensitive":bool,"trigger":string\|null}` |
 | `.claude/skills/deploy/scripts/guardrails-check.sh <output_dir>` | Caps + builds tarball | `{"pass":bool,"reason":string\|null,"tarball_path":string,...}` |
 | `.claude/skills/deploy/scripts/og-inject.sh <output_dir> [base_url] [app_name] [api_base]` | Injects OG/Twitter preview tags; `base_url` is the app URL the API returned. With no page image, points og:image at hq-deploy's generated card (`<api_base>/api/public/apps/<slug>/card.jpg`, or `https://api.<rest of the base_url host>` when `api_base` is not given), using a blank `_hq-og.png` placeholder only when `base_url` is empty; also adds og:video pointing at a build `og*.mp4` or hq-deploy's `<api_base>/api/public/apps/<slug>/preview.mp4` (a recording of the page once a public app has one, else 404 so iMessage shows og:image; other apps always show og:image; gated apps never get a video); on pages that already have tags, rewrites a legacy `card.png` image URL to `card.jpg` in place and adds only the og:video block when the page has none | `{"injected":int,"rewritten":int,"videoAdded":int,"image":string,"video":"api\|existing\|none","changed":bool}` |
-| `.claude/skills/deploy/scripts/password-helper.sh` | `gen` / `announce` / `persist` / `lookup` | password text, or persisted entry |
 | `.claude/skills/deploy/scripts/route-host.sh` | `hosts` / `merge` / `record`: local snapshots of live static sites, so a new artifact can be added as a route on an existing app | one JSON line |
 
 All scripts are deterministic, run in 0.3–0.5s, and never echo JWTs / artifact contents / matched PII.
@@ -159,8 +173,8 @@ Auto-deploy is opt-out. Honor user preference and rule out projects that shouldn
 `$PREF_FILE` is `~/.hq/deploy-prefs.json` — a file owned exclusively by `/deploy`. The legacy `~/.hq/config.json` is read-only here (backwards compat) and never written by this skill: that path is owned by the HQ Desktop App's strict `HqConfig` serde struct, and overlapping writers caused the HQ Desktop App to bail on every sync (see `feedback_3ab4f113-2e7c-4e4e-a171-771b47a2b5fd`).
 
 ```bash
-PREF_FILE="$HOME/.hq/deploy-prefs.json"
-LEGACY_PREF_FILE="$HOME/.hq/config.json"
+PREF_FILE=~/.hq/deploy-prefs.json
+LEGACY_PREF_FILE=~/.hq/config.json
 
 # One-time migration: lift deploy-owned fields out of the legacy file so
 # hq-sync can resume parsing ~/.hq/config.json as HqConfig. Read-only on the
@@ -169,7 +183,7 @@ if [ ! -f "$PREF_FILE" ] && [ -f "$LEGACY_PREF_FILE" ]; then
   LEGACY_DEFAULT=$(jq -r '.defaultOrg // empty' "$LEGACY_PREF_FILE" 2>/dev/null)
   LEGACY_PREF=$(jq -r '.deploy.preference // empty' "$LEGACY_PREF_FILE" 2>/dev/null)
   if [ -n "$LEGACY_DEFAULT" ] || [ -n "$LEGACY_PREF" ]; then
-    mkdir -p "$HOME/.hq"
+    mkdir -p ~/.hq
     jq -n --arg slug "$LEGACY_DEFAULT" --arg pref "$LEGACY_PREF" \
       '{} | (if $slug != "" then .defaultOrg = $slug else . end)
           | (if $pref  != "" then .deploy.preference = $pref else . end)' \
@@ -229,13 +243,184 @@ fi
 Resolve the deploy API base **concretely, up front** — this must produce a non-empty
 `$API` or Phase C stalls on an empty upload host. The resolver applies the chain above
 and always falls back to the public default, so a fresh install (no manifest, no
-`$HQ_DEPLOY_API`) still deploys:
+`$HQ_DEPLOY_API`) still deploys.
+
+The resolver reads the nearest `companies/manifest.yaml` above the working
+directory, so run these three steps from the HQ root, each as its own command,
+and stop if either check stops. The HQ root is the HQ that holds this
+SKILL.md (the folder above `.claude/skills/deploy/SKILL.md`). Set `HQ_ROOT` to
+that absolute path in the same command, for example by starting it with
+`HQ_ROOT=/path/to/HQ` on its own line. The root must hold `.claude/CLAUDE.md`,
+`core/` and `.claude/skills/deploy/SKILL.md` (it does not need a
+`companies/manifest.yaml`), and the working directory must be the root itself.
+First, check the root and that no `companies/manifest.yaml` sits between the
+working directory and it (as in a cloned repo that carries its own), and that
+no HQ checkout above it has a manifest with another hq-deploy endpoint (an HQ
+git worktree inside HQ has the same one and passes):
+
+```bash
+# deploy-api-check: before the resolver
+printf '%s\0' "${HQ_ROOT:-}" | python3 -I -c '
+import os, re, sys
+def marked(p):
+    return os.path.isfile(os.path.join(p, ".claude", "CLAUDE.md")) and os.path.isdir(os.path.join(p, "core"))
+def endpoint(p):
+    path, want, svc, dep, ci, gi = os.path.join(p, "companies", "manifest.yaml"), "", False, False, -1, -1
+    try:
+        lines = list(open(path, encoding="utf-8", errors="replace")) if os.path.isfile(path) else []
+    except OSError:
+        return None
+    for raw in lines:
+        line = re.sub(r"\s+#.*$", "", raw.rstrip("\r\n"))
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        ind = len(line) - len(line.lstrip(" "))
+        key = line.strip()
+        if ind == 0:
+            svc, dep, ci = key == "services:", False, -1
+            continue
+        if not svc:
+            continue
+        if ci < 0:
+            ci = ind
+        if ind == ci:
+            dep, gi = key == "hq-deploy:", -1
+            continue
+        if not dep or ind < ci:
+            continue
+        if gi < 0:
+            gi = ind
+        if ind == gi and key.startswith("endpoint:"):
+            want = key[len("endpoint:"):].strip()
+            if len(want) > 1 and want[0] in (chr(34), chr(39)) and want[-1] == want[0]:
+                want = want[1:-1]
+            break
+    want = want or "https://api.hq.work"
+    if not re.fullmatch(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?", want) or ".." in want:
+        return None
+    return want.rstrip("/")
+given = sys.stdin.read().split(chr(0))[0].strip()
+if given and not os.path.isabs(given):
+    sys.exit("STOP: hq_root_invalid: HQ_ROOT must be an absolute path. Nothing was sent.")
+if not given or chr(10) in given or not marked(given):
+    sys.exit("STOP: hq_root_not_found: set HQ_ROOT to the HQ that holds this SKILL.md; it must hold .claude/CLAUDE.md and core/. Nothing was sent.")
+if not os.path.isfile(os.path.join(given, ".claude", "skills", "deploy", "SKILL.md")):
+    sys.exit("STOP: hq_root_invalid: HQ_ROOT does not hold .claude/skills/deploy/SKILL.md. Nothing was sent.")
+root, ups, d = os.path.realpath(given), [], os.path.realpath(os.getcwd())
+while True:
+    ups.append(d)
+    up = os.path.dirname(d)
+    if up == d:
+        break
+    d = up
+if root not in ups:
+    sys.exit("STOP: the working directory is outside the HQ root %s. Run /deploy from the HQ root." % root)
+at = ups.index(root)
+inner = [p for p in ups[:at] if os.path.isfile(os.path.join(p, "companies", "manifest.yaml"))]
+if inner:
+    sys.exit("STOP: %s is below the HQ root %s. Run /deploy from the HQ root." % (os.path.join(inner[0], "companies", "manifest.yaml"), root))
+if at:
+    sys.exit("STOP: the working directory is not the HQ root %s. Run /deploy from the HQ root." % root)
+mine = endpoint(root)
+outer = [p for p in ups[at + 1:] if marked(p) and os.path.isfile(os.path.join(p, "companies", "manifest.yaml")) and (mine is None or endpoint(p) != mine)]
+if outer:
+    sys.exit("STOP: ambiguous_hq_root: %s, above the HQ root %s, also holds .claude/CLAUDE.md, core/ and a companies/manifest.yaml with another hq-deploy endpoint." % (outer[0], root))
+'
+```
+
+Then resolve the base:
 
 ```bash
 API="$(.claude/skills/deploy/scripts/resolve-deploy-api.sh)"
 # $API is now guaranteed non-empty (public default https://api.hq.work when
 # nothing else is configured). Every Phase C hq-deploy call uses "$API/api/...".
 ```
+
+Then check `$API` before any token is read, with the same `HQ_ROOT`. This
+step repeats the root tests above. `$API` must be `https://host[:port]`
+(no user info, path, query or fragment) and equal the HQ root manifest's
+`services.hq-deploy.endpoint`, or `https://api.hq.work` when the root has no
+manifest or the manifest has no endpoint. When `$HQ_DEPLOY_API` is set it must
+have the same shape, and a host other than `https://api.hq.work` prints a note:
+
+```bash
+# deploy-api-check: after the resolver
+printf '%s\0%s\0%s\0' "${HQ_ROOT:-}" "$API" "${HQ_DEPLOY_API:-}" | python3 -I -c '
+import os, re, sys
+def marked(p):
+    return os.path.isfile(os.path.join(p, ".claude", "CLAUDE.md")) and os.path.isdir(os.path.join(p, "core"))
+def endpoint(p):
+    path, want, svc, dep, ci, gi = os.path.join(p, "companies", "manifest.yaml"), "", False, False, -1, -1
+    try:
+        lines = list(open(path, encoding="utf-8", errors="replace")) if os.path.isfile(path) else []
+    except OSError:
+        return None
+    for raw in lines:
+        line = re.sub(r"\s+#.*$", "", raw.rstrip("\r\n"))
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        ind = len(line) - len(line.lstrip(" "))
+        key = line.strip()
+        if ind == 0:
+            svc, dep, ci = key == "services:", False, -1
+            continue
+        if not svc:
+            continue
+        if ci < 0:
+            ci = ind
+        if ind == ci:
+            dep, gi = key == "hq-deploy:", -1
+            continue
+        if not dep or ind < ci:
+            continue
+        if gi < 0:
+            gi = ind
+        if ind == gi and key.startswith("endpoint:"):
+            want = key[len("endpoint:"):].strip()
+            if len(want) > 1 and want[0] in (chr(34), chr(39)) and want[-1] == want[0]:
+                want = want[1:-1]
+            break
+    want = want or "https://api.hq.work"
+    if not re.fullmatch(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?", want) or ".." in want:
+        return None
+    return want.rstrip("/")
+given, api, override = (sys.stdin.read().split(chr(0)) + ["", "", ""])[:3]
+given = given.strip()
+default = "https://api.hq.work"
+if given and not os.path.isabs(given):
+    sys.exit("STOP: hq_root_invalid: HQ_ROOT must be an absolute path. Nothing was sent.")
+if not given or chr(10) in given or not marked(given):
+    sys.exit("STOP: hq_root_not_found: set HQ_ROOT to the HQ that holds this SKILL.md; it must hold .claude/CLAUDE.md and core/. Nothing was sent.")
+if not os.path.isfile(os.path.join(given, ".claude", "skills", "deploy", "SKILL.md")):
+    sys.exit("STOP: hq_root_invalid: HQ_ROOT does not hold .claude/skills/deploy/SKILL.md. Nothing was sent.")
+root, ups, d = os.path.realpath(given), [], os.path.realpath(os.getcwd())
+while True:
+    ups.append(d)
+    up = os.path.dirname(d)
+    if up == d:
+        break
+    d = up
+if root not in ups:
+    sys.exit("STOP: the working directory is outside the HQ root %s. Nothing was sent." % root)
+at = ups.index(root)
+if [p for p in ups[:at] if os.path.isfile(os.path.join(p, "companies", "manifest.yaml"))]:
+    sys.exit("STOP: a companies/manifest.yaml sits below the HQ root %s. Nothing was sent." % root)
+if at:
+    sys.exit("STOP: the working directory is not the HQ root %s. Nothing was sent." % root)
+mine = endpoint(root)
+if [p for p in ups[at + 1:] if marked(p) and os.path.isfile(os.path.join(p, "companies", "manifest.yaml")) and (mine is None or endpoint(p) != mine)]:
+    sys.exit("STOP: ambiguous_hq_root: an HQ checkout above %s has a manifest with another hq-deploy endpoint. Nothing was sent." % root)
+want = override or mine
+SHAPE = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?")
+if not want or not SHAPE.fullmatch(api) or ".." in api or api.rstrip("/") != want.rstrip("/"):
+    sys.exit("STOP: the deploy API base is not https://host[:port] or is not the HQ root services.hq-deploy.endpoint (https://api.hq.work when it has none). Nothing was sent.")
+if override and api.rstrip("/") != default:
+    print("note: HQ_DEPLOY_API sends this deploy to %s, not %s." % (api.rstrip("/"), default), file=sys.stderr)
+'
+```
+
+Both checks are written so the PreToolUse guards can read them: Python with
+literal paths and values on stdin, no escaped quotes inside the program.
 
 `https://api.indigo-hq.com` is the same API and keeps serving, so a manifest or
 `$HQ_DEPLOY_API` that still names it, and older installs whose default it is,
@@ -265,31 +450,34 @@ ORG_SLUG="${HQ_ORG:-}"
 
 # Priority 3: cwd → companies/{slug}/...
 if [ -z "$ORG_SLUG" ]; then
-  PWD_REAL="$(pwd -P)"
-  HQ_ROOT=""
-  D="$PWD_REAL"
-  while [ "$D" != "/" ] && [ -n "$D" ]; do
-    if [ -f "$D/companies/manifest.yaml" ]; then HQ_ROOT="$D"; break; fi
-    D="$(dirname "$D")"
-  done
-  if [ -n "$HQ_ROOT" ]; then
-    REL="${PWD_REAL#$HQ_ROOT/companies/}"
-    if [ "$REL" != "$PWD_REAL" ]; then
-      CAND="${REL%%/*}"
-      # Reject non-company paths like _template or stray files
-      if [ -d "$HQ_ROOT/companies/$CAND" ] && [[ "$CAND" != _* ]]; then
-        ORG_SLUG="$CAND"
-      fi
-    fi
-  fi
+  ORG_SLUG="$(python3 -c '
+import os
+cwd = os.path.realpath(".")
+d = cwd
+hq_root = ""
+while True:
+    if os.path.isfile(os.path.join(d, "companies", "manifest.yaml")):
+        hq_root = d
+        break
+    parent = os.path.dirname(d)
+    if parent == d:
+        break
+    d = parent
+if hq_root:
+    comp_root = os.path.join(hq_root, "companies") + os.sep
+    if cwd.startswith(comp_root):
+        cand = cwd[len(comp_root):].split(os.sep, 1)[0]
+        if cand and not cand.startswith("_") and os.path.isdir(os.path.join(hq_root, "companies", cand)):
+            print(cand)
+')"
 fi
 
 # Priority 4: ~/.hq/deploy-prefs.json defaultOrg (legacy ~/.hq/config.json read-only fallback)
-if [ -z "$ORG_SLUG" ] && [ -f "$HOME/.hq/deploy-prefs.json" ]; then
-  ORG_SLUG=$(jq -r '.defaultOrg // empty' "$HOME/.hq/deploy-prefs.json" 2>/dev/null)
+if [ -z "$ORG_SLUG" ] && [ -f ~/.hq/deploy-prefs.json ]; then
+  ORG_SLUG=$(jq -r '.defaultOrg // empty' ~/.hq/deploy-prefs.json 2>/dev/null)
 fi
-if [ -z "$ORG_SLUG" ] && [ -f "$HOME/.hq/config.json" ]; then
-  ORG_SLUG=$(jq -r '.defaultOrg // empty' "$HOME/.hq/config.json" 2>/dev/null)
+if [ -z "$ORG_SLUG" ] && [ -f ~/.hq/config.json ]; then
+  ORG_SLUG=$(jq -r '.defaultOrg // empty' ~/.hq/config.json 2>/dev/null)
 fi
 ```
 
@@ -300,7 +488,7 @@ Priorities 5 and 6 run in **A.5** once `$JWT` is in scope.
 When the user says "I use Vercel", "don't deploy my stuff":
 
 ```bash
-mkdir -p "$HOME/.hq"
+mkdir -p ~/.hq
 if [ -f "$PREF_FILE" ]; then
   jq '.deploy.preference = "vercel"' "$PREF_FILE" > "$PREF_FILE.tmp" && mv "$PREF_FILE.tmp" "$PREF_FILE"
 else
@@ -336,7 +524,12 @@ elif [ -f "vite.config.js" ] || [ -f "vite.config.ts" ] || [ -f "vite.config.mjs
   FRAMEWORK="vite"; OUTPUT_DIR="dist"; DEPLOY_TYPE="static"
 else
   FRAMEWORK="static"; DEPLOY_TYPE="static"
-  for d in dist build out public .; do [ -f "$d/index.html" ] && OUTPUT_DIR="$d" && break; done
+  if   [ -f dist/index.html ];   then OUTPUT_DIR="dist"
+  elif [ -f build/index.html ];  then OUTPUT_DIR="build"
+  elif [ -f out/index.html ];    then OUTPUT_DIR="out"
+  elif [ -f public/index.html ]; then OUTPUT_DIR="public"
+  elif [ -f index.html ];        then OUTPUT_DIR="."
+  fi
 fi
 
 # Backend API routes → upgrade to the `app` deploy type (per-app-function path).
@@ -374,8 +567,8 @@ else PM="npm"; fi
 ```bash
 DESIGN_PASS=1
 [ "$FRAMEWORK" != "static" ] && DESIGN_PASS=0          # framework builds (Next/Vite/Astro/Remix) own their design — never touch them
-[ -f "$OUTPUT_DIR/DESIGN.md" ] && DESIGN_PASS=0         # artifact already declares its own design system
-[ "$(jq -r '.deploy.designPass // "true"' "$HOME/.hq/deploy-prefs.json" 2>/dev/null)" = "false" ] && DESIGN_PASS=0   # user disabled globally
+(cd "$OUTPUT_DIR" && [ -f DESIGN.md ]) && DESIGN_PASS=0 # artifact already declares its own design system
+[ "$(jq -r '.deploy.designPass // "true"' ~/.hq/deploy-prefs.json 2>/dev/null)" = "false" ] && DESIGN_PASS=0   # user disabled globally
 case "$LATEST_USER_MSG" in                             # explicit opt-out in the latest message
   *as-is*|*"as is"*|*"no design"*|*"skip design"*|*"no restyle"*|*"don't restyle"*|*"dont restyle"*|*"leave the styling"*|*"keep the design"*|*"keep the styling"*) DESIGN_PASS=0 ;;
 esac
@@ -481,68 +674,61 @@ The Identity script derives a filename-safe deploy user key from `${USER:-${USER
 
 ### A.5 — Resolve org via vault (Priority 5) and flag CTA state (Priority 6)
 
-If `$ORG_SLUG` is still empty after Step 1e (Priorities 1–4) AND identity returned `ok` (`$JWT` is in scope), ask vault directly. The same person/membership endpoints the API middleware uses are publicly callable with the user's JWT.
+If `$ORG_SLUG` is still empty after Step 1e (Priorities 1–4) AND identity returned `ok`, ask vault through `hq deploy resolve-org --fetch` (hq-cli `5.345.319+`). The CLI signs in using the active HQ identity and calls the same membership endpoints the API middleware uses. The token stays inside the CLI, and the block below never captures a credentialed response or evals one.
 
 This block is no-op when:
 - `$ORG_SLUG` already resolved in Step 1e (the common path — no extra round-trip)
-- `IDENTITY_STATUS != "ok"` (no JWT — Phase C is already a no-op; State A handled at C.5)
+- `IDENTITY_STATUS != "ok"` (not signed in — Phase C is already a no-op; State A handled at C.5)
 
 ```bash
-VAULT_API="${VAULT_API_URL:-https://4nfy67z28h.execute-api.us-east-1.amazonaws.com}"
 ORG_RESOLUTION_STATE=""
 ACTIVE_SLUGS=""
-DEPLOY_CONTEXT_ARGS=()
 # Set when the signed-in person belongs to NO company. The deploy still ships,
 # under an auto-provisioned per-user PERSONAL scope. The upload below sends
 # X-HQ-Deploy-Scope: personal so hq-deploy bypasses company resolution and
 # find-or-creates the caller's `personal-<sub>` Org.
 PERSONAL_SCOPE=""
 
-if [ -z "$ORG_SLUG" ] && [ "$IDENTITY_STATUS" = "ok" ] && [ -n "$JWT" ]; then
-  # Resolve active memberships via GET /membership/me — it works for BOTH human
-  # (prs_) AND AGENT (agt_) callers because the vault service derives the agent
-  # entity from the JWT (custom:entityType=agent) server-side and unions its
-  # memberships. The OLD person-only chain (/entity/by-type/person ->
-  # /membership/person/{personUid}) returned NOTHING for an agent — agents have
-  # no person entity — so an agent deploy silently downgraded to personal scope,
-  # blocking company-scoped deploys for machine identities
-  # (feedback_1e8d78ed / DEV-1843: Nanit dashboard). For a machine identity,
-  # JWT is the resolver's ID token, so both hq-deploy and vault see the agt_
-  # claims. resolve-deploy-org.sh turns
-  # the /membership/me body into ORG_SLUG / ORG_RESOLUTION_STATE / PERSONAL_SCOPE
-  # / ACTIVE_SLUGS / ACTIVE_COMPANY_UID (single active -> slug; none -> personal;
-  # many -> multi-org CTA; missing jq -> missing_dependency, NEVER personal).
-  MEMBERSHIPS_JSON=$(curl -s -H "Authorization: Bearer $JWT" "$VAULT_API/membership/me")
-  eval "$(printf '%s' "$MEMBERSHIPS_JSON" \
-    | DEPLOY_IDENTITY="${IDENTITY_KIND:-person}" .claude/skills/deploy/scripts/resolve-deploy-org.sh)"
-
-  # Single active membership whose companySlug wasn't enriched → resolve it via
-  # the entity lookup (fallback only).
-  if [ -z "$ORG_SLUG" ] && [ -z "$ORG_RESOLUTION_STATE" ] && [ -n "$ACTIVE_COMPANY_UID" ]; then
-    ORG_SLUG=$(curl -s -H "Authorization: Bearer $JWT" \
-      "$VAULT_API/entity/$ACTIVE_COMPANY_UID" \
-      | jq -r '.entity.slug // empty' 2>/dev/null)
-  fi
+if [ -z "$ORG_SLUG" ] && [ "$IDENTITY_STATUS" = "ok" ]; then
+  # hq deploy resolve-org --fetch resolves active memberships via GET
+  # /membership/me, which works for BOTH human (prs_) AND AGENT (agt_) callers
+  # because the vault service derives the agent entity from the JWT
+  # (custom:entityType=agent) server-side and unions its memberships. The OLD
+  # person-only chain (/entity/by-type/person -> /membership/person/{personUid})
+  # returned NOTHING for an agent, so an agent deploy silently downgraded to
+  # personal scope (feedback_1e8d78ed / DEV-1843: Nanit dashboard).
+  # The script, in order:
+  #   - checks a VAULT_API_URL override: https://host[:port], no user info,
+  #     path, query or fragment. Otherwise it prints STOP and exits non-zero
+  #     before any token is read. A host other than the default prints a note;
+  #   - signs in through identity-resolve.sh (for a machine identity, the ID
+  #     token, so vault sees the agt_ claims) and keeps the token to itself;
+  #   - single active -> slug (looked up by companyUid when the membership has
+  #     no companySlug); none -> personal (machine: machine_no_orgs); many ->
+  #     multi-org CTA; missing jq -> missing_dependency; vault request failed,
+  #     an answer that is not a membership list, no slug, or a slug outside
+  #     [a-z0-9-] -> vault_unreachable; a malformed token -> token_rejected.
+  #     Never personal on a failure.
+  # It prints one JSON line with no token in it.
+  ORG_JSON=$(hq deploy resolve-org --fetch) || exit 1
+  ORG_SLUG=$(jq -r '.orgSlug // empty' <<<"$ORG_JSON")
+  ORG_RESOLUTION_STATE=$(jq -r '.state // empty' <<<"$ORG_JSON")
+  PERSONAL_SCOPE=$(jq -r '.personalScope // empty' <<<"$ORG_JSON")
+  ACTIVE_SLUGS=$(jq -r '.activeSlugs // empty' <<<"$ORG_JSON")
 
   # Persist a resolved single-org as defaultOrg so future deploys skip the vault
   # round-trip. ~/.hq/deploy-prefs.json only — never ~/.hq/config.json, which
   # HQ Sync parses as a strict HqConfig.
   if [ -n "$ORG_SLUG" ]; then
-    mkdir -p "$HOME/.hq"
-    PREFS="$HOME/.hq/deploy-prefs.json"
+    mkdir -p ~/.hq
+    PREFS=~/.hq/deploy-prefs.json
     if [ -f "$PREFS" ]; then
       jq --arg slug "$ORG_SLUG" '.defaultOrg = $slug' \
         "$PREFS" > "$PREFS.tmp" && mv "$PREFS.tmp" "$PREFS"
     else
-      printf '{"defaultOrg":"%s"}\n' "$ORG_SLUG" > "$PREFS"
+      jq -n --arg slug "$ORG_SLUG" '{defaultOrg:$slug}' > "$PREFS"
     fi
   fi
-fi
-
-if [ -n "$ORG_SLUG" ]; then
-  DEPLOY_CONTEXT_ARGS=(--header "X-Org-Slug: $ORG_SLUG")
-elif [ "$PERSONAL_SCOPE" = "true" ]; then
-  DEPLOY_CONTEXT_ARGS=(--header "X-HQ-Deploy-Scope: personal")
 fi
 ```
 
@@ -657,7 +843,7 @@ Walks `$OUTPUT_DIR`, includes root `api/` handlers for `DEPLOY_TYPE=app`, applie
 T_GUARDRAILS=$(mktemp -t hq-deploy-guardrails.XXXXXX)
 GUARDRAILS_API_DIR=""
 if [ "$DEPLOY_TYPE" = "app" ] && [ "$OUTPUT_DIR" != "." ]; then
-  GUARDRAILS_API_DIR="$PWD/api"
+  GUARDRAILS_API_DIR="$(python3 -c 'import os; print(os.path.abspath("api"))')"
 fi
 .claude/skills/deploy/scripts/guardrails-check.sh "$OUTPUT_DIR" "$GUARDRAILS_API_DIR" > "$T_GUARDRAILS" 2>/dev/null &
 GUARDRAILS_PID=$!
@@ -700,12 +886,7 @@ Every API call carries `Authorization: Bearer $JWT`. For a person, `$JWT` is the
 
 Only generated when `ACCESS_MODE=password`. Private mode uses the user's hq-auth identity, no password needed.
 
-```bash
-if [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "password" ]; then
-  PW=$(.claude/skills/deploy/scripts/password-helper.sh gen)
-  # Format: adjective-noun-NN, e.g. foxtrot-river-92
-fi
-```
+Password generation, gate application, `~/.hq/deploy-passwords.json` persistence (mode `0600`), clipboard copy, and single-line display are handled atomically by `hq deploy password set` in C.2 below (no password ever enters shell variables, argv, or logs).
 
 ### C.2 — Upload
 
@@ -726,13 +907,15 @@ DEPLOY_SCOPE="company"
 # comments watcher (`hq deploy comments list`) use it too.
 # hq-cli 5.345.246 is the first whose `hq deploy list --json` carries the
 # access-gate fields (ownerId, privateMode, passwordProtected, accessPolicy)
-# that route mode and record-existing read.
+# that route mode and record-existing read. hq-cli 5.345.311 is the first
+# that ships `hq deploy shrink-check` and `hq deploy og-inject`, which
+# shrink-check.sh and og-inject.sh now run, so /deploy needs 5.345.311.
 command -v hq >/dev/null 2>&1 \
   || { echo "[deploy] hq_cli_missing: install @indigoai-us/hq-cli and run hq login; nothing was deployed." >&2; exit 1; }
 hq_deploy() { HQ_DEPLOY_API_URL="$API" hq deploy "$@"; }
 if [ "$DEPLOY_SCOPE" = "personal" ]; then HQ_SCOPE_ARGS=(--personal); else HQ_SCOPE_ARGS=(--company "$ORG_SLUG"); fi
-source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check deploy 5.345.246 \
-  || { echo "[deploy] hq_cli_too_old: upgrade hq-cli to 5.345.246 or newer with npm install -g @indigoai-us/hq-cli@latest, then retry; nothing was deployed." >&2; exit 1; }
+bash core/scripts/hq-cli-floor-check.sh deploy 5.345.311 \
+  || { echo "[deploy] hq_cli_too_old: upgrade hq-cli to 5.345.311 or newer with npm install -g @indigoai-us/hq-cli@latest, then retry; nothing was deployed." >&2; exit 1; }
 
 # GET /api/apps is paginated: {apps: [...], nextCursor}, at most 100 apps a
 # page. Reading only the first page misses apps in any org with more than one
@@ -881,13 +1064,24 @@ With `ROUTE_MODE=true`, skip the app lookup below and continue with social previ
 ```bash
 SAME_SITE=$(jq -r '.site' <<<"$SAME_HOST")
 KEEP_OUT=$(mktemp -d -t hq-deploy-keep.XXXXXX)
-cp -R "$OUTPUT_DIR/." "$KEEP_OUT/"
-jq -r '.routes[] | select(. != "/")' <<<"$SAME_HOST" | while IFS= read -r r; do
-  rel="${r#/}"; rel="${rel%/}"
-  { [ -n "$rel" ] && [ ! -e "$KEEP_OUT/$rel" ]; } || continue
-  mkdir -p "$KEEP_OUT/$(dirname "$rel")"
-  cp -R "$SAME_SITE/$rel" "$KEEP_OUT/$rel"
-done
+python3 -c '
+import json, os, shutil, sys
+out_dir, same_site, keep_out, same_host = sys.argv[1:5]
+shutil.copytree(out_dir, keep_out, dirs_exist_ok=True)
+for r in json.loads(same_host).get("routes", []):
+    rel = r.strip("/")
+    if not rel:
+        continue
+    dst = os.path.join(keep_out, rel)
+    src = os.path.join(same_site, rel)
+    if os.path.exists(dst) or not os.path.exists(src):
+        continue
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.isdir(src):
+        shutil.copytree(src, dst)
+    else:
+        shutil.copy2(src, dst)
+' "$OUTPUT_DIR" "$SAME_SITE" "$KEEP_OUT" "$SAME_HOST"
 rerun_guardrails "$KEEP_OUT" || { rm -rf "$KEEP_OUT"; echo "[deploy] site too large to keep the other pages" >&2; }
 ```
 
@@ -995,20 +1189,7 @@ report_gate_exposure_and_fail() {
   exit 1
 }
 
-# The password goes to hq deploy password-gate in an owner-only temp file, never
-# on a command line.
-set_password_gate() {
-  local pw_file rc=0
-  pw_file=$(umask 077; mktemp "${TMPDIR:-/tmp}/deploy-gate.XXXXXX") || return 1
-  printf '%s' "$PW" >"$pw_file" || { rm -f "$pw_file"; return 1; }
-  hq_deploy password-gate "$APP_ID" "${HQ_SCOPE_ARGS[@]}" --password-file "$pw_file" --json >/dev/null || rc=$?
-  rm -f "$pw_file"
-  return "$rc"
-}
-
-if [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "password" ]; then
-  set_password_gate || exit 1
-elif [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "company" ]; then
+if [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "company" ]; then
   # hq deploy access resolves the company id from the saved policy, the app
   # record or the company slug, then PUTs the policy. It exits non-zero on an
   # expired sign-in (401), a policy rejection, or a company id it cannot find.
@@ -1068,6 +1249,14 @@ elif [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "private" ]; then
   done <<< "$ALLOW_PATTERNS"
   hq_deploy private-gate "$APP_ID" "${HQ_SCOPE_ARGS[@]}" ${EMAIL_ARGS[@]+"${EMAIL_ARGS[@]}"} --json >/dev/null || exit 1
 fi
+```
+
+#### C.3a — Password mode (standalone single command)
+
+When `SENSITIVE=true` and `ACCESS_MODE=password`, run `hq deploy password set` as its **own standalone single-command Bash tool call** — no shell function wrapper, `&&`/`||`, `;`, pipes, redirections, or inline environment assignments — so the narrow `redact-credential-output` show-it-once exception allows its final `Password for <slug>: <pw>` line (for personal scope, pass `--personal` instead of `--company "$ORG_SLUG"`):
+
+```bash
+hq deploy password set "$APP_ID" --company "$ORG_SLUG" --slug "$APP_SUBDOMAIN" --trigger "$SENSITIVITY_TRIGGER"
 ```
 
 **Legacy PATCH gotcha:** never call `PATCH /api/apps/:id {passwordProtected: true, password: ...}` on an app that may already be in `private` mode — it returns `409 ACCESS_MODE_CONFLICT` because the server refuses to bypass the mutex. `hq deploy password-gate` and `hq deploy private-gate` above use the `/access-mode` endpoint, which handles the transition cleanly.
@@ -1154,9 +1343,10 @@ if [ "$DEPLOY_TYPE" = "static" ] && [ "$APP_EXISTED" = "true" ]; then
   rm -f "${LIVE_INDEX_FILE:-}"
 fi
 [ "$SHRINK_RC" = 3 ] && { echo "STOP: unconfirmed shrink. Do not upload."; exit 3; }
+[ "$SHRINK_RC" = 0 ] || { echo "STOP: the shrink guard could not run (exit $SHRINK_RC), do not upload."; exit "$SHRINK_RC"; }
 ```
 
-When `SHRINK_RC` is 3, stop before any upload. Tell the operator the `message` from `SHRINK_JSON` in plain words (it names the sizes), and ask once: "Replace the live site anyway" or "Cancel and check the folder". With a picker, a yes sets `CONFIRM_SHRINK=true` and the guard runs again. Without a picker (headless, fleet agents, auto-deploy), do not upload; report the warning and tell the operator to rerun with `--confirm-shrink` after checking they are deploying the current folder. A deploy invoked with `--confirm-shrink` sets `CONFIRM_SHRINK=true` and `CONFIRM_SHRINK_PARSED=true` up front; an operator yes sets both too. A `CONFIRM_SHRINK` that only exists in the environment is ignored. The upload snippet below must not run while `SHRINK_RC` is 3. A legitimate trim (big media removed on purpose) also trips the guard and needs a confirm.
+When `SHRINK_RC` is 3, stop before any upload. Tell the operator the `message` from `SHRINK_JSON` in plain words (it names the sizes), and ask once: "Replace the live site anyway" or "Cancel and check the folder". With a picker, a yes sets `CONFIRM_SHRINK=true` and the guard runs again. Without a picker (headless, fleet agents, auto-deploy), do not upload; report the warning and tell the operator to rerun with `--confirm-shrink` after checking they are deploying the current folder. A deploy invoked with `--confirm-shrink` sets `CONFIRM_SHRINK=true` and `CONFIRM_SHRINK_PARSED=true` up front; an operator yes sets both too. A `CONFIRM_SHRINK` that only exists in the environment is ignored. The upload snippet below must not run while `SHRINK_RC` is 3. Any other non-zero `SHRINK_RC` (for example 127 when hq-cli is missing or older than 5.345.311) means the guard could not run: do not upload, and tell the operator to update hq-cli and run the deploy again. A legitimate trim (big media removed on purpose) also trips the guard and needs a confirm.
 
 #### Static upload (presigned URL)
 
@@ -1229,11 +1419,10 @@ if [ "$DEPLOY_TYPE" = "app" ]; then
   # waits out a first-deploy DATABASE_PROVISIONING 503, and fails unless the
   # receipt has this app id, a deployId and its statusUrl. It prints
   # {appId, deployId, version, status, statusUrl}.
-  APP_ACK_ARGS=()
-  [ "${DB_BILLING_ACK:-}" = "true" ] && APP_ACK_ARGS+=(--acknowledge-database-billing)
-  [ "${PUBLIC_SECRET_RISK_ACK:-}" = "true" ] && APP_ACK_ARGS+=(--acknowledge-public-secret-risk)
-  APP_DEPLOY_RESPONSE=$(hq_deploy upload-app "$APP_ID" "$TARBALL_PATH" "${HQ_SCOPE_ARGS[@]}" \
-    ${APP_ACK_ARGS[@]+"${APP_ACK_ARGS[@]}"} --json) || exit 1
+  APP_UPLOAD_ARGS=("$APP_ID" "$TARBALL_PATH" "${HQ_SCOPE_ARGS[@]}")
+  [ "${DB_BILLING_ACK:-}" = "true" ] && APP_UPLOAD_ARGS+=(--acknowledge-database-billing)
+  [ "${PUBLIC_SECRET_RISK_ACK:-}" = "true" ] && APP_UPLOAD_ARGS+=(--acknowledge-public-secret-risk)
+  APP_DEPLOY_RESPONSE=$(hq_deploy upload-app "${APP_UPLOAD_ARGS[@]}" --json) || exit 1
   jq -e '(.deployId | type == "string" and length > 0) and (.statusUrl | type == "string" and length > 0)' \
     <<<"$APP_DEPLOY_RESPONSE" >/dev/null 2>&1 \
     || { echo "[deploy] the app upload returned no deploy receipt; check hq deploy history." >&2; exit 1; }
@@ -1542,14 +1731,7 @@ it up. Hard deletion is not used here.
 
 #### Password mode
 
-```bash
-if [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "password" ]; then
-  .claude/skills/deploy/scripts/password-helper.sh announce \
-    "$APP_SUBDOMAIN" "$PW" "$SENSITIVITY_TRIGGER"
-  # announce: prints once to stderr, copies to clipboard via pbcopy,
-  # persists to ~/.hq/deploy-passwords.json (mode 0600), keyed by slug.
-fi
-```
+`hq deploy password set` in C.2 already persisted the password to `~/.hq/deploy-passwords.json` (mode `0600`), copied it to the clipboard, and printed `Password for <slug>: <pw>` once on its final output line. Do not re-read or re-print the password in C.4.
 
 #### Private mode
 
@@ -1696,8 +1878,10 @@ case "$ORG_RESOLUTION_STATE" in
     echo "This agent is not a member of any company, so it cannot create a personal deploy. Ask a company admin to add the agent to the target company, then rerun /deploy. Preview: $PREVIEW_URL"
     ;;
   *)
-    # Defensive — JWT was valid but vault was unreachable. Don't silently
-    # default to indigo; surface a recoverable next step.
+    # Defensive — JWT was valid but vault was unreachable or gave an answer
+    # that is not a membership list (vault_unreachable), or the token was
+    # malformed (token_rejected). Don't silently default to indigo; surface a
+    # recoverable next step.
     echo "Couldn't resolve a deploy target right now. Set HQ_ORG=<slug> for this run, or \"make <slug> my default org\" to persist. Preview: $PREVIEW_URL"
     ;;
 esac
@@ -1829,8 +2013,8 @@ Before telling the user the site works, open the deployed page in a browser (or 
 | `sensitivity-check.sh <path> [user_msg]` | artifact path + latest user message excerpt | `{"sensitive":bool,"trigger":"companies-data-path\|private-repo\|pii-detected\|financial-filename\|user-stated-private"\|null}` |
 | `guardrails-check.sh <output_dir>` | build output directory | `{"pass":bool,"reason":string\|null,"tarball_path":string,"size_bytes":int,"sha256":string,"file_count":int}` |
 | `og-inject.sh <output_dir> [base_url] [app_name] [api_base]` | static build dir (+ API-returned app URL, + deploy API base for the card and clip) | `{"injected":int,"rewritten":int,"videoAdded":int,"image":"card\|generated\|existing\|none","video":"api\|existing\|none","changed":bool}` |
-| `password-helper.sh gen` | — | `<adjective-noun-NN>` on stdout |
-| `password-helper.sh announce <slug> <pw> [trigger]` | slug + password | stderr message + pbcopy + writes `~/.hq/deploy-passwords.json` |
+| `hq deploy resolve-org --fetch` | — | one JSON line `{identityStatus, orgSlug, state, personalScope, activeSlugs, activeCompanyUid}` |
+| `hq deploy password set <app> ...` | app + scope + slug + trigger | sets gate, writes `~/.hq/deploy-passwords.json` (`0600`), copies to clipboard, prints `Password for <slug>: <pw>` once |
 | `route-host.sh hosts [--org <slug>\|-]` | reads `~/.hq/deploy-routes.json` | `{"hosts":[{key,org,subdomain,appId,accessMode,deployId,site,siteExists,routes,updatedAt,url?}]}` |
 | `route-host.sh merge <host_site> <artifact_dir> <route> <out_dir> [--replace]` | host snapshot + build output | `{"ok":true,"out_dir","route","replaced","file_count","routes"}` or `{"ok":false,"reason":"invalid_route\|route_exists\|route_blocked\|no_index\|root_absolute_paths\|host_missing\|artifact_missing\|out_not_empty\|copy_failed"}` |
 | `route-host.sh record --org <slug\|-> --subdomain <s> --app-id <id> --access-mode <m> --deploy-id <id> --tarball <path> [--url <app-url>]` | the uploaded tarball (+ the API-returned live URL, stored as the host's `url`) | `{"ok":true,"key","site","routes"}`; snapshot at `~/.hq/deploy-hosts/<org>/<subdomain>/` |

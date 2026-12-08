@@ -2,6 +2,9 @@
 name: ascii-graphic
 description: Generate dark ASCII banner graphics for HQ and social launch assets.
 allowed-tools: Read, Write, Edit, Bash(open:*), Bash(agent-browser:*), Bash
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # ASCII Graphic Generator

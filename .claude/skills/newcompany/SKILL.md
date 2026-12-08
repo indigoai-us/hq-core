@@ -2,6 +2,10 @@
 name: newcompany
 description: "Scaffold a new HQ company, optionally through to operational: knowledge, workers, brand, integrations, access rules, and invites."
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion, Bash(bash core/scripts/board-project-id.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /newcompany — Company Scaffolding → Operational Setup
@@ -68,8 +72,8 @@ shared company seed is pulled. The renderer then writes only `newcompany_only`
 paths, so cloud-owned seed files are not overwritten.
 
 The `workspace/` directory is the per-company audit trail of HQ sessions that touch this
-company. Sessions are hardlinked here from `workspace/threads/` by the mirror hook
-(`mirror-thread-to-company.sh`); `index.jsonl` is committed, individual session JSONs are gitignored.
+company. Sessions are copied here from `workspace/threads/` by the mirror hook
+(`mirror-thread-to-company.sh`); individual session JSONs are gitignored.
 
 `company.yaml` is the HQ Desktop App / cloud-state marker. Local mode preserves the
 existing `cloud: false` scaffold. Cloud-first mode writes `cloud: true` after onboarding

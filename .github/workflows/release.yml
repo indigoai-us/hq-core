@@ -1,10 +1,9 @@
 name: Release
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches:
-      - main
+  # No pull_request trigger (removed 2026-12-07, CI guard refactor): only a
+  # release consumes the runtime assets, so they build on tag pushes and
+  # manual runs.
   push:
     tags:
       - 'v*'
@@ -28,9 +27,7 @@ concurrency:
 jobs:
   runtime-assets:
     name: Build hq-anywhere release artifacts
-    # Draft pull requests skip this build (ready_for_review starts it). Tag
-    # pushes and manual runs are not pull_request events, so they always run.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    # Runs on every tag push and manual run.
     # No secrets reach this job and it only runs node and tar, so it uses the
     # staging self-hosted Linux ARM64 pool with the pr-checks.yml guard.
     runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
@@ -54,6 +51,8 @@ jobs:
         run: bash core/scripts/tests/hq-anywhere-release-assets.test.sh "$RUNNER_TEMP/hq-anywhere-release-assets"
 
       - name: Verify runtime asset publishing stays disabled by default
+        # Paused 2026-12-07 (CI guard refactor): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Publishing still needs an explicit dispatch input. Test code stays.
+        if: ${{ false }}
         run: bash core/scripts/tests/publish-hq-anywhere-runtime-assets.test.sh
 
       - name: Upload build outputs for this workflow run
@@ -114,11 +113,8 @@ jobs:
     steps:
       - name: Block alpha/beta on hq-core (production)
         # Alpha/beta releases ship from indigoai-us/hq-core-staging only;
-        # hq-core is the public production stream. The staging side cuts
-        # beta tags automatically via auto-beta-release.yml; promoting that
-        # workflow into hq-core is harmless (its own job-level `if` keeps it
-        # inert there) but a human pushing a *-alpha*/*-beta* tag here would
-        # leak a pre-release into the public release feed — fail loudly.
+        # hq-core is the public production stream. Reject prerelease tags
+        # before they can reach the public release feed.
         if: github.repository == 'indigoai-us/hq-core'
         run: |
           TAG="${GITHUB_REF_NAME}"

@@ -1,8 +1,11 @@
 ---
 name: run-project
 description: "Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent."
-allowed-tools: Read, Agent, spawn_agent, wait_agent, Bash(sh core/scripts/conduct-runner-resolve.sh:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(hq runners questions:*), Bash(hq runners story:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/run-project-state.sh:*), Bash(node core/scripts/workflow-runner.mjs:*), Bash(bash core/scripts/hq-detach.sh:*), Bash(ps:*), Bash(grep:*), Bash(bash:*), Bash(jq:*), Bash(cat:*), Bash(tail:*), Bash(kill:*), Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(sleep:*), Bash(qmd:*), Bash(test:*), Bash(hq core work-mesh-bind-trusted:*), Bash(sh core/scripts/pipeline-lane-rows.sh:*), Bash(hq core pipeline conductor:*), Bash(hq core pipeline workers:*), Bash(hq core pipeline driver:*), Bash, Write, AskUserQuestion, Task, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Read, Agent, spawn_agent, wait_agent, Bash(hq core conduct-runner-resolve:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(hq runners questions:*), Bash(hq runners story:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/run-project-state.sh:*), Bash(node core/scripts/workflow-runner.mjs:*), Bash(bash core/scripts/hq-detach.sh:*), Bash(ps:*), Bash(grep:*), Bash(bash:*), Bash(jq:*), Bash(cat:*), Bash(tail:*), Bash(kill:*), Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(sleep:*), Bash(qmd:*), Bash(test:*), Bash(hq core work-mesh-bind-trusted:*), Bash(sh core/scripts/pipeline-lane-rows.sh:*), Bash(hq core pipeline conductor:*), Bash(hq core pipeline workers:*), Bash(hq core pipeline driver:*), Bash, Write, AskUserQuestion, Task, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "{project} [--status] [--resume] [--dry-run] [--inline] [--interactive] [--ralph-mode] [--pipeline] [--in-place] [--timeout N]"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Run Project — Codex Router
@@ -78,7 +81,7 @@ If no execution mode is supplied, route to `--inline`. Each story runs through `
 the shared resolver:
 
 ```bash
-sh core/scripts/conduct-runner-resolve.sh --session-id {session-id}
+hq core conduct-runner-resolve --session-id {session-id}
 ```
 
 It prints `subagent` (default) or `runner` (advanced mode, set with
@@ -313,8 +316,9 @@ For each approved incomplete story:
    `conduct_child_account` session pin or a user `--account` flag names an
    account. Add the placement the user chose under
    `core/policies/hq-lane-outpost-choice.md` (`--outpost <id>`
-   for a personal or this company's Outpost, `--placement auto`, or
-   `--placement local`).
+   for a personal Outpost, `--placement auto`, or `--placement local`).
+   Never offer a company Outpost for a lane; Auto can still reach a
+   lane-ready company Outpost until an hq-cli fix (policy rule 8).
    A `no_account_with_room` refusal leaves the story queued; report
    the soonest reset from `next_reset` in one line and never pick an account by
    hand. The brief tells the lane to run `/execute-task {project}/{story-id}` and

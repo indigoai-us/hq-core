@@ -41,6 +41,19 @@ If `board_path` exists, read `companies/{co}/board.json` and upsert a project en
 
 **Verify:** After upserting the board entry, re-read board.json and confirm the new project ID exists. If the write failed silently (file parse error, missing board, manifest lookup miss), log the error and retry once. Silent failure leaves projects invisible in the HQ app — the orphan scanner catches them with an "Unregistered" badge, but proper registration is required.
 
+## Step 5.65: Feature Map Records (only when the company has a feature map)
+
+If `companies/{co}/feature-map/features/` does not exist, skip this step silently. All callers run it otherwise.
+
+Follow the Records section of `.claude/skills/_shared/feature-map.md`:
+
+1. For each story in prd.json that adds or changes a feature, set `featureIds` to the ids of the feature records it touches. Use the ids found by the caller's Step 2 feature map scan for existing features, and a new id for a new feature.
+2. For each id that has a record, add the project id `{name}` to that record.
+3. For each id with no record, create the record with status `idea` or `in-build`, the project id, and a one-line description, following `companies/{co}/feature-map/FORMAT.md`. Never invent paths or checks; leave them empty.
+4. Write prd.json back with the `featureIds` lists, and list each record created or updated in the caller's Step 9 summary.
+
+This step runs before Step 5.7 so the stories synced there already carry `featureIds`. It asks the user nothing. A record write that fails is reported in one line and does not block the remaining steps.
+
 ## Step 5.7: Sync the PRD onto the Work Mesh project (/prd only)
 
 /deep-plan skips this step.

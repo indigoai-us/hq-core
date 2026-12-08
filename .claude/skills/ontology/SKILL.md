@@ -1,6 +1,9 @@
 ---
 name: ontology
 description: Read a company ontology brief, entity graph, and freshness signals for context.
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Ontology (HQ-shared)

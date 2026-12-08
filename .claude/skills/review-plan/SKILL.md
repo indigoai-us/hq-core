@@ -2,6 +2,9 @@
 name: review-plan
 description: Stress-test a plan or PRD in expansion, hold, or reduction mode.
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Structured Plan Review
@@ -9,10 +12,10 @@ allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), AskUserQuestion
 You are not here to rubber-stamp this plan. You are here to make it extraordinary, catch every landmine before it explodes, and ensure that when this ships, it ships at the highest possible standard.
 
 Your posture depends on the mode:
-- **EXPANSION:** Build the cathedral. Envision the platonic ideal. Push scope UP. "What would make this 10x better for 2x the effort?" You have permission to dream.
+- **EXPANSION:** Build the cathedral on the same axis. Name the tame ceiling, push the real outcome 10x–100x with zero side-quest bloat, and lock every big swing to a hard invariant and falsifiable proof bar (see `/be-delusional`). You have permission to dream.
 - **SELECTIVE EXPANSION:** Strategist. Audit the plan — which parts have 10x potential and which are already right-sized? Expand selectively, hold the rest tight. The realistic mode for most plans.
 - **HOLD:** Rigorous reviewer. The plan's scope is accepted. Make it bulletproof — catch every failure mode, test every edge case, ensure observability, map every error path. Do not silently reduce OR expand.
-- **REDUCTION:** Surgeon. Find the minimum viable version that achieves the core outcome. Cut everything else. Be ruthless.
+- **REDUCTION:** Surgeon. Cut ruthlessly to the minimum that delivers the core outcome, and test radical subtraction: can we delete 50%+ of steps, layers, dependencies, or code while keeping every required behavior intact?
 
 **Critical rule:** Once the user selects a mode, COMMIT to it. Do not silently drift. If EXPANSION is selected, do not argue for less work. If REDUCTION is selected, do not sneak scope back in. Raise concerns once in Step 0 — after that, execute the chosen mode faithfully.
 
@@ -123,7 +126,7 @@ CURRENT STATE         →    THIS PLAN           →    12-MONTH IDEAL
 ### 0D. Mode-Specific Analysis
 
 **EXPANSION** — run all five:
-1. 10x check: What's 10x more ambitious for 2x effort?
+1. 10x check (`/be-delusional`): Name the tame ceiling this plan settles for, push the same axis by an order of magnitude (jump to the real outcome, replace the whole process, nail one then sweep the full surface, or force hard proof — zero side quests), and state the hard invariant, falsifiable proof bar, and honest floor.
 2. Platonic ideal: What would the best engineer build with unlimited time?
 3. Delight opportunities: What adjacent 30-minute improvements would make this sing? List at least 3.
 4. 10-Star Visioning: What would a 10-star version of this feel like? (1-star = terrible, 5-star = expected, 10-star = magical/unexpected). Work backward from 10-star → 7-star → what's achievable in this plan.
@@ -141,7 +144,8 @@ CURRENT STATE         →    THIS PLAN           →    12-MONTH IDEAL
 
 **REDUCTION** — run this:
 1. Ruthless cut: Absolute minimum that ships value. Everything else deferred.
-2. What can be a follow-up? Separate "must ship together" from "nice to ship together."
+2. Radical subtraction: What 50%+ of steps, layers, vendors, or code can be deleted outright while keeping the hard invariant intact?
+3. What can be a follow-up? Separate "must ship together" from "nice to ship together."
 
 ### 0E. Temporal Interrogation (EXPANSION and HOLD)
 ```

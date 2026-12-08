@@ -17,14 +17,28 @@ the charter:
 HQ skills are available as slash commands: Antigravity reads `.agents/skills`,
 which is a symlink to `.claude/skills`.
 
-HQ hook guards (policy reminders on each prompt, the scope and secret guards,
-automatic Work Mesh presence) do not run in Antigravity yet. Until they do:
+HQ hook guards run natively in Google Antigravity through the Rust `hq-hook`
+engine registered in `~/.gemini/config/hooks.json` by `hq reindex` (never
+duplicated in workspace `.agents/hooks.json`, which would double-fire events).
+`SessionStart`, `PreToolUse`, `PostToolUse`, and `Stop` (when Stop compatibility
+holds) enforce company scope, secret guards, Work Mesh lifecycle, and policy
+reminders automatically.
 
-- Before company or repo work, resolve the company and read the policy files
-  under `companies/<company>/policies/` and the repo's `.claude/policies/`
-  yourself. Hard policies there are binding.
-- Report Work Mesh state by hand with `hq mesh session task-status`,
-  `hq mesh session blocked`, or `hq mesh session note`, each with `--enqueue`.
+Remaining Antigravity hook gaps:
+
+- `UserPromptSubmit`, `PreCompact`, `SessionEnd`, `SubagentStart`,
+  `SubagentStop`, and `Notification` have no 1:1 Antigravity hook event (and
+  `PreInvocation`/`PostInvocation` are not mapped). Read relevant policies under
+  `companies/<company>/policies/` and the repo's `.claude/policies/` directly
+  when working in a company or repo.
+- `PostToolUse` runs side-effects only and cannot block or inject context back
+  into the conversation.
+- Opaque tools (`run_workflow`, `swarm`, `define_subagent`, and
+  `manage_task` with `Action: "send_input"`) fail closed on `PreToolUse`.
+- Verify live hook firing with `hq doctor --json` or
+  `bash core/scripts/check-hq-hooks.sh --root "$PWD" --require-ledger`. If
+  hooks are not registered yet, run `hq reindex` (upgrade `hq-cli` first if
+  `hq-hook` is older than the required floor).
 - Never read or print secrets. Use `hq secrets exec` or `hq run`.
 
 This file is the Antigravity equivalent of `.cursor/rules/hq.mdc`. Files under

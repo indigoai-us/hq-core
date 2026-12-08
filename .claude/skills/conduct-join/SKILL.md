@@ -1,8 +1,12 @@
 ---
 name: conduct-join
-description: Join this already-running session to a /conduct session as one of its children, so the conductor can send it instructions and receive its reports. Use when the user says "/conduct-join <link>", "join the conductor", "report to the conduct session", or pastes a link id that starts with "cl-". Also handles "leave" to detach.
+description: "Join this session to a /conduct session as a child worker so the conductor can send instructions and receive reports. Triggers: '/conduct-join <link>', 'join the conductor', 'cl-...', or 'leave'."
 allowed-tools: Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Read
 argument-hint: "<link id> [name] | leave | status"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /conduct-join — put this session under a conductor

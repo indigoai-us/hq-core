@@ -1,0 +1,1 @@
+- Retired 43 Tier-1 unpinned hook scripts (and 35 paired legacy shell tests) now enforced natively in `hq-hook` (`hq-cli >=5.345.330`).

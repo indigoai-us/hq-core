@@ -3,6 +3,10 @@ name: commit-main
 description: Commit every dirty file in the current repo, only when on main.
 disable-model-invocation: true
 allowed-tools: Bash(git:*), Bash(date:*), Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git"
 ---
 
 # Commit Dirty Main State

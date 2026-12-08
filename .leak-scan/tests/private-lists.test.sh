@@ -98,7 +98,7 @@ ok
 
 # 9. hq-core CI passes the denylist secret to the scan step.
 pc="$root/.github/workflows/pr-checks.yml"
-grep -q 'LEAK_SCAN_DENYLIST_YAML: \${{ secrets.LEAK_SCAN_DENYLIST_YAML }}' "$pc" || fail "pr-checks does not pass the denylist secret"
+grep -Fq "LEAK_SCAN_DENYLIST_YAML: \${{ github.repository != 'indigoai-us/hq-core-staging' && secrets.LEAK_SCAN_DENYLIST_YAML || '' }}" "$pc" || fail "pr-checks does not restrict the denylist secret to the hosted public path"
 ok
 
 # 10. The Codex policy rubric reads the denylist the same way (secret, file,
