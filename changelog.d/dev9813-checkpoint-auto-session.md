@@ -1,0 +1,1 @@
+- Fixed `/checkpoint` Step 1 (DEV-9813): added `--auto-session` to `core/scripts/checkpoint-recent-auto.sh` so `.claude/skills/checkpoint/SKILL.md` runs a single literal command without inline `source core/scripts/lib/session-id.sh` or shell variable operands that tripped `block-credential-file-read`.
