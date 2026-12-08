@@ -40,7 +40,7 @@ respond() { # status json
   printf '%s' "$2" > "$TMP/response"
 }
 watch_once() {
-  PATH="$TMP/bin:$PATH" MOCK_DIR="$TMP" HQ_DEPLOY_API=http://api.test HQ_DEPLOY_JWT="$TOKEN" \
+  PATH="$TMP/bin:$PATH" MOCK_DIR="$TMP" HQ_DEPLOY_API=https://api.test HQ_DEPLOY_JWT="$TOKEN" \
     "$SRC" watch --app app-1 --org acme --cursor-file "$TMP/state/app-1.cursor" --label "Launch page" --once 2>"$TMP/stderr"
 }
 
@@ -53,7 +53,7 @@ respond 200 "{\"commentsEnabled\":true,\"comments\":[$C1,$C2]}"
 out="$(watch_once)" || fail "seeding run failed: $out"
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ] || fail "seeding run printed more than the armed line: $out"
 printf '%s' "$out" | jq -e '.type == "armed" and .app == "Launch page" and .seeded == 2' >/dev/null || fail "armed line wrong: $out"
-grep -Fq 'API=http://api.test ARGS=deploy comments list app-1 --company acme --json' "$TMP/calls" \
+grep -Fq 'API=https://api.test ARGS=deploy comments list app-1 --company acme --json' "$TMP/calls" \
   || fail "did not poll through hq deploy comments list with the company scope"
 pass "first run seeds the backlog without replaying it"
 

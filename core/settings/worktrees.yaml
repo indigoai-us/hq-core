@@ -1,7 +1,13 @@
 # Worktree backend for code-repo dev worktrees.
 #
 # backend: git   plain `git worktree add` (default)
-# backend: twig  `git twig new` (https://twig.leostera.dev), which makes the
+# backend: cow   `hq-hook worktree new`, HQ's own copy-on-write worktree
+#                command (a fork of git-twig inside the hq-hook binary). Makes
+#                the new worktree with native copy-on-write on macOS APFS and
+#                Linux Btrfs/XFS and falls back to plain git by itself. Needs
+#                no extra install beyond a current HQ.
+# backend: twig  same as cow; when hq-hook has no worktree command, uses
+#                `git twig new` (https://twig.leostera.dev), which makes the
 #                new worktree with native copy-on-write on macOS APFS and Linux
 #                Btrfs/XFS. Needs git-twig 0.3.0+ on PATH
 #                (`cargo install git-twig --locked`). When twig is missing, the
@@ -9,7 +15,7 @@
 #                git without failing.
 #
 # To opt in without editing core, create personal/settings/worktrees.yaml with
-# the same shape (it wins over this file), or set HQ_WORKTREE_BACKEND=twig for
+# the same shape (it wins over this file), or set HQ_WORKTREE_BACKEND=cow for
 # one shell. Check what is in effect with:
 #   bash core/scripts/worktree-backend.sh backend
 #

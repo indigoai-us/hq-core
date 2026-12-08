@@ -1,0 +1,1 @@
+# Retired in v17 Wave 1D-2 (enforced natively by hq-hook >=5.345.331): core/hooks/SessionStart/20-setup-completeness-nag.sh

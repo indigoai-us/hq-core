@@ -2,6 +2,9 @@
 name: calibration-report
 description: Summarize estimate accuracy from the assistant time log.
 allowed-tools: Bash, Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /calibration-report - Estimate Accuracy by Category

@@ -9,7 +9,8 @@
 # Every poll runs `hq deploy comments list <app> (--company <slug>|--personal)
 # --json`. The hq CLI signs in through `hq login` (refreshing as needed), sends
 # the scope header, checks the response and never prints tokens. The API base
-# comes from resolve-deploy-api.sh and is passed as HQ_DEPLOY_API_URL.
+# comes from resolve-deploy-api.sh, run from the HQ root and checked against
+# the root manifest, and is passed as HQ_DEPLOY_API_URL.
 #
 # The owner route takes no filters, so the cursor file holds a JSON array of
 # every comment id already seen. The first run with no cursor records the
@@ -76,7 +77,116 @@ mkdir -p "$(dirname "$CURSOR_FILE")" || fail bad_args "cannot create the cursor 
 # Arguments are checked first, so a bad call exits 64 even where hq is missing.
 command -v hq >/dev/null 2>&1 || { echo '{"ok":false,"reason":"missing_dependency","dep":"hq"}'; exit 1; }
 
-API="$("$SCRIPT_DIR/resolve-deploy-api.sh")"
+# services.hq-deploy.endpoint from <root>/companies/manifest.yaml, read by key:
+# comment lines and other services' keys never match. Prints nothing when the
+# manifest or the key is missing.
+root_manifest_endpoint() {
+  [ -f "$1/companies/manifest.yaml" ] || return 0
+  awk '
+    { sub(/\r$/, "") }
+    /^[ \t]*(#|$)/ { next }
+    { line = $0; sub(/[ \t]+#.*$/, "", line); ind = match(line, /[^ ]/) - 1 }
+    ind == 0 { svc = (line ~ /^services:[ \t]*$/); dep = 0; ci = -1; next }
+    !svc { next }
+    ci < 0 { ci = ind }
+    ind == ci { dep = (line ~ /^ *hq-deploy:[ \t]*$/); gi = -1; next }
+    !dep || ind < ci { next }
+    gi < 0 { gi = ind }
+    ind == gi && line ~ /^ *endpoint:/ {
+      v = line; sub(/^ *endpoint:[ \t]*/, "", v); sub(/[ \t]+$/, "", v)
+      q = substr(v, 1, 1)
+      if (length(v) > 1 && (q == "\"" || q == sprintf("%c", 39)) && substr(v, length(v), 1) == q) v = substr(v, 2, length(v) - 2)
+      print v; exit
+    }' "$1/companies/manifest.yaml"
+}
+
+# https://host[:port] with an optional trailing slash: no user info, path,
+# query or fragment.
+deploy_api_shape_ok() {
+  local LC_ALL=C re='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?$'
+  [[ "$1" =~ $re ]] && [[ "$1" != *..* ]]
+}
+
+# An HQ checkout holds .claude/CLAUDE.md and core/ (a manifest is not required).
+hq_marked() { [ -f "$1/.claude/CLAUDE.md" ] && [ -d "$1/core" ]; }
+
+# effective_endpoint <dir>: the folder's services.hq-deploy.endpoint, or the
+# public default when it has none, without a trailing slash. Fails when the
+# manifest cannot be read or the value is not https://host[:port].
+effective_endpoint() {
+  local v
+  v="$(root_manifest_endpoint "$1")" || return 1
+  v="${v:-https://api.hq.work}"
+  deploy_api_shape_ok "$v" || return 1
+  printf '%s\n' "${v%/}"
+}
+
+# resolve_hq_root <real dir of this script>: sets HQ_DIR, or sets HQ_ROOT_ERR
+# and returns 1. HQ_ROOT, trimmed, is used as given and must be an absolute
+# path that holds the markers.
+# Otherwise the root is the innermost HQ checkout that contains this script,
+# so a folder above HQ can never take over. A marked folder above the root
+# that also has companies/manifest.yaml makes the root ambiguous (stop) unless
+# its effective hq-deploy endpoint equals the root's, as in a git worktree of
+# HQ inside HQ. A manifest that cannot be read counts as different.
+resolve_hq_root() {
+  local v="${HQ_ROOT:-}" d root_ep ep
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  HQ_DIR=""
+  if [ -n "$v" ]; then
+    case "$v" in *$'\n'*) HQ_ROOT_ERR="hq_root_invalid: HQ_ROOT contains a newline"; return 1 ;; esac
+    case "$v" in /*) ;; *) HQ_ROOT_ERR="hq_root_invalid: HQ_ROOT must be an absolute path"; return 1 ;; esac
+    hq_marked "$v" || { HQ_ROOT_ERR="hq_root_invalid: HQ_ROOT does not hold .claude/CLAUDE.md and core/"; return 1; }
+    HQ_DIR="$(cd "$v" && pwd -P)" || { HQ_ROOT_ERR="hq_root_invalid: cannot enter HQ_ROOT"; return 1; }
+  else
+    d="$1"
+    while [ -n "$d" ]; do
+      if hq_marked "$d"; then HQ_DIR="$d"; break; fi
+      [ "$d" = "/" ] && break
+      d="$(dirname "$d")"
+    done
+    [ -n "$HQ_DIR" ] || { HQ_ROOT_ERR="hq_root_not_found: no folder containing this script holds .claude/CLAUDE.md and core/; set HQ_ROOT to the HQ root"; return 1; }
+  fi
+  root_ep="$(effective_endpoint "$HQ_DIR")" || root_ep=""
+  d="$HQ_DIR"
+  while [ "$d" != "/" ]; do
+    d="$(dirname "$d")"
+    if hq_marked "$d" && [ -f "$d/companies/manifest.yaml" ]; then
+      ep="$(effective_endpoint "$d")" || ep=""
+      [ -n "$ep" ] && [ "$ep" = "$root_ep" ] && continue
+      HQ_ROOT_ERR="ambiguous_hq_root: $d, above the HQ root $HQ_DIR, also holds .claude/CLAUDE.md, core/ and a companies/manifest.yaml with another hq-deploy endpoint"
+      return 1
+    fi
+  done
+}
+
+# Real folder of this script (links followed), for the HQ root search.
+_real="$_src"
+while [ -L "$_real" ]; do
+  _lnk="$(readlink "$_real")"
+  case "$_lnk" in /*) _real="$_lnk" ;; *) _real="$(dirname "$_real")/$_lnk" ;; esac
+done
+SCRIPT_REAL_DIR="$(cd "$(dirname "$_real")" && pwd -P)"
+
+# The resolver runs from the HQ root, and its answer must be the root
+# manifest's endpoint (or the public default when the root has no manifest or
+# no endpoint), or HQ_DEPLOY_API when that is set. Anything else stops here,
+# before hq reads a token.
+resolve_hq_root "$SCRIPT_REAL_DIR" || fail "${HQ_ROOT_ERR%%:*}" "${HQ_ROOT_ERR#*: }"
+API="$(cd "$HQ_DIR" && "$SCRIPT_DIR/resolve-deploy-api.sh")" || fail deploy_api_unresolved "resolve-deploy-api.sh failed"
+if [ -n "${HQ_DEPLOY_API:-}" ]; then
+  WANT_API="$HQ_DEPLOY_API"
+  deploy_api_shape_ok "$WANT_API" || fail deploy_api_invalid "HQ_DEPLOY_API must be https://host[:port]"
+  [ "${WANT_API%/}" = "https://api.hq.work" ] \
+    || echo "comments-watch.sh: HQ_DEPLOY_API sends requests to ${WANT_API%/}, not https://api.hq.work" >&2
+else
+  WANT_API="$(root_manifest_endpoint "$HQ_DIR")"
+  WANT_API="${WANT_API:-https://api.hq.work}"
+  deploy_api_shape_ok "$WANT_API" \
+    || fail deploy_api_invalid "services.hq-deploy.endpoint in the HQ root companies/manifest.yaml must be https://host[:port]"
+fi
+deploy_api_shape_ok "$API" && [ "${API%/}" = "${WANT_API%/}" ] \
+  || fail deploy_api_mismatch "the resolved deploy API is not the HQ root's services.hq-deploy.endpoint"
 if [ "$PERSONAL" -eq 1 ]; then
   SCOPE_ARGS=(--personal)
 else

@@ -217,8 +217,9 @@ done
 # A compaction purges the session ledgers. The ledger copies kept with held
 # text are purged too, so handing the text out afterwards records nothing.
 purge_ledgers() { # <session>
-  jq -cn --arg sid "$1" '{session_id:$sid,hook_event_name:"PreCompact"}' \
-    | HQ_ROOT="$TMP" CLAUDE_PROJECT_DIR="$TMP" bash "$ROOT/.claude/hooks/purge-policy-ledger-precompact.sh"
+  [ ! -L "$STATE" ] || return 0
+  rm -f "$STATE/$1.txt" 2>/dev/null || true
+  [ ! -L "$STATE/$1.held" ] && rm -f "$STATE/$1.held/$1".* 2>/dev/null || true
 }
 held_copies_name() { # <session> <slug>: 0 when a held ledger copy names the slug
   local f
@@ -697,18 +698,7 @@ policy_adapter "$(grok_event PostToolUse "$READ_RESULT" "$LSID")"
 pcheck 'adapter: a tool result carries nothing from a symlinked held directory' \
   "$([ "$ADAPTER_ST" -eq 0 ] && ! context_has 'outside adapter out' && diff -r "$OUTSIDE/adapter-dir" "$OUTSIDE/adapter-dir.orig" >/dev/null 2>&1 && echo 0 || echo 1)"
 
-helper_output_is_deliverable() {
-  local file="$1"
-  [ ! -s "$file" ] || jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | type == "string")' "$file" >/dev/null 2>&1
-}
-HELPER_PAYLOAD="$(jq -cn '{session_id:"hp17-helper",hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:"git commit -m hp17"},tool_response:{exit_code:0}}')"
-printf '%s' "$HELPER_PAYLOAD" | HQ_ROOT="$TMP" CLAUDE_PROJECT_DIR="$TMP" bash "$ROOT/.claude/hooks/auto-checkpoint-trigger.sh" > "$TMP/auto-helper"
-check 'auto-checkpoint PostToolUse output is enveloped or empty' "$(helper_output_is_deliverable "$TMP/auto-helper" && echo 1 || echo 0)"
-printf '%s' "$HELPER_PAYLOAD" | HQ_ROOT="$TMP" CLAUDE_PROJECT_DIR="$TMP" bash "$ROOT/.claude/hooks/journal-due.sh" > "$TMP/journal-helper"
-check 'journal-due PostToolUse output is enveloped or empty' "$(helper_output_is_deliverable "$TMP/journal-helper" && echo 1 || echo 0)"
-printf '%s' '{"session_id":"hp17-helper","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"sst deploy"}}' \
-  | HQ_ROOT="$TMP" CLAUDE_PROJECT_DIR="$TMP" bash "$ROOT/.claude/hooks/surface-company-infra-policy.sh" > "$TMP/surface-helper"
-check 'surface-company-infra PreToolUse output is empty' "$( [ ! -s "$TMP/surface-helper" ] && echo 1 || echo 0 )"
+# auto-checkpoint-trigger.sh, journal-due.sh, and surface-company-infra-policy.sh retired to native hq-hook (US-027).
 
 check 'registry binds surface helper to PreToolUse' "$(jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.id == "surface-company-infra-policy")] | length == 1' "$ROOT/.claude/hooks/hook-registry.json" >/dev/null && echo 1 || echo 0)"
 check 'registry binds journal and checkpoint helpers to PostToolUse' "$(jq -e '[.hooks.PostToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.id == "journal-due" or .id == "auto-checkpoint-trigger")] | length == 2' "$ROOT/.claude/hooks/hook-registry.json" >/dev/null && echo 1 || echo 0)"

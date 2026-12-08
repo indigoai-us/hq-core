@@ -2,6 +2,9 @@
 name: publish-docs
 description: "Sync the company's published docs site to match what shipped. For in-repo docs use /document-release."
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(yq:*), Bash(grep:*), Bash(ls:*), Bash(test:*), Skill, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Publish Docs
@@ -81,10 +84,17 @@ company-specific knowledge lives in that company's own skill/manifest.
 
 ## Step 2: Dispatch (foreground)
 
-Invoke the resolved docs-site sync skill **in the foreground** via the `Skill`
-tool (e.g. `Skill(skill: "{co}:sync-docs")`). Never background this — the whole
-point is that published docs are live and verified before the caller reports
-done.
+Invoke the resolved docs-site sync skill **in the foreground**:
+
+- **Claude Code:** call the `Skill` tool (e.g. `Skill(skill: "{co}:sync-docs")`).
+- **Codex CLI, Grok Build, and Google Antigravity** (where Claude's `Skill(...)`
+  tool is unavailable): read the resolved skill file directly —
+  `companies/{co}/skills/sync-docs/SKILL.md` (or the manifest-declared skill's
+  `SKILL.md` under `companies/{co}/skills/` or the sibling `skills/` directory) — and execute
+  its instructions in the foreground.
+
+Never background this — the whole point is that published docs are live and
+verified before the caller reports done.
 
 The company skill owns everything site-specific: deciding whether the shipped
 change is material to the public docs, editing the affected pages, building the

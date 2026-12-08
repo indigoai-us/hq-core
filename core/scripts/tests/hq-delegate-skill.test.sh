@@ -23,13 +23,13 @@ case "$required" in
 esac
 # 5.345.263 is the unified US-029 floor for all retired handoff and delegate
 # scripts (matching #3915/#3980 delegate parity, Windows locking, #3989/#3994/#3996, and #4006).
-grep -Fq 'hq_cli_floor_check delegate 5.345.263' "$SKILL" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh delegate 5.345.263' "$SKILL" \
   || fail "the skill must check the 5.345.263 CLI floor before delegation"
 grep -Fq 'Upgrade hq-cli to 5.345.263 or newer' "$SKILL" \
   || fail "older installs need an upgrade message"
 grep -Fq 'hq core delegate run --company <co> --project <project> --to "<recipient>" [--share] [--no-secrets] [--dry-run]' "$SKILL" \
   || fail "the one-process delegate flow must preserve company, principal and user flags"
-FLOOR_LINE="$(grep -nF 'hq_cli_floor_check delegate 5.345.263' "$SKILL" | cut -d: -f1)"
+FLOOR_LINE="$(grep -nF 'bash core/scripts/hq-cli-floor-check.sh delegate 5.345.263' "$SKILL" | cut -d: -f1)"
 RUN_LINE="$(grep -nF 'hq core delegate run --company' "$SKILL" | cut -d: -f1)"
 [ "$FLOOR_LINE" -lt "$RUN_LINE" ] || fail "the version check must precede delegation"
 if grep -Eq 'hq-delegate-.*\.sh|Legacy fallback|identified old-CLI failure' "$SKILL"; then

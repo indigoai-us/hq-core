@@ -54,6 +54,13 @@ if ! awk -f "$SCRIPT_DIR/lib/cli-hosted-manifest.awk" "$MANIFEST" > "$ROWS"; the
   exit 1
 fi
 
+# The catalog check runs against the pinned CLI. With the update check on, an
+# hq-pro minimum above that pin makes hq install the latest CLI, print
+# "Rerun your command" to stderr and exit 0 with nothing on stdout. The
+# installer's export does not reach the shell that runs this script when both
+# run in one workflow step, so set it here for every hq call below.
+export HQ_NO_UPDATE_CHECK=1
+
 failures=0
 fail() {
   printf '%s: %s\n' "$1" "$2" >&2
@@ -115,6 +122,9 @@ is_explicitly_allowed_cli_source() {
     core/scripts/restore-hook-settings.sh) return 0 ;;
     # Upgrade migrator rewrites retired script paths in personal/ and companies/*/ to `hq core` text.
     core/scripts/migrate-retired-core-callers.mjs) return 0 ;;
+    # These look up the conduct runner with hq core conduct-runner-resolve;
+    # the rest of each script stays bash.
+    core/scripts/conduct-standing.sh|core/scripts/lanes-workers.sh) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -133,6 +143,10 @@ check_cli_command_catalog_parity() {
   catalog_file="$TEMP_DIR/commands.json"
   catalog_error="$TEMP_DIR/commands.err"
   if hq core commands --json > "$catalog_file" 2> "$catalog_error"; then
+    if [ ! -s "$catalog_file" ]; then
+      fail "core/scripts/cli-hosted.yaml" "hq-cli $version: hq core commands --json exited 0 but printed no catalog; stderr: $(head -c 400 "$catalog_error" | tr '\n' ' ')"
+      return
+    fi
     if ! node "$SCRIPT_DIR/ci/check-cli-hosted-catalog.mjs" \
       --root "$ROOT" --rows "$ROWS" --scanner "$SCRIPT_DIR/lib/cli-hosted-executable-lines.awk" \
       --catalog "$catalog_file"; then

@@ -1,0 +1,1 @@
+Changed: `core/scripts/worktree-preserve.sh` now forwards to `hq core worktree-preserve` from hq-cli 5.345.312 or later, keeping the same safety guards, flags (`--push`, `--dry-run`, `--allow-large`, `--root`), output and exit codes.

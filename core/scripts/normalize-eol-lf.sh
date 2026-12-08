@@ -22,7 +22,9 @@
 # Exit codes:
 #   0  success (or nothing to do)
 #   1  not an HQ git root / git missing
-#   2  working tree or index dirty — commit/stash first
+#   2  working tree or index dirty — commit/stash first; or committed files
+#      still store CRLF, so renormalizing would change them. Either way the
+#      real index is left exactly as it was.
 #   3  file rewrite failed
 
 set -euo pipefail
@@ -61,14 +63,36 @@ if ! git -C "$hq_root" diff --quiet --ignore-submodules -- 2>/dev/null \
   exit 2
 fi
 
-# Re-apply clean filters to the index (no-op when blobs already LF).
-git -C "$hq_root" add --renormalize . >/dev/null 2>&1 || true
+# Re-apply clean filters to see whether any committed blob still holds CRLF.
+# This runs against a temporary copy of the index (GIT_INDEX_FILE), never the
+# real one. An earlier version ran `git add --renormalize .` on the real index
+# and then exited 2, leaving every renormalized file staged; on a large HQ that
+# was tens of thousands of staged paths, and autosave refused to commit any
+# file in that set (feedback 4536b55b).
+real_index="$(git -C "$hq_root" rev-parse --git-path index 2>/dev/null || true)"
+case "$real_index" in
+  ""|/*) ;;
+  *) real_index="$hq_root/$real_index" ;;
+esac
+tmp_index="$(mktemp "${TMPDIR:-/tmp}/normalize-eol-lf-index.XXXXXX")"
+trap 'rm -f "$tmp_index"' EXIT
+if [ -n "$real_index" ] && [ -f "$real_index" ]; then
+  cp "$real_index" "$tmp_index"
+else
+  # No index yet: build the temporary index from HEAD.
+  rm -f "$tmp_index"
+  GIT_INDEX_FILE="$tmp_index" git -C "$hq_root" read-tree HEAD >/dev/null 2>&1 || true
+fi
+GIT_INDEX_FILE="$tmp_index" git -C "$hq_root" add --renormalize . >/dev/null 2>&1 || true
 
-# If renormalize staged anything unexpected, refuse rather than leave a dirty index.
-if ! git -C "$hq_root" diff --cached --quiet --ignore-submodules -- 2>/dev/null; then
-  echo "normalize-eol-lf: renormalize staged index changes — review with git status, then commit or reset." >&2
+# If renormalizing would change committed content, stop. The real index was
+# never touched, so nothing is left staged.
+if ! GIT_INDEX_FILE="$tmp_index" git -C "$hq_root" diff --cached --quiet --ignore-submodules -- 2>/dev/null; then
+  echo "normalize-eol-lf: some committed files still store CRLF line endings; nothing was staged or changed." >&2
+  echo "  To fix them in one commit: git -C \"$hq_root\" add --renormalize . && git -C \"$hq_root\" commit -m 'Normalize line endings'" >&2
   exit 2
 fi
+rm -f "$tmp_index"
 
 # Rewrite the CRLF files directly. `git checkout-index -f -a` and
 # `git checkout -- <path>` both consult the index's cached stat data and skip

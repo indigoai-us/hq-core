@@ -56,15 +56,7 @@ def runner_expr(var: str, hosted: str) -> str:
 
 ARM = runner_expr("HQ_STAGING_RUNNER_LINUX_ARM", "ubuntu-24.04-arm")
 expected_platform_jobs = {
-    # macOS and Windows stay on GitHub-hosted runners.
-    "shell-smoke-macos": "macos-latest",
-    "shell-smoke-windows": "windows-latest",
-    "codex-windows-hook-launcher": "windows-latest",
-    # This job needs passwordless sudo (real systemd), which the self-hosted
-    # fleet lacks.
-    "company-jobs": "ubuntu-24.04-arm",
-    # These jobs read repository secrets, which stay on GitHub-hosted runners.
-    "denylist-scan": "ubuntu-24.04-arm",
+    # The rubric reads repository secrets and stays on GitHub-hosted runners.
     "codex-pii-rubric": "ubuntu-24.04-arm",
 }
 errors = []
@@ -79,7 +71,7 @@ if errors:
 
 print(
     f"PASS: {len(jobs)} pr-checks jobs use the expected self-hosted-or-hosted "
-    "ARM, macOS, or Windows runner"
+    "Linux runner"
 )
 PY
 
@@ -128,10 +120,21 @@ for path in sorted(Path(sys.argv[1]).glob("*.yml")):
             jobs[current].append(line)
     top_reads = any(READ.search(l) for l in top)
     for job, body in jobs.items():
-        if not (top_reads or any(READ.search(l) for l in body)):
+        runner = next((l.split(":", 1)[1].strip() for l in body if l.startswith("    runs-on:")), "")
+        reads = [l.strip() for l in body if READ.search(l)]
+        # Only the public denylist step can receive this secret. The runner
+        # condition selects the self-hosted pool only for the staging repo.
+        staging = "github.repository == " + chr(39) + "indigoai-us/hq-core-staging" + chr(39)
+        public = staging.replace(" == ", " != ")
+        denylist_env = "LEAK_SCAN_DENYLIST_YAML: ${{ " + public + " && secrets.LEAK_SCAN_DENYLIST_YAML || " + chr(39)*2 + " }}"
+        if (path.name == "pr-checks.yml" and job == "denylist-scan" and not top_reads
+                and reads == [denylist_env] and runner.startswith("${{ " + staging + " && ")
+                and runner.endswith(" || " + chr(39) + "ubuntu-24.04-arm" + chr(39) + " }}")
+                and "        if: " + public in body):
+            continue
+        if not (top_reads or reads):
             continue
         checked += 1
-        runner = next((l.split(":", 1)[1].strip() for l in body if l.startswith("    runs-on:")), "")
         label = runner.strip("\x27\"")
         if label not in HOSTED:
             errors.append(f"{path.name} {job}: reads secrets or the token but runs-on is {runner or None}")

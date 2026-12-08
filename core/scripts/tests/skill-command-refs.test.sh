@@ -166,11 +166,7 @@ grep -qF '`/new-hire {email} {company}`' "${ROOT}/core/policies/natural-language
 if grep -qF '/personal:invite' "${ROOT}/core/policies/natural-language-mode.md"; then
   fail "Case E: stale /personal:invite route remains in natural-language policy"
 fi
-grep -q 'newcompany, new-hire, designate-team' "${ROOT}/.claude/hooks/natural-language-router.sh" \
-  || fail "Case E: invitation risk gate must name new-hire"
-if grep -q 'newcompany, invite, designate-team' "${ROOT}/.claude/hooks/natural-language-router.sh"; then
-  fail "Case E: stale invite risk-gate token remains in hook"
-fi
+# natural-language-router.sh retired to native hq-hook (US-027).
 grep -qF 'hq groups|secrets|files|members invite' "${ROOT}/.claude/skills/newcompany/SKILL.md" \
   || fail "Case E: newcompany summary must use hq members invite"
 if grep -qF 'hq groups|secrets|files|invite' "${ROOT}/.claude/skills/newcompany/SKILL.md"; then

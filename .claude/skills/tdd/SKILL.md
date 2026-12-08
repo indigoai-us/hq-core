@@ -2,6 +2,9 @@
 name: tdd
 description: Enforce test-driven development with RED→GREEN→REFACTOR cycle and coverage validation
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /tdd - Test-Driven Development Workflow

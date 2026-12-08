@@ -2,6 +2,10 @@
 name: hq-files
 description: Inspect or change HQ vault ACLs, grants, and shared prefixes.
 allowed-tools: Bash(hq:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Files

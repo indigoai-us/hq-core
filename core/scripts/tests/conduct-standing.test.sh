@@ -6,6 +6,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
+# Runner lookups go through `hq core conduct-runner-resolve` (hq-cli 5.345.312+).
+HQ_TEST_REAL_HQ="$(command -v hq 2>/dev/null || true)"; export HQ_TEST_REAL_HQ
+floor_rc=0
+bash "$ROOT/core/scripts/hq-cli-floor-check.sh" conduct-standing.test.sh 5.345.312 script >/dev/null 2>&1 || floor_rc=$?
+[ "$floor_rc" -ne 127 ] || { echo "SKIP: needs hq-cli 5.345.312 or later on PATH (hq core conduct-runner-resolve)"; exit 0; }
 mkdir -p "$T/core/scripts/lib" "$T/workspace/sessions/s1" "$T/bin" "$T/agents" "$T/.claude/agents" \
   "$T/core/workers/public/dev-team/backend-dev/skills" "$T/core/workers/public/content-brand/skills"
 cp "$ROOT/core/scripts/conduct-standing.sh" "$ROOT/core/scripts/hq-session.sh" \
@@ -41,6 +46,13 @@ printf -- '---\nname: content-brand\n---\n' > "$T/agents/content-brand.md"
 # Fake hq: logs each call; lane state comes from $T/state-<lane>.
 cat > "$T/bin/hq" <<'FAKE'
 #!/usr/bin/env bash
+# Runner lookups: logged to resolve.log, answered from $FAKE_DIR/fake-runner
+# when it exists, else by the real hq. Every other call goes to FAKE_LOG.
+case "$*" in *" conduct-runner-resolve"*)
+  printf '%s\n' "$*" >> "$FAKE_DIR/resolve.log"
+  if [ -f "$FAKE_DIR/fake-runner" ]; then cat "$FAKE_DIR/fake-runner"; exit 0; fi
+  exec "$HQ_TEST_REAL_HQ" "$@" ;;
+esac
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1 $2" in
   "runners create")
@@ -68,19 +80,19 @@ echo "release default runner is subagent"
 grep -Eq '^  runner: subagent$' "$ROOT/core/settings/orchestrator.yaml" || fail 'core/settings/orchestrator.yaml does not ship conduct.runner: subagent'
 eq "$(j "$(C route --kind lookup)" .runner)" subagent 'the shipped setting resolves to subagent'
 
-echo "the runner comes only from conduct-runner-resolve.sh"
-# A stub resolver that always answers runner, while the settings still say
-# subagent: the script must follow the resolver and keep no parser of its own.
-mv "$T/core/scripts/conduct-runner-resolve.sh" "$T/resolve.real"
-printf '#!/bin/sh\necho "$*" >> "%s/resolve.args"\necho runner\n' "$T" > "$T/core/scripts/conduct-runner-resolve.sh"
-eq "$(j "$(C route --kind lookup)" .runner)" runner 'route takes the runner from conduct-runner-resolve.sh'
-grep -q -- '--root' "$T/resolve.args" || fail 'conduct-standing.sh does not pass --root to the resolver'
+echo "the runner comes only from hq core conduct-runner-resolve"
+# The fake hq answers runner for the lookup while the settings still say
+# subagent: the script must follow the CLI and keep no parser of its own.
+printf 'runner\n' > "$T/fake-runner"
+: > "$T/resolve.log"
+eq "$(j "$(C route --kind lookup)" .runner)" runner 'route takes the runner from hq core conduct-runner-resolve'
+grep -qx -- "core --hq-root $T conduct-runner-resolve --root $T --session-id s1" "$T/resolve.log" \
+  || fail 'conduct-standing.sh does not call hq core conduct-runner-resolve with the HQ root and session'
 C route --kind lookup --runner subagent >/dev/null
-grep -q -- '--runner subagent' "$T/resolve.args" || fail 'conduct-standing.sh does not pass --runner to the resolver'
-mv "$T/resolve.real" "$T/core/scripts/conduct-runner-resolve.sh"
-rm -f "$T/resolve.args"
+grep -q -- 'conduct-runner-resolve --root .* --runner subagent' "$T/resolve.log" || fail 'conduct-standing.sh does not pass --runner to the resolver'
+rm -f "$T/fake-runner"
 if grep -qE 'orchestrator\.yaml|conduct_runner' <(grep -v '^#' "$ROOT/core/scripts/conduct-standing.sh"); then
-  fail 'conduct-standing.sh reads the runner setting itself instead of calling conduct-runner-resolve.sh'
+  fail 'conduct-standing.sh reads the runner setting itself instead of calling hq core conduct-runner-resolve'
 fi
 r="$(C route --kind small --worker backend-dev --company indigo)"
 eq "$(j "$r" .route)" standing-subagent 'under the default a worker task goes to a standing subagent'

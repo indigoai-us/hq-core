@@ -37,7 +37,7 @@ report() {
     def med: sort | if length == 0 then null elif length % 2 == 1 then .[length/2|floor] else ((.[length/2-1] + .[length/2]) / 2) end;
     [ .[] | select((.ts // "") | startswith($day)) ] as $d
     | ($d | length) as $n
-    | ($d | map(select(.backend | startswith("twig-cow")))) as $cow
+    | ($d | map(select(.backend | (startswith("twig-cow") or startswith("hq-cow"))))) as $cow
     | ($d | map(select(.backend == "twig-stock"))) as $stock
     | ($d | map(select(.backend == "git"))) as $fb
     | ($d | map(select(.rc != 0))) as $err
@@ -54,7 +54,7 @@ report() {
         ( ($d | map(select((.error // "") != "" or .rc != 0)) | map("- \(.ts) \(.repo): rc=\(.rc) \(.error)")) | if length == 0 then ["- none"] else . end | .[] ),
         "",
         "## By repo",
-        ( $d | group_by(.repo) | map("- \(.[0].repo | split("/") | last): \(length) creates, \(map(select(.backend|startswith("twig-cow")))|length) CoW") | .[] ),
+        ( $d | group_by(.repo) | map("- \(.[0].repo | split("/") | last): \(length) creates, \(map(select(.backend|(startswith("twig-cow") or startswith("hq-cow"))))|length) CoW") | .[] ),
         "",
         "## Events",
         "| time (UTC) | repo | backend | ms | disk KB | fallback |",

@@ -2,6 +2,9 @@
 name: setup
 description: Run the HQ Starter Kit setup wizard.
 allowed-tools: Read, Write, Edit, AskUserQuestion, Glob, Bash, Task, WebFetch, WebSearch, Skill, mcp__Claude_in_Chrome__*
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # HQ Setup Wizard
@@ -138,7 +141,13 @@ PATH for this session — the installer puts tools there, and a GUI-launched or
 hook-launched shell often does not see them:
 
 ```bash
-export PATH="$HOME/Library/Application Support/Indigo HQ/toolchain/node/bin:$HOME/Library/Application Support/Indigo HQ/toolchain/npm-global/bin:$HOME/Library/Application Support/Indigo HQ/toolchain/git-shim:$HOME/.local/bin:$PATH"
+for bin in \
+  ~/Library/"Application Support"/"Indigo HQ"/toolchain/node/bin \
+  ~/Library/"Application Support"/"Indigo HQ"/toolchain/npm-global/bin \
+  ~/Library/"Application Support"/"Indigo HQ"/toolchain/git-shim \
+  ~/.local/bin; do
+  [ -d "$bin" ] && export PATH="$bin:$PATH"
+done
 # Windows (Git Bash): the toolchain is %LOCALAPPDATA%\IndigoHQ\toolchain, with
 # node.exe in node/ and npm shims in npm-prefix/. Without this every tool
 # reports MISSING even when the managed toolchain is installed.
@@ -147,7 +156,7 @@ if [ -n "${LOCALAPPDATA:-}" ] && command -v cygpath >/dev/null 2>&1; then
     [ -d "$(cygpath -u -- "$LOCALAPPDATA")/IndigoHQ/toolchain/$d" ] && export PATH="$(cygpath -u -- "$LOCALAPPDATA")/IndigoHQ/toolchain/$d:$PATH"
   done
 fi
-for t in node npm qmd hq git yq jq; do printf '%-5s %s\n' "$t" "$(command -v $t || echo MISSING)"; done
+for t in node npm qmd hq git yq jq; do printf '%-5s %s\n' "$t" "$(command -v "$t" || echo MISSING)"; done
 ```
 
 Newer manifests record the dependency stage only as `steps.deps` (the
@@ -248,15 +257,14 @@ wants HQ working, so install and move on:
 
 ```bash
 # hq-cli — honor the native installer's managed toolchain before system npm.
-# GUI-launched Claude/Codex sessions do not source the shell profile that the
-# installer writes, so `command -v hq` alone can miss this already-installed
+# GUI-launched Claude/Codex/Antigravity sessions do not source the shell profile
+# that the installer writes, so `command -v hq` alone can miss this already-installed
 # binary. Do not consult `~/.hq`: the install manifest belongs to this HQ root.
-HQ_MANAGED_TOOLCHAIN="$HOME/Library/Application Support/Indigo HQ/toolchain"
-HQ_MANAGED_HQ_BIN="$HQ_MANAGED_TOOLCHAIN/npm-global/bin"
-HQ_MANAGED_NODE_BIN="$HQ_MANAGED_TOOLCHAIN/node/bin"
-if [ -x "$HQ_MANAGED_HQ_BIN/hq" ]; then
+if [ -x ~/Library/"Application Support"/"Indigo HQ"/toolchain/npm-global/bin/hq ]; then
   # Prepend in reverse order so the managed Node resolves the hq shebang.
-  for bin in "$HQ_MANAGED_HQ_BIN" "$HQ_MANAGED_NODE_BIN"; do
+  for bin in \
+    ~/Library/"Application Support"/"Indigo HQ"/toolchain/npm-global/bin \
+    ~/Library/"Application Support"/"Indigo HQ"/toolchain/node/bin; do
     if [ -d "$bin" ]; then
       case ":$PATH:" in
         *":$bin:"*) ;;
@@ -432,11 +440,11 @@ Keep Phase 0c to a few plain lines; the heavy lifting is the reused skills.
 
 *(guided: `[hq-setup] step=import status=running`)*
 
-If the user already used AI tools before HQ — Claude Code, Codex, Grok, or
-claude.ai chat — they have two kinds of prior context worth adopting: artifacts
-on disk (skills, hooks, policies, plans, MCP servers, repos in `~/.claude/` and
-common code dirs) and **conversation history** (Claude Code, Codex, and Grok
-session stores, plus claude.ai chats via export). Hydrating both into HQ now
+If the user already used AI tools before HQ — Claude Code, Codex, Grok,
+Antigravity, or claude.ai chat — they have two kinds of prior context worth
+adopting: artifacts on disk (skills, hooks, policies, plans, MCP servers, repos
+in `~/.claude/` and common code dirs) and **conversation history** (Claude Code,
+Codex, Grok, and Antigravity session stores, plus claude.ai chats via export). Hydrating both into HQ now
 means the rest of the wizard — Dream Big (4.5), the action interview (5) —
 reflects the companies, knowledge, policies, and projects they already have,
 instead of starting from a blank slate. This is the `/import-context` skill
@@ -455,9 +463,9 @@ the full scan here, just decide whether there's plausibly anything to import:
 ```bash
 test -f companies/manifest.yaml || echo "no-manifest-skip"
 # Probe the highest-signal locations; any non-empty hit means "offer the import".
-for d in "$HOME/.claude/plans" "$HOME/.claude/commands" "$HOME/.claude/skills" \
-         "$HOME/.claude/projects" "$HOME/.claude/agents" \
-         "$HOME/.codex/sessions" "$HOME/.grok/sessions"; do
+for d in ~/.claude/plans ~/.claude/commands ~/.claude/skills \
+         ~/.claude/projects ~/.claude/agents \
+         ~/.codex/sessions ~/.grok/sessions ~/.gemini/antigravity/brain; do
   [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 2 -print -quit 2>/dev/null
 done
 ```
@@ -473,14 +481,19 @@ still cheap) and emit a `found` card with only the non-zero rows, then the
 step-2 question. For example:
 
 ```bash
-for pair in "Claude Code sessions:$HOME/.claude/projects:*.jsonl" \
-            "Plans:$HOME/.claude/plans:*" "Commands:$HOME/.claude/commands:*" \
-            "Skills:$HOME/.claude/skills:*" "Agents:$HOME/.claude/agents:*" \
-            "Codex sessions:$HOME/.codex/sessions:*" "Grok sessions:$HOME/.grok/sessions:*"; do
-  label=${pair%%:*}; rest=${pair#*:}; dir=${rest%%:*}; glob=${rest#*:}
-  [ -d "$dir" ] && n=$(find "$dir" -mindepth 1 -maxdepth 3 -name "$glob" 2>/dev/null | wc -l | tr -d ' ') || n=0
+check_count() {
+  local label="${1}" dir="${2}" glob="${3}" n=0
+  [ -d "$dir" ] && n=$(find "$dir" -mindepth 1 -maxdepth 3 -name "$glob" 2>/dev/null | wc -l | tr -d ' ')
   [ "$n" -gt 0 ] && echo "$label=$n"
-done
+}
+check_count "Claude Code sessions" ~/.claude/projects "*.jsonl"
+check_count "Plans" ~/.claude/plans "*"
+check_count "Commands" ~/.claude/commands "*"
+check_count "Skills" ~/.claude/skills "*"
+check_count "Agents" ~/.claude/agents "*"
+check_count "Codex sessions" ~/.codex/sessions "*"
+check_count "Grok sessions" ~/.grok/sessions "*"
+check_count "Antigravity sessions" ~/.gemini/antigravity/brain "transcript.jsonl"
 ```
 
 ```
@@ -507,7 +520,11 @@ One AskUserQuestion call:
 
 ### 3. Run it
 
-- **Import now** → inline-invoke the `/import-context` skill via the Skill tool.
+- **Import now** → inline-invoke the `/import-context` skill via the `Skill`
+  tool in Claude Code, or in Codex CLI, Grok Build, and Google Antigravity
+  (where Claude's `Skill(...)` tool is unavailable) read
+  `.claude/skills/import-context/SKILL.md` directly and execute its workflow
+  inline.
   It runs its own preflight, scan, redaction, conversation mining, and
   per-category triage — every write is gated by its own AskUserQuestion prompts,
   so you don't re-ask here. If the user mentions claude.ai chats, pass
@@ -584,21 +601,33 @@ filling forms, pulling data from sites you're logged into)."
 
 ### 2. Detect / initialize the browser harness
 
-Check whether a browser harness is connected:
+Check whether a browser harness is available for the active runtime:
 
 - **Claude Code:** call `mcp__Claude_in_Chrome__list_connected_browsers`. If no
   browser is connected, point the user to install the **Claude for Chrome**
   extension (the recommended harness), then wait for them to connect and re-check.
-- **Codex:** use the Codex browser tool equivalent if present.
+- **Google Antigravity:** use the built-in `browser` subagent via
+  `invoke_subagent` (`TypeName: "browser"`) for interactive or login-walled
+  profiles, or `search_web` for public summaries (`mcp__Claude_in_Chrome__*`
+  and `WebFetch` are Claude-only). Do not invoke Antigravity's blocked
+  workflow or subagent-definition tools.
+- **Codex CLI:** use the Codex browser or web search tool if present, or fall
+  back to `curl -sL` on public non-walled personal sites.
+- **Grok Build:** use Grok's built-in web search if available, or `curl -sL` on
+  public non-walled personal sites (`mcp__Claude_in_Chrome__*` and `WebFetch`
+  are unavailable).
 
 The browser harness is what makes **login-walled** profiles (LinkedIn,
 Instagram, X) readable — it drives the user's own authenticated session,
 so it sees what they see.
 
-**Fallback (no harness):** if the user declines or can't install the extension,
-fall back to best-effort public fetching with `WebFetch` + `WebSearch`, and tell
-them up front that login-walled sources (LinkedIn, Instagram, X) will be skipped.
-Never block on the extension.
+**Fallback (no browser harness):** if the user declines or no browser harness
+is available, fall back to best-effort public fetching (`WebFetch` + `WebSearch`
+in Claude Code; `search_web` in Antigravity; harness web search or `curl -sL`
+on public personal blogs/websites in Codex and Grok), and tell them up front
+that login-walled sources (LinkedIn, Instagram, X) will be skipped. Never block
+on browser setup. When `AskUserQuestion` is unavailable, use `ask_question` in
+Antigravity or a plain-text prompt in Codex/Grok.
 
 ### 3. Ask for profiles — ONE AT A TIME
 
@@ -615,14 +644,18 @@ Ask for each, accepting "skip" for any (use AskUserQuestion, one per call):
 For every URL the user provided (these are the user's **own** profiles, so the
 link-safety suspicion check is satisfied):
 
-- **With harness:** `navigate` to the URL, then `get_page_text` / `read_page`.
+- **With harness:** `navigate` to the URL, then `get_page_text` / `read_page`
+  (or delegate to the `browser` subagent in Antigravity).
 - **Without harness:** for X / Twitter, say in one plain line that it is skipped
-  and use `WebSearch` "{name} {handle}" to fill gaps.
-  Never `WebFetch` x.com or twitter.com.
-  For other public profiles, `WebFetch` the page and use
-  `WebSearch` to fill gaps for walled sources.
+  and use `WebSearch` (`search_web` in Antigravity) `"{name} {handle}"` to fill
+  gaps. Never `WebFetch` or `curl` x.com or twitter.com.
+  For other public profiles, fetch the public page (`WebFetch` in Claude Code,
+  `search_web` in Antigravity, or `curl -sL` on public personal websites in
+  Codex/Grok) and skip login-walled sources.
 
-**Delegate the fetch + synthesis to a subagent** (Task / Agent tool) that returns
+**Delegate the fetch + synthesis to a subagent** (`Task` / `Agent` in Claude
+Code, `invoke_subagent` with `research`/`browser` in Antigravity, or concise
+in-turn synthesis in Grok/Codex when no subagent tool is available) that returns
 a **text summary only** — keep raw pages and any screenshots out of the parent
 session (HQ context diet; parent stays under the image cap). Ask the subagent for:
 who they are publicly, what they work on / care about, recurring themes, and

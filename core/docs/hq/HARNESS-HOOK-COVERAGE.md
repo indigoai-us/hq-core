@@ -1,8 +1,10 @@
-# Harness Hook Coverage — Claude vs. Codex vs. Grok
+# Harness Hook Coverage — Claude vs. Codex vs. Grok vs. Antigravity
 
 `.claude/settings.json` is the single authoritative hook-dispatch table. Claude,
-Codex (`hq-hook run --host codex`), and Grok (`hq-hook run --host grok`) run the
-same native `hq-hook` engine registered by `hq reindex`. This document
+Codex (`hq-hook run --host codex`), Grok (`hq-hook run --host grok`), and Google
+Antigravity (`hq-hook run --host antigravity`,
+`crates/hq-hook/src/host/antigravity.rs`) run the same native `hq-hook` engine
+registered by `hq reindex`, with zero bash adapter scripts. This document
 records what each runtime can and cannot express, and how each gap is handled.
 The enforcement twin of this document is
 `core/scripts/tests/harness-settings-dispatch.test.sh`, which derives the full
@@ -10,32 +12,32 @@ The enforcement twin of this document is
 
 ## Events
 
-| Event (settings.json) | Claude | Codex | Grok | Handling |
-|---|---|---|---|---|
-| SessionStart | native | adapter | adapter (+ user bridge) | full parity |
-| UserPromptSubmit | native | adapter | adapter (+ bridge) | full parity |
-| PreToolUse | native | adapter | adapter (+ bridge) | full parity (blocking) |
-| PostToolUse | native | adapter | adapter (+ bridge) | full parity |
-| Stop | native | adapter (can block) | adapter (can block) | full parity; all three translate a Stop hook's `decision: block` into their own stop protocol |
-| PreCompact | native | adapter | adapter (+ bridge) | full parity |
-| SessionEnd | native | adapter (Codex clamps hook budget to 3s) | adapter (+ bridge) | master-hook fan-out runs in all three |
-| SubagentStart | native | not mapped | not mapped | Claude: binds an Agent-tool subagent's company scope from the parent session |
-| SubagentStop | native | adapter | adapter (+ bridge, can block) | master-hook fan-out runs in all three; Grok gates it like Stop |
-| Notification | native | **unsupported by Codex hooks** | adapter (+ bridge) | Codex: essential gap, declared in the parity test |
+| Event (settings.json) | Claude | Codex | Grok | Antigravity | Handling |
+|---|---|---|---|---|---|
+| SessionStart | native | adapter | adapter (+ user bridge) | native (`hq-hook`) | full parity; Antigravity injects context via `injectSteps` |
+| UserPromptSubmit | native | adapter | adapter (+ bridge) | **unsupported** (no 1:1 event) | Claude/Codex/Grok parity; Antigravity essential gap declared in parity test |
+| PreToolUse | native | adapter | adapter (+ bridge) | native (`hq-hook`, blocking) | full parity (blocking); Antigravity also fails closed on opaque/unmodelled tools |
+| PostToolUse | native | adapter | adapter (+ bridge) | native (`hq-hook`, side-effects only) | Antigravity runs side-effects only (cannot block or inject context) |
+| Stop | native | adapter (can block) | adapter (can block) | native (`hq-hook`, can continue; gated on `stopCompatibilityHold`) | all four translate stop control into their own protocol; Antigravity omits `Stop` while `stopCompatibilityHold` holds |
+| PreCompact | native | adapter | adapter (+ bridge) | **unsupported** | Antigravity essential gap declared in parity test |
+| SessionEnd | native | adapter (Codex clamps hook budget to 3s) | adapter (+ bridge) | **unsupported** | master-hook fan-out runs in Claude/Codex/Grok; Antigravity essential gap |
+| SubagentStart | native | not mapped | not mapped | **unsupported** | Claude: binds an Agent-tool subagent's company scope from the parent session |
+| SubagentStop | native | adapter | adapter (+ bridge, can block) | **unsupported** | master-hook fan-out runs in Claude/Codex/Grok; Antigravity essential gap |
+| Notification | native | **unsupported by Codex hooks** | adapter (+ bridge) | **unsupported** | Codex and Antigravity: essential gap, declared in the parity test |
 
 ## Tool matchers (PreToolUse / PostToolUse)
 
-| Claude tool | Codex | Grok | Handling |
-|---|---|---|---|
-| Bash | `Bash` | `run_terminal_command`/`Shell` | aliased, full parity |
-| Edit / Write | `Edit`/`Write`/`apply_patch` | `search_replace`/`write` | aliased; `apply_patch` and generic writes map to **Write** (Edit's hook set is a strict subset of Write's) |
-| Read / Grep / Glob | native names | `read_file`/`grep`/`list_dir` | aliased, full parity |
-| ExitPlanMode | `update_plan` | — (no plan tool) | Codex parity; Grok essential gap |
-| WebSearch | `web_search` (best-effort) | `web_search` | dispatched in both; the adapter rewrites the payload `tool_name` to canonical `WebSearch` (and forwards the full toolInput/response) so `journal-autocapture` records real content |
-| Agent | `spawn_agent` → Agent-matched **PreToolUse** hooks; PostToolUse keeps native `spawn_agent` launch metadata; SubagentStop is normalized into the completed Agent result hooks and retains its native master fan-out | `spawn_subagent` → Agent-matched hooks (payload canonicalized to `Agent` + full toolInput) | Codex blocking and completion-journaling parity without misreporting the asynchronous launch acknowledgement as a completed Agent result; Grok full alias parity |
-| EnterPlanMode | — | — | essential gap in both (no plan-mode entry tool) |
-| MultiEdit / NotebookEdit | — | — | tool names never emitted; their hook sets are subsets of Edit/Write, which are dispatched — no guard coverage lost |
-| AskUserQuestion / WebFetch | — | — | essential gap in both (no such tool events) |
+| Claude tool | Codex | Grok | Antigravity | Handling |
+|---|---|---|---|---|
+| Bash | `Bash` | `run_terminal_command`/`Shell` | `run_command` | aliased, full parity |
+| Edit / Write | `Edit`/`Write`/`apply_patch` | `search_replace`/`write` | `edit_file`/`replace_file_content`/`multi_replace_file_content` (`Edit`), `write_file`/`write_to_file` (`Write`) | aliased; `apply_patch` and generic writes map to **Write** (Edit's hook set is a strict subset of Write's) |
+| Read / Grep / Glob | native names | `read_file`/`grep`/`list_dir` | `read_file`/`view_file` (`Read`), `grep_search` (`Grep`), `list_dir`/`find_by_name` (`Glob`) | aliased, full parity |
+| ExitPlanMode | `update_plan` | — (no plan tool) | — (no plan tool) | Codex parity; Grok and Antigravity essential gap |
+| WebSearch | `web_search` (best-effort) | `web_search` | `search_web` | dispatched across all four; canonicalized to `WebSearch` |
+| Agent | `spawn_agent` → Agent-matched **PreToolUse** hooks; PostToolUse keeps native `spawn_agent` launch metadata; SubagentStop is normalized into the completed Agent result hooks and retains its native master fan-out | `spawn_subagent` → Agent-matched hooks (payload canonicalized to `Agent` + full toolInput) | `invoke_subagent` → `Agent` | Codex blocking and completion-journaling parity; Grok and Antigravity alias parity |
+| EnterPlanMode | — | — | — | essential gap across Codex/Grok/Antigravity (no plan-mode entry tool) |
+| MultiEdit / NotebookEdit | — | — | — | tool names never emitted; their hook sets are subsets of Edit/Write, which are dispatched — no guard coverage lost |
+| AskUserQuestion / WebFetch | — | — | `ask_question` (UI/IPC modelled) / `read_url_content` (`WebFetch`) | Codex/Grok essential gap; Antigravity models both natively |
 
 ## The handling policy
 
@@ -87,7 +89,7 @@ HQ runs hooks directly through the compiled `hq-hook` binary installed under
 `~/.hq/bin/hq-hook/stable/`:
 
 ```text
-~/.hq/bin/hq-hook/stable/hq-hook run --host <claude|codex|grok> <Event> --hq-root <root>
+~/.hq/bin/hq-hook/stable/hq-hook run --host <claude|codex|grok|antigravity> <Event> --hq-root <root>
 ```
 
 - **Host registrations.** Shipped templates invoke `hq-hook` natively, and
@@ -106,13 +108,46 @@ HQ runs hooks directly through the compiled `hq-hook` binary installed under
 
 ## Google Antigravity
 
-Antigravity has its own hooks API (`SessionStart`, `PreToolUse`,
-`PostToolUse`, `PreInvocation`, `PostInvocation`, `Stop`; registered in
-`.agents/hooks.json` or `~/.gemini/config/hooks.json`; see
-https://antigravity.google/docs/hooks). HQ does not register an adapter for it
-yet, so none of the hooks in `.claude/settings.json` run in an Antigravity
-session: no policy reminders, no scope or secret guards, and no automatic Work
-Mesh presence. Until the adapter ships, `.agents/rules/hq.md` (always on) tells
-the agent to read the charter's imported files and the company policies itself
-and to report Work Mesh state by hand. `check-hq-hooks.sh --require-ledger`
-reports `NOT OBSERVED` for an Antigravity session, which is accurate.
+Google Antigravity hooks run exclusively through the native Rust `hq-hook`
+engine (`crates/hq-hook/src/host/antigravity.rs`), with **zero bash adapter
+scripts**.
+
+- **Single-surface registration (`~/.gemini/config/hooks.json`).** `hq reindex`
+  registers the `"hq"` named hook spec in `~/.gemini/config/hooks.json`
+  (preserving all other user-defined named hooks) and strips any duplicate
+  HQ-owned `"hq"` entry from workspace `.agents/hooks.json`. Antigravity merges
+  multiple hook configs for the same event and runs them sequentially, so HQ
+  intentionally does **not** ship a workspace `.agents/hooks.json` that would
+  double-fire against `~/.gemini/config/hooks.json`.
+- **4 mapped events:** `SessionStart` (flat handler array; returns
+  `injectSteps`), `PreToolUse` (matcher `"*"`; returns `decision: allow|deny|ask`),
+  `PostToolUse` (matcher `"*"`; returns `{}`), and `Stop` (flat handler array;
+  returns `decision: continue|allow`, omitted by `hq reindex` while
+  `stopCompatibilityHold` holds).
+- **23 modelled tools:**
+  - Filesystem / shell / web / subagent (14): `run_command` (`Bash`),
+    `view_file` and `read_file` (`Read`), `write_to_file` and `write_file`
+    (`Write`), `replace_file_content`, `multi_replace_file_content`, and
+    `edit_file` (`Edit`), `list_dir` and `find_by_name` (`Glob`),
+    `grep_search` (`Grep`), `search_web` (`WebSearch`), `read_url_content`
+    (`WebFetch`), `invoke_subagent` (`Agent`).
+  - UI / IPC / scheduling (9): `update_focus`, `update_steps`, `ask_question`,
+    `manage_task` (`Action` restricted to `list`, `status`, or `kill`),
+    `send_message`, `manage_subagents`, `list_plugin_accounts`,
+    `search_marketplace`, `schedule`.
+- **Explicitly declared unsupported events, semantics, and fail-closed tools:**
+  - Unmapped Antigravity events: `PreInvocation`, `PostInvocation` (no 1:1 HQ
+    lifecycle event).
+  - Unmapped HQ events: `UserPromptSubmit`, `PreCompact`, `SessionEnd`,
+    `SubagentStart`, `SubagentStop`, `Notification`.
+  - `PostToolUse` context injection: unsupported by Antigravity (returns `{}`;
+    side-effects only).
+  - Fail-closed opaque tools on `PreToolUse`: `run_workflow`, `swarm`,
+    `define_subagent`, `manage_task` with `Action: "send_input"`,
+    any unmodelled tool outside the 23 modelled tools, and any unknown or
+    case-variant argument key.
+- **Verification:** `hq doctor --json` checks `antigravity.hooks`,
+  `host-core:antigravity-user`, and `hooks.runtime.enforcement` (`PASS` when
+  wired and policy-trigger ledger is observed). In a live Antigravity session,
+  `bash core/scripts/check-hq-hooks.sh --root "$PWD" --require-ledger` reports
+  `OBSERVED`.

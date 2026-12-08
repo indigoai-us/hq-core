@@ -2,6 +2,10 @@
 name: journal
 description: Write structured session journal entries for durable working memory.
 allowed-tools: Bash, Read, Write
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /journal
@@ -102,8 +106,8 @@ You don't need to wait for the auto-trigger hook. Write proactively after:
 ## Related
 
 - `core/knowledge/public/hq-core/journal-spec.md` — full spec, two-pattern coexistence with task journals
-- `.claude/hooks/journal-due.sh` — PostToolUse auto-trigger
-- `.claude/hooks/journal-precompact.sh` — PreCompact reminder
-- `.claude/hooks/load-journal-index-on-start.sh` — SessionStart auto-load
+- `journal-due` (native `hq-hook`) — PostToolUse auto-trigger
+- `journal-precompact` (native `hq-hook`) — PreCompact reminder
+- `load-journal-index-on-start` (native `hq-hook`) — SessionStart auto-load
 - `core/scripts/session-journal.sh` — helper script
 - `.claude/skills/_shared/journal.sh` — task journal (different pattern, doesn't conflict)

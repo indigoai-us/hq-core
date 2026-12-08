@@ -81,7 +81,7 @@ Permitted subpaths:
 | Path | Written by | Purpose |
 |---|---|---|
 | `journal/{YYYY-MM-DD-HHMM}-{skill}-{thread-short}.md` | `journal.sh open` | The journal itself. |
-| `journal/attachments/{ts}-{tool}-{hash6}.{ext}` | `journal-autocapture.sh` (hook) or `journal.sh attach {project_dir} attachment` | Overflow from auto-capture (>1 KB agent/WebFetch/WebSearch output) and other hook-captured raw material. |
+| `journal/attachments/{ts}-{tool}-{hash6}.{ext}` | the native `journal-autocapture` hook or `journal.sh attach {project_dir} attachment` | Overflow from auto-capture (>1 KB agent/WebFetch/WebSearch output) and other hook-captured raw material. |
 | `research/{ts}-research-{hash6}.{ext}` or `research/{descriptive-slug}.md` | `journal.sh attach {project_dir} research` or curated by the skill | Reference docs that the journal links to. Curated, not hook-captured. |
 
 Forbidden destinations for any journal-adjacent write:
@@ -122,7 +122,7 @@ Skills append at decision points listed in their SKILL.md. Each append supplies 
 
 ### Append (auto)
 
-The hook `.claude/hooks/journal-autocapture.sh` (PostToolUse) first reads `session_id` from its payload, then resolves only that session's pointer in `.claude/state/active-journal.d/`. It does nothing without a session ID or scoped pointer. It opens the target file, checks `auto_capture: true` in its frontmatter, then appends to the `## Auto-capture` section if the just-finished tool is one of:
+The native `journal-autocapture` hook (PostToolUse) first reads `session_id` from its payload, then resolves only that session's pointer in `.claude/state/active-journal.d/`. It does nothing without a session ID or scoped pointer. It opens the target file, checks `auto_capture: true` in its frontmatter, then appends to the `## Auto-capture` section if the just-finished tool is one of:
 
 - `Agent` — record description + first 200 chars of result
 - `AskUserQuestion` — record question header + chosen answer label

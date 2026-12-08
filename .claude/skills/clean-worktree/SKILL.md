@@ -2,6 +2,10 @@
 name: clean-worktree
 description: "Merge an HQ worktree branch back into local main, then remove the worktree and branch. Local only; never pushes."
 allowed-tools: Bash(git:*), Bash(docker:*), Bash(ls:*), Bash(rmdir:*), Bash(hq core clean-worktree-reconcile-handoff:*), Read, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git"
 ---
 
 # Clean HQ Worktree
@@ -29,7 +33,7 @@ A linked worktree shares the HQ object store. Cleaning it up means: land its bra
 
 These are non-negotiable. Several are mechanically enforced.
 
-1. **Every git mutation in this workflow carries an explicit absolute `-C` anchor AND the `HQ_ALLOW_HQ_ROOT_GIT=1` prefix, in the same Bash call.** Worktree operations and merges into `main` mutate the shared HQ object store and are HQ-root-class. Bare HQ-root git mutations are mechanically blocked by `.claude/hooks/block-hq-root-git-mutation.sh`. Form: `HQ_ALLOW_HQ_ROOT_GIT=1 git -C ${HQ_ROOT} <cmd>` for primary-tree ops, `HQ_ALLOW_HQ_ROOT_GIT=1 git -C ${HQ_ROOT}/.claude/worktrees/<name> <cmd>` for in-worktree ops. Never rely on an earlier `cd` — shell cwd drifts across context compaction and parallel calls.
+1. **Every git mutation in this workflow carries an explicit absolute `-C` anchor AND the `HQ_ALLOW_HQ_ROOT_GIT=1` prefix, in the same Bash call.** Worktree operations and merges into `main` mutate the shared HQ object store and are HQ-root-class. Bare HQ-root git mutations are mechanically blocked by the native `block-hq-root-git-mutation` hook. Form: `HQ_ALLOW_HQ_ROOT_GIT=1 git -C ${HQ_ROOT} <cmd>` for primary-tree ops, `HQ_ALLOW_HQ_ROOT_GIT=1 git -C ${HQ_ROOT}/.claude/worktrees/<name> <cmd>` for in-worktree ops. Never rely on an earlier `cd` — shell cwd drifts across context compaction and parallel calls.
 2. **Never push, fetch, or pull HQ.** No remote interaction anywhere in this skill. Do not ask "should I push HQ?" — the answer is always no.
 3. **Read-only inspection commands** (`git worktree list`, `git status`, `git log`, `git diff`, `git branch --merged`) need neither the anchor-prefix nor confirmation. Run them freely.
 4. **Destructive steps require explicit confirmation in full prose.** `git worktree remove`, `git branch -D`, and any `--force` permanently discard work. Before each, list exactly what will be lost (uncommitted files, unmerged commits) and wait for the user to confirm.
@@ -154,6 +158,6 @@ Concise summary: branch cleaned up, number of commits and files merged into `mai
 
 ## Notes
 
-- HQ non-repo edits autosave via `.claude/hooks/hq-autocommit.sh`, so most worktree work is already committed on its branch — step 2 usually finds nothing, but always check.
+- HQ non-repo edits autosave via the native `hq-autocommit` hook, so most worktree work is already committed on its branch — step 2 usually finds nothing, but always check.
 - This skill does not touch `repos/` worktrees. Those are normal code repos with their own push/PR discipline; cleaning up an HQ orchestration-layer worktree is a different operation from landing a code branch.
 - If the worktree's branch was already merged in a prior session, steps 4–5 are no-ops and you proceed straight to cleanup — that is the normal "just clean up the leftover" path.

@@ -17,11 +17,11 @@ ALLOWED="$(grep '^allowed-tools:' <<< "$FRONT")"
 DESC="$(grep '^description:' <<< "$FRONT")"
 
 # --- resolver ---
-grep -Fq 'Bash(sh core/scripts/conduct-runner-resolve.sh:*)' <<< "$ALLOWED" \
+grep -Fq 'Bash(hq core conduct-runner-resolve:*)' <<< "$ALLOWED" \
   || bad "allowed-tools lacks the shared runner resolver"
 STEP1="$(awk '/^## Step 1 /{ on = 1; print; next } on && /^#{1,2} /{ exit } on { print }' "$SKILL")"
 [ -n "$STEP1" ] || bad "Step 1 section missing"
-grep -Fq 'sh core/scripts/conduct-runner-resolve.sh --session-id {session-id}' <<< "$STEP1" \
+grep -Fq 'hq core conduct-runner-resolve --session-id {session-id}' <<< "$STEP1" \
   || bad "Step 1 must resolve the runner with the shared resolver"
 grep -Fq 'Pipeline mode needs advanced mode: run /conduct-runners (conduct.runner runner) first.' <<< "$STEP1" \
   || bad "Step 1 must print the one-line pipeline message in default mode"

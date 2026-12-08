@@ -3,7 +3,10 @@ name: handoff
 description: Preserve session state for a follow-up agent with handoff files and commits.
 model: sonnet
 effort: low
-allowed-tools: Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(bash:*), Bash(jq:*), Bash(date:*), Bash(mkdir:*), Bash(cat:*), Bash(rm:*), Bash(.claude/skills/_shared/journal.sh:*), Bash(bash .claude/skills/_shared/journal.sh:*), Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(hq_cli_floor_check:*), Bash(hq core handoff open-steps:*), Bash(hq core handoff run:*), Bash(hq core handoff archive-decision:*), Bash, AskUserQuestion, Task, Agent, Skill
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(bash:*), Bash(jq:*), Bash(date:*), Bash(mkdir:*), Bash(cat:*), Bash(rm:*), Bash(.claude/skills/_shared/journal.sh:*), Bash(bash .claude/skills/_shared/journal.sh:*), Bash(hq core handoff open-steps:*), Bash(hq core handoff run:*), Bash(hq core handoff archive-decision:*), Bash, AskUserQuestion, Task, Agent, Skill
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Fresh Session Continuity
@@ -28,8 +31,12 @@ clock. Check the installed version before running Step 1 or closing the session
 journal:
 
 ```bash
-source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check handoff 5.345.263
+bash core/scripts/hq-cli-floor-check.sh handoff 5.345.263
 ```
+
+Run the check exactly as written, as its own Bash call. Do not `source` the
+file into the session shell: the credential guard then reads the whole library
+as code in that shell and refuses it.
 
 If the check fails, stop immediately before making any changes or closing the
 journal. Upgrade hq-cli to 5.345.263 or newer with
@@ -105,6 +112,21 @@ about to pass to `hq core handoff run`, write up to 15 candidates — decisions,
 commitments, risks, open questions, action items, and the people / projects /
 companies they name — with `core/scripts/ontology-candidate.sh`, source ref
 `handoff:{thread_id}`. Both switches off: skip silently. Fail-soft.
+
+### 2.3 Confirm feature map records (only when the company has a feature map)
+
+**Touched-features file (the one place this path is written):** `{feature_map_touched_file}` = `workspace/sessions/{session_id}/feature-map-touched.json`, relative to the HQ root, where `{session_id}` is the output of `bash core/scripts/hq-session.sh current`.
+
+The hook engine writes that file while the session edits code a feature record claims. Shape: `{"session": "...", "features": [{"id": "...", "record_path": "...", "code_edited": true, "record_edited": false}]}`. Read only `features`; ignore any other top-level key and any extra key on an entry.
+
+Skip this step silently, with no line in the report, when any of these holds: no company is bound, `companies/{co}/feature-map/features/` does not exist, there is no session id, `{feature_map_touched_file}` is missing or is not readable JSON, or its `features` list is empty.
+
+Otherwise read the file once and, for each entry with `code_edited: true`:
+
+1. `record_edited: true`: print `{id}: record updated`.
+2. `record_edited: false`: read the record at `record_path` and compare it with what this session changed. If the change altered what the record says (code paths, how a user reaches the feature, checks, status, the description), update the record now, following `companies/{co}/feature-map/FORMAT.md`, and print `{id}: record updated at handoff`. If the record is still correct, print `{id}: record not updated, no change needed: {reason in one line}`.
+
+Print exactly one line per feature. Ask the user nothing in this step. Never invent paths or checks, and never write a check result for a run that did not happen. A record that cannot be read or written gets `{id}: record not updated: {error in one line}` and the handoff continues. Keep the lines as `{feature_map_lines}` for the Step 6 report.
 
 ### 2.5 Close active session journal (if any)
 
@@ -326,6 +348,7 @@ When trusted context is absent (for example, a routed natural-language or progra
 - Deficiencies with `kind: "hq-core"`: add one plain line with `{autofile_result}` from Step 4.5, showing the filed feedback id or the reason nothing was filed (for example `Reported 2 HQ problems to the HQ team (feedback fb_123).` or `HQ problems noted, not reported: auto-filing is off.`). When there are zero hq-core items, still add one plain line that nothing was filed (for example `No HQ problems to report.`). On the builder route, add one more plain line with `{builder_pr_result}`: the PR link (for example `Drafted fixes for review: <url>`) or the reason no PR was opened.
 - Step 1 printed `SKIPPED-COMPANY-KNOWLEDGE:` (the knowledge commit of the Step 1 changeset, reported in `knowledge_commit.result` of the Step 3 JSON): add one plain sentence that no company was bound, so company knowledge was not saved by this handoff.
 - `git_bg_errors` non-empty: add one plain sentence that one knowledge folder did not save, and they can ask you to retry. No raw git dump.
+- Step 2.3 produced `{feature_map_lines}`: print them under a `Feature map` heading, one line per feature. Step 2.3 skipped: print nothing about the feature map.
 
 If any eligible follow-up is still uncompleted after the synchronous Skill fallback, put this warning first (Auto-Clarity — the person must run a command). In the default style, lead with one plain sentence that something still needs finishing, then the recovery commands. Include the document-release recovery entry and its `Run exactly:` line only when the same installed-skill check above passed. If the skill is absent, record `document-release: skipped (skill not installed)` and omit the document-release recovery entry and command:
 
@@ -349,6 +372,7 @@ Changeset: {changeset_path}
 Committed paths: {committed_paths count}
 Skipped paths: {skipped_paths count, if any}
 Baseline noise: {baseline_noise_count} unrelated/baseline status entries
+Feature map: {feature_map_lines, one per line; omit this line when Step 2.3 was skipped}
 
 Background work dispatched:
   - handoff post ({post.launched}) → /tmp/handoff-post.log

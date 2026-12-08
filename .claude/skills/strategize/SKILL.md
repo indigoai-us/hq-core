@@ -2,6 +2,9 @@
 name: strategize
 description: Prioritize what to work on next, optionally with deep review.
 allowed-tools: Read, Write, Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /strategize - Strategic Prioritization

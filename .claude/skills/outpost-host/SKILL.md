@@ -1,7 +1,11 @@
 ---
 name: outpost-host
 description: "Host an app on this HQ Outpost/EC2 VM behind nginx and return its public URL. Refuses to run elsewhere. For artifacts use /deploy."
-allowed-tools: Bash, Read, Glob, Grep, Bash(bash "$CLAUDE_PLUGIN_ROOT/skills/outpost-host/host-app.sh:*), Bash(bash "$CLAUDE_PROJECT_DIR/.claude/skills/outpost-host/host-app.sh:*), AskUserQuestion
+allowed-tools: Bash, Read, Glob, Grep, Bash(bash skills/outpost-host/host-app.sh:*), Bash(bash "$CLAUDE_PLUGIN_ROOT/skills/outpost-host/host-app.sh:*), Bash(bash "$CLAUDE_PROJECT_DIR/.claude/skills/outpost-host/host-app.sh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity on an AWS EC2 Outpost host."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "aws-ec2"
 ---
 
 # /outpost-host — serve an app from the Outpost VM
@@ -17,10 +21,16 @@ This skill installs system packages, edits `/etc/nginx`, opens ports, and expose
 **Step 1, always, before anything else:** run the environment guard.
 
 ```bash
-if [[ -n "${CLAUDE_PLUGIN_ROOT:-}" ]]; then
+if [[ -n "${CLAUDE_PLUGIN_ROOT:-}" && -f "$CLAUDE_PLUGIN_ROOT/skills/outpost-host/host-app.sh" ]]; then
   bash "$CLAUDE_PLUGIN_ROOT/skills/outpost-host/host-app.sh" check
+elif [[ -n "${CLAUDE_PROJECT_DIR:-}" && -f "${CLAUDE_PROJECT_DIR}/.claude/skills/outpost-host/host-app.sh" ]]; then
+  bash "${CLAUDE_PROJECT_DIR}/.claude/skills/outpost-host/host-app.sh" check
+elif [[ -f "skills/outpost-host/host-app.sh" ]]; then
+  bash skills/outpost-host/host-app.sh check
 else
-  bash "$CLAUDE_PROJECT_DIR/.claude/skills/outpost-host/host-app.sh" check
+  # Locate host-app.sh next to this SKILL.md (or in the workspace skills folder) and run `<dir>/host-app.sh check`.
+  echo "outpost-host: cannot locate host-app.sh from cwd ($(pwd)); run from the HQ root." >&2
+  exit 1
 fi
 ```
 

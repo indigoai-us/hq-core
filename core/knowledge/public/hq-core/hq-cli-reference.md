@@ -106,6 +106,7 @@ date in the header, and update `verified_against`.
 | `hq people list` | List all people recorded for the company |
 | `hq people search` | Keyword search over people names and emails |
 | `hq people resolve` | Resolve a person name to their email address |
+| `hq who <names...>` | Turn people and team names into HQ DM recipients (email, `#channel` or group list) from live membership and `settings/dm-directory.yaml`; use before `hq dm` |
 | `hq groups` | Manage groups in HQ vault |
 | `hq groups create` | Create a new group |
 | `hq groups delete` | Delete a group |
@@ -330,7 +331,7 @@ rule, never the value.
 | `hq agent mcp` | Serve HQ as a stdio MCP server for the bot framework (whoami, search, files, secrets-exec, dm, inbox, work-mesh) |
 | `hq agent inbox` | List this agent's pending HQ messages (mirrored by the kit), or mark them handled |
 | `hq agent inbox done` | Mark inbox items handled and ack them on the server |
-| `hq outposts` | Manage personal and company HQ Outposts (EC2 boxes). Company-scoped by default; see [company-outposts.md](company-outposts.md) |
+| `hq outposts` | Manage personal and company HQ Outposts (EC2 boxes). A personal Outpost runs sessions and lanes; a company Outpost runs scheduled company jobs. See [company-outposts.md](company-outposts.md) |
 | `hq outposts provision` (alias: `create`) | Provision a new company (`--company <slug>`) or personal (`--personal`) Outpost. Without `--yes` and without a terminal it prints the quote (machine, disk sized to the vault, total) and creates nothing |
 | `hq outposts request-access` | Ask the owners and admins of a company for access to one of its Outposts |
 | `hq outposts request` | Ask the owners and admins of a company for a new company Outpost |
@@ -338,7 +339,7 @@ rule, never the value.
 | `hq outposts approve` | Approve an Outpost request (owners and admins); shows who asked, what for and the price first |
 | `hq outposts decline` | Decline an Outpost request (owners and admins) |
 | `hq outposts access list\|grant\|revoke` | See and change who may use a company Outpost (owners and admins). A grant gives full control, including root |
-| `hq outposts list` | List every Outpost you own, or a company's Outposts with `--company` |
+| `hq outposts list` | Without flags, print a Personal section and one section per company you belong to; `--json` without `--company` returns personal Outposts only; `--company <slug>` lists that company's Outposts |
 | `hq outposts status` | Show live detail for one Outpost; with `--company`, its sign-in state, jobs and each job's run status |
 | `hq outposts jobs register\|edit\|pause\|resume\|delete\|run-now\|runs` | Manage scheduled jobs on a company Outpost |
 | `hq outposts exec` | Run a shell command on an Outpost and print its output (use -- before flags meant for the remote command). |
@@ -541,6 +542,7 @@ These roots are registered with `hidden: true` and are not a stable public surfa
 | `hq daemon disable` | Turn default services off for this machine |
 | `hq daemon pin-hq-cloud` | Pin hq-cloud to an exact version, or clear the pin |
 | `hq daemon migrate` | List the older HQ background units the daemon would take over; --apply takes them over |
+
 ## Native hook engine (`hq-hook`)
 
 `hq-cli` ships the compiled `hq-hook` engine under `~/.hq/bin/hq-hook/<version>/` with a `stable` link. Supported host events (`Claude Code`, `Codex`, `Grok Build`) run natively through `hq-hook run --host <host> <Event> --hq-root <root>`.
@@ -549,8 +551,13 @@ These roots are registered with `hidden: true` and are not a stable public surfa
 |---|---|
 | `hq reindex` | Reconcile native `hq-hook` registrations for Claude Code, Codex, and Grok Build |
 | `hq doctor` | Report, per host and per event, which core each registration calls |
-| `hq doctor --only hook-engine` | Verify the pinned `hq-hook` binary installation |
+| `hq doctor --only hook-engine` | Check the pinned `hq-hook` binary and, on native-only checkouts, the stable link |
 | `hq core hook-engine-path [--repair]` | Print the resolved `hq-hook` executable path without network access, or rebuild a damaged pinned copy |
+
+From the affected checkout, compare `hq --version` with the `requiresHqCli`
+value in `core/core.yaml`. Use full `hq doctor` for host and event registration
+checks. To verify an event, inspect its registered command and observe the event
+in the host. See [hook troubleshooting](../../../docs/hq/HOOKS-NOT-FIRING.md).
 
 ### Rolling back
 

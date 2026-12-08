@@ -2,6 +2,10 @@
 name: land
 description: "Land a PR: watch CI, resolve review issues, merge, verify production. Triggers: \"land this\", \"merge and monitor\"."
 allowed-tools: Bash, Read, Grep, Glob, Write, Edit, Agent, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git,gh"
 ---
 
 # Land
@@ -52,6 +56,14 @@ gh pr view {pr_number} -R {repo} --json reviews,comments,reviewRequests,reviewTh
   - Human comments: summarize for user, ask for guidance
   - Approved with no blocking comments → proceed
 - Changes requested → summarize feedback, attempt fixes if code-related, push, re-request review, update `head_sha`
+
+## Step 1.5: Feature Map Merge Check (only when the company has a feature map)
+
+Follow the Merge check section of `.claude/skills/_shared/feature-map.md` for
+this PR. Skip silently when the repo's company has no feature map or the audit
+command is not installed. A file the PR deletes that a feature record still
+lists blocks the merge until the record is fixed. Record updates the check
+calls for happen now, before Step 2. Keep its lines for the Step 4c report.
 
 ## Step 2: Arm Auto-Merge or Watch CI
 

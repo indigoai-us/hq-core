@@ -16,17 +16,17 @@
 #   2. A structural lint (lint-hook-heredoc-nesting.js) that flags the
 #      bash-3.2 nested-heredoc trap directly — bash-version-independent, since
 #      CI runs bash 5 and does NOT reproduce the 3.2 phantom error.
-#      hq-auto-acl-suggest.sh MUST have zero nesting, and NO hook anywhere
-#      under .claude/hooks/ may introduce the pattern (zero violations).
-#   3. A runtime smoke of hq-auto-acl-suggest.sh on a sample PostToolUse Bash
-#      payload (clean exit, no stderr parser noise).
+#      NO hook anywhere under .claude/hooks/ may introduce the pattern (zero
+#      violations).
+#
+# hq-auto-acl-suggest.sh itself was retired to the native hq-hook port in US-062,
+# so its own nesting check and runtime smoke went with it.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 HOOKS_DIR="$ROOT/.claude/hooks"
 LINT="$ROOT/core/scripts/lint-hook-heredoc-nesting.js"
-TARGET_HOOK="$HOOKS_DIR/hq-auto-acl-suggest.sh"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -69,13 +69,6 @@ if node "$LINT" "$BAD" 2>/dev/null; then
 fi
 echo "PASS: lint self-test catches the nested-heredoc trap"
 
-# 2b. The acl hook (the file this feedback is about) must have ZERO nesting.
-if ! node "$LINT" "$TARGET_HOOK" >/dev/null 2>&1; then
-  node "$LINT" "$TARGET_HOOK" || true
-  fail "hq-auto-acl-suggest.sh nests a heredoc inside a substitution — the bash-3.2 bug has regressed"
-fi
-echo "PASS: hq-auto-acl-suggest.sh has no nested heredoc"
-
 # 2c. ZERO violations: NO hook may nest a heredoc inside a substitution.
 violations=""
 for hook in "$HOOKS_DIR"/*.sh; do
@@ -91,15 +84,5 @@ Slurp the heredoc into a top-level variable and run via an argument, e.g.
   prog=\"\"; IFS= read -r -d '' prog <<'PY' || true ... PY ; python3 -c \"\$prog\""
 fi
 echo "PASS: no hook nests a heredoc inside a substitution (zero violations)"
-
-# ── 3. runtime smoke of the acl hook ────────────────────────────────────────
-sample='{"hook_event_name":"PostToolUse","session_id":"gate-smoke","cwd":"'"$ROOT"'","tool_name":"Bash","tool_input":{"command":"echo hello"},"tool_response":{"stdout":"hello"}}'
-smoke_err="$(printf '%s' "$sample" | bash "$TARGET_HOOK" 2>&1 >/dev/null)" || \
-  fail "hq-auto-acl-suggest.sh exited non-zero on a sample PostToolUse payload"
-if printf '%s' "$smoke_err" | grep >/dev/null -iE 'syntax error|unexpected EOF|unterminated|matching quote'; then
-  fail "hq-auto-acl-suggest.sh emitted a parser error at runtime:
-$smoke_err"
-fi
-echo "PASS: hq-auto-acl-suggest.sh runs clean on a sample PostToolUse payload"
 
 echo "ALL CHECKS PASSED"

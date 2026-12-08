@@ -117,24 +117,47 @@ def parse_args(argv):
 
 
 def is_hq_root(path):
-    return os.path.isfile(os.path.join(path, "companies", "manifest.yaml"))
+    """An HQ checkout: .claude/CLAUDE.md and core/ (a manifest is not required)."""
+    return os.path.isfile(os.path.join(path, ".claude", "CLAUDE.md")) and os.path.isdir(os.path.join(path, "core"))
 
 
 def find_root(opts):
-    for start in (opts.get("--hq-root"), os.environ.get("HQ_ROOT"), os.getcwd(), REPO):
-        if not start:
-            continue
-        probe, found = os.path.realpath(start), None
+    """--hq-root or HQ_ROOT (trimmed) used as given, which must be an absolute
+    path that holds the markers; otherwise the innermost HQ checkout that
+    contains this script, so neither the working directory nor a folder above
+    HQ can choose the root. A marked folder above the root that also has
+    companies/manifest.yaml makes the root ambiguous (stop) unless its
+    effective hq-deploy endpoint equals the root's, as in a git worktree of HQ
+    inside HQ. A manifest that cannot be read counts as different."""
+    given = (opts.get("--hq-root") or os.environ.get("HQ_ROOT") or "").strip()
+    if given:
+        if not os.path.isabs(given):
+            raise Fail("hq_root_invalid", "--hq-root / HQ_ROOT must be an absolute path")
+        if "\n" in given or not is_hq_root(given):
+            raise Fail("hq_root_invalid", "--hq-root / HQ_ROOT must hold .claude/CLAUDE.md and core/")
+        root = os.path.realpath(given)
+    else:
+        root, probe = None, HERE
         while True:
             if is_hq_root(probe):
-                found = probe
+                root = probe
+                break
             parent = os.path.dirname(probe)
             if parent == probe:
                 break
             probe = parent
-        if found:
-            return found
-    raise Fail("hq_root_not_found")
+        if root is None:
+            raise Fail("hq_root_not_found", "no folder containing this script holds .claude/CLAUDE.md and core/; pass --hq-root")
+    probe, root_ep = root, effective_endpoint(root)
+    while os.path.dirname(probe) != probe:
+        probe = os.path.dirname(probe)
+        if is_hq_root(probe) and os.path.isfile(os.path.join(probe, "companies", "manifest.yaml")):
+            ep = effective_endpoint(probe)
+            if ep is not None and ep == root_ep:
+                continue
+            raise Fail("ambiguous_hq_root", "%s, above the HQ root %s, also holds .claude/CLAUDE.md, core/ and a "
+                       "companies/manifest.yaml with another hq-deploy endpoint" % (probe, root))
+    return root
 
 
 def clean_env():
@@ -208,7 +231,95 @@ def check_gate_fields(apps):
     return apps
 
 
-def list_apps(opts, company, env, pacer):
+DEFAULT_API = "https://api.hq.work"
+# https://host[:port] with an optional trailing slash: no user info, path,
+# query or fragment.
+API_SHAPE_RE = re.compile(r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?/?")
+
+
+def api_shape_ok(value):
+    return bool(API_SHAPE_RE.fullmatch(value or "")) and ".." not in value
+
+
+def root_manifest_endpoint(root):
+    """services.hq-deploy.endpoint from <root>/companies/manifest.yaml, read
+    by key: comment lines and other services' keys never match. "" when the
+    manifest or the key is missing."""
+    path = os.path.join(root, "companies", "manifest.yaml")
+    if not os.path.isfile(path):
+        return ""
+    svc = dep = False
+    ci = gi = -1
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        for raw in fh:
+            line = re.sub(r"[ \t]+#.*$", "", raw.rstrip("\r\n"))
+            if not line.strip() or line.lstrip(" \t").startswith("#"):
+                continue
+            ind = len(line) - len(line.lstrip(" "))
+            key = line.strip()
+            if ind == 0:
+                svc, dep, ci = key == "services:", False, -1
+                continue
+            if not svc:
+                continue
+            if ci < 0:
+                ci = ind
+            if ind == ci:
+                dep, gi = key == "hq-deploy:", -1
+                continue
+            if not dep or ind < ci:
+                continue
+            if gi < 0:
+                gi = ind
+            if ind == gi and key.startswith("endpoint:"):
+                value = key[len("endpoint:"):].strip()
+                if len(value) > 1 and value[0] in "\"'" and value[-1] == value[0]:
+                    value = value[1:-1]
+                return value
+    return ""
+
+
+def effective_endpoint(folder):
+    """The folder's services.hq-deploy.endpoint, or the public default when it
+    has none, without a trailing slash. None when the manifest cannot be read
+    or the value is not https://host[:port]."""
+    try:
+        value = root_manifest_endpoint(folder) or DEFAULT_API
+    except OSError:
+        return None
+    return value.rstrip("/") if api_shape_ok(value) else None
+
+
+def resolve_api(opts, root, env):
+    """The deploy API base, checked before any token is read. --api and
+    HQ_DEPLOY_API must be https://host[:port]. Otherwise resolve-deploy-api.sh
+    runs from the HQ root and its answer must equal the root manifest's
+    services.hq-deploy.endpoint (or the public default when there is none);
+    anything else fails closed."""
+    override = opts.get("--api") or env.get("HQ_DEPLOY_API") or ""
+    if override:
+        if not api_shape_ok(override):
+            raise Fail("deploy_api_invalid", "--api and HQ_DEPLOY_API must be https://host[:port]")
+        api = override.rstrip("/")
+        if api != DEFAULT_API:
+            sys.stderr.write("deploy-record-backfill: sending requests to %s, not %s\n" % (api, DEFAULT_API))
+        return api
+    want = root_manifest_endpoint(root) or DEFAULT_API
+    if not api_shape_ok(want):
+        raise Fail("deploy_api_invalid",
+                   "services.hq-deploy.endpoint in the HQ root companies/manifest.yaml must be https://host[:port]")
+    try:
+        proc = subprocess.run(["bash", os.path.join(DEPLOY_SCRIPTS, "resolve-deploy-api.sh")], cwd=root,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Fail("list_failed", "could not resolve the deploy API")
+    api = proc.stdout.decode("utf-8", "replace").strip()
+    if not api_shape_ok(api) or api.rstrip("/") != want.rstrip("/"):
+        raise Fail("deploy_api_mismatch", "the resolved deploy API is not the HQ root's services.hq-deploy.endpoint")
+    return api.rstrip("/")
+
+
+def list_apps(opts, company, env, pacer, root):
     """(apps, owner id). Every app via `hq deploy list --json`; fails closed."""
     stub = os.environ.get("HQ_DEPLOY_BACKFILL_APPS_FILE")
     if stub:
@@ -216,19 +327,11 @@ def list_apps(opts, company, env, pacer):
             data = json.load(fh)
         apps = [a for a in data.get("apps") or [] if isinstance(a, dict)]
         return check_gate_fields(apps), os.environ.get("HQ_DEPLOY_BACKFILL_OWNER", "")
+    api = resolve_api(opts, root, env)
     ident = run_json(["bash", os.path.join(DEPLOY_SCRIPTS, "identity-resolve.sh")], env)
     if ident.get("status") != "ok" or not ident.get("jwt"):
         raise Fail("login_required", "sign in with /hq-login, then run this again")
     owner = jwt_sub(ident["jwt"])
-    api = opts.get("--api") or ""
-    if not api:
-        # The deploy skill's own chain: HQ_DEPLOY_API, the manifest, then the public default.
-        proc = subprocess.run(["bash", os.path.join(DEPLOY_SCRIPTS, "resolve-deploy-api.sh")],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=30, check=False)
-        api = proc.stdout.decode("utf-8", "replace").strip()
-    api = api.rstrip("/")
-    if not re.match(r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$", api):
-        raise Fail("list_failed", "could not resolve the deploy API")
     if not shutil.which("hq", path=env.get("PATH")):
         raise Fail("hq_cli_missing", "install @indigoai-us/hq-cli and run hq login")
     # `hq deploy list` signs in itself, follows every nextCursor page and exits
@@ -544,6 +647,8 @@ def run(opts):
     env = clean_env()
     root = find_root(opts)
     company = opts["--company"]
+    if not os.path.isfile(os.path.join(root, "companies", "manifest.yaml")):
+        raise Fail("manifest_missing", "the HQ root %s has no companies/manifest.yaml" % root)
     H = load_module("hq_deploy_record_home", "deploy-record-home.py")
     known, _ = H.read_manifest(root)
     if company not in known:
@@ -553,7 +658,7 @@ def run(opts):
 
     apply = bool(opts.get("--apply"))
     pacer = Pacer()
-    apps, owner = list_apps(opts, company, env, pacer)
+    apps, owner = list_apps(opts, company, env, pacer, root)
     if not owner:
         raise Fail("owner_unknown", "could not tell which apps are yours")
     mine = [a for a in apps if a.get("ownerId") == owner and isinstance(a.get("subdomain"), str)

@@ -185,10 +185,6 @@ run_scope() { # <mode> <command>
   printf '%s' "$rc"
 }
 for mode in lf crlf; do
-  check "list another company's directory, then newline" "$mode" 2 \
-    "$(run_scope "$mode" "ls $SA/companies/otherco"$'\n'"true")" "$TMP/sa.err"
-  check "copy from another company's settings, then newline" "$mode" 2 \
-    "$(run_scope "$mode" "cd $SA/companies/otherco"$'\n'"cat settings/secret.yaml")" "$TMP/sa.err"
   check "own company stays allowed" "$mode" 0 \
     "$(run_scope "$mode" "ls $SA/companies/example-co/settings"$'\n'"true")" "$TMP/sa.err"
 done

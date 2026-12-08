@@ -21,7 +21,16 @@ New-Item -ItemType Directory -Force $OUT | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $company = 'probe-co'
 
-# Company-scoped PreToolUse hook, dispatched by HQ's master hook for a session
+# Verify the engine selected by the tracked Windows launcher before starting
+# Codex. The runner must have the compatible release under its stable path.
+$engine = Join-Path $env:USERPROFILE '.hq\bin\hq-hook\stable\hq-hook.exe'
+if (-not (Test-Path -LiteralPath $engine -PathType Leaf)) {
+  throw 'Install the compatible HQ hook engine on this runner before running the canary.'
+}
+& $engine --version
+if ($LASTEXITCODE -ne 0) { throw "Stable HQ hook engine version check failed: $LASTEXITCODE" }
+
+# Company-scoped PreToolUse hook, dispatched by HQ for a session
 # bound to the company. LF endings, since Git Bash runs it.
 $hookDir = Join-Path $HQ "companies\$company\hooks\PreToolUse"
 New-Item -ItemType Directory -Force $hookDir | Out-Null

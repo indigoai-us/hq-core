@@ -1,4 +1,4 @@
-# Cross-platform support (Linux, macOS, Windows Git Bash)
+# Cross-platform support (Linux, macOS, Windows)
 
 HQ's shell layer (hooks, core scripts, skill helpers) targets **bash** on:
 
@@ -8,7 +8,7 @@ HQ's shell layer (hooks, core scripts, skill helpers) targets **bash** on:
 | macOS | bash 3.2+ (system bash) / Homebrew bash |
 | Windows | **Git Bash** (MINGW/MSYS) — not PowerShell-native |
 
-PowerShell-native scripts are intentionally out of scope.
+On Windows, Codex can launch the native Rust hook engine from PowerShell or cmd.exe. The shell helpers continue to use Git Bash.
 
 ## Line endings (LF everywhere)
 
@@ -67,11 +67,19 @@ macOS:               brew install jq
 
 ## Runtime contract troubleshooting
 
-HQ validates the same release contract for Claude, Codex, Grok, and Cowork:
+HQ validates a five-surface release contract across **Claude Code**, **Codex CLI**, **Grok Build**, **Cowork**, and **Google Antigravity**:
 
-- Shipped `SKILL.md` and generated `agents/openai.yaml` metadata must parse as YAML. This includes package-contributed Cowork skills.
+| Surface | Skill & metadata contract | Hook / dispatch validation | Key guardrails |
+|---|---|---|---|
+| **Claude Code** | `SKILL.md` YAML frontmatter, `description <= 200` chars, `compatibility <= 500` chars, flat `metadata.hq_*`, concrete `allowed-tools` coverage | Native `hq-hook` registration in `.claude/settings.json`, plus the fail-closed `master-hook.sh` compatibility stub for sessions started before an update | `claude-desktop`-only skills require `## Runtime guard (Claude Desktop only)` |
+| **Codex CLI** | `SKILL.md` + generated `agents/openai.yaml` (`short_description <= 140` chars), built-in slash collision declarations (`codex:<cmd>`) | `.codex/hooks/hq-codex-hook.cmd` launches the stable native engine on Windows | Cleaned core skills forbid `$VAR/` path operands in literal bash blocks |
+| **Grok Build** | `SKILL.md` + `compatibility` / `metadata.hq_*`, built-in slash collision declarations (`grok:<cmd>`) | Native Rust `hq-hook` plus the fail-closed compatibility bridge | Cross-runtime fallbacks preserved (`publish-docs`, `import-claude`, `settings-override`) |
+| **Cowork** | `core/packages/hq-pack-cowork` `package.yaml` `contributes.skills` + `SKILL.md` YAML & `description <= 200` chars | Package manifest & MCP server secret guards | Unlisted package skill directories are ignored; declared skills must exist |
+| **Google Antigravity** | `.agents/skills` symlinked skills, built-in slash collision declarations (`antigravity:<cmd>`), `.agents/rules/hq.md` (`trigger: always_on`) | Native Rust `hq-hook` (`~/.gemini/config/hooks.json`, no workspace `.agents/hooks.json`) + `core/docs/hq/HARNESS-HOOK-COVERAGE.md` | Skills must not instruct calling fail-closed opaque tools (`run_workflow`, `swarm`, `define_subagent`, `manage_task(send_input)`) |
+
+- Shipped `SKILL.md` and generated `agents/openai.yaml` metadata must parse as YAML, keep `description <= 200` characters, declare `compatibility` (`<= 500` chars) and flat `metadata.hq_*` (`hq_runtimes`, `hq_requires`, `hq_collisions`), and declare every built-in slash collision listed in `core/settings/runtime-builtin-collisions.json`.
 - Concrete commands in shipped skills need narrow `allowed-tools` rules or an explicit approval-gated disposition.
-- Hook adapters must execute a hook or emit bounded remediation. They must not silently skip a missing execute bit or failed launch.
+- Codex and Grok pre-tool dispatch preserve guard denials and report launch failures with repair guidance. Antigravity runs through native Rust `hq-hook`.
 
 ### Validate skills and permissions locally
 
@@ -85,11 +93,12 @@ HQ_AGENT_RUNTIME_PARSER_ROOT="${TMPDIR:-/tmp}/hq-agent-runtime-parser" \
   node core/scripts/validate-agent-runtime-contracts.mjs validate-permissions
 ```
 
-Run the hermetic four-runtime fixture matrix:
+Run the hermetic five-surface fixture matrix and harness dispatch parity test:
 
 ```bash
 HQ_AGENT_RUNTIME_PARSER_ROOT="${TMPDIR:-/tmp}/hq-agent-runtime-parser" \
   bash core/scripts/tests/agent-runtime-contracts-e2e.test.sh
+bash core/scripts/tests/harness-settings-dispatch.test.sh
 ```
 
 ### Repair a hook permission failure
@@ -147,7 +156,7 @@ New scripts must pass:
 bash core/scripts/lint-shell-portability.sh
 ```
 
-CI also runs ShellCheck (warning severity) and the Claude/Codex/Grok/Cowork contract matrix on pull requests. The Windows/macOS smoke subset of portability tests runs nightly and when a maintainer starts pr-checks by hand (workflow_dispatch), not on pull requests; run it locally before pushing platform-sensitive changes.
+CI also runs ShellCheck (warning severity), the Claude/Codex/Grok/Cowork/Antigravity contract matrix, and `harness-settings-dispatch.test.sh` on pull requests. The Windows/macOS smoke subset of portability tests runs nightly and when a maintainer starts pr-checks by hand (workflow_dispatch), not on pull requests; run it locally before pushing platform-sensitive changes.
 
 ## Related
 

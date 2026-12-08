@@ -53,6 +53,10 @@ NON_EXECUTING_REFERENCE_ALLOWLIST = {
     # Copies worktree.sh into a throwaway HQ root and runs it against a stub
     # `hq` that only records --source; it never reaches the real CLI.
     ("core/scripts/tests/worktree-relative-source.test.sh", "worktree.sh"),
+    # US-066: runs worktree-sweep.sh only against a stub `hq` (or no hq) to
+    # check the version refusal and argument pass-through; never the real CLI.
+    ("core/scripts/tests/us066-forwarders.test.sh", "worktree-sweep.sh"),
+    ("core/scripts/tests/us066-forwarders.test.sh", "worktree.sh"),
     # US-043: the caller-rewrite test feeds helper paths to the rewriter as
     # text and checks the rewritten text; it never runs a helper.
     ("core/scripts/tests/rewrite-core-callers.test.mjs", "refresh-vault-access.sh"),
@@ -68,6 +72,8 @@ ANALYZER_METADATA_ALLOWLIST = {
     ("core/scripts/tests/forwarder-ci-contract.test.sh", "worktree.sh"),
     # Named by the rewrite-core-callers.test.mjs allowlist entries above.
     ("core/scripts/tests/forwarder-ci-contract.test.sh", "refresh-vault-access.sh"),
+    # Named by the us066-forwarders.test.sh allowlist entries above.
+    ("core/scripts/tests/forwarder-ci-contract.test.sh", "worktree-sweep.sh"),
 }
 ALLOWLISTED_REFERENCES = (
     NON_EXECUTING_REFERENCE_ALLOWLIST | ANALYZER_METADATA_ALLOWLIST

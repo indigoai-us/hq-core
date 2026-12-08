@@ -8,7 +8,7 @@ RESOLVE_ONLY=0
 REQUESTED_VERSION=""
 # CI pin: newest published hq-cli containing every forwarded utility, policy and hook helper command.
 # Keep this at least as high as the largest manifest/core requirement.
-HQ_CI_MIN_CLI="5.345.293"
+HQ_CI_MIN_CLI="5.345.331"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -129,7 +129,10 @@ printf 'hq-cli pin: requiresHqCli >=%s; highest forwarded/hybrid min_cli %s; CI 
 # CI runs the pinned floor build on purpose. When the server-side minimum
 # rises above it, the version gate installs the latest CLI and exits before
 # running the command, so every later probe gets no output. Turn the gate off
-# here and, through GITHUB_ENV, for the steps that follow.
+# in this process and, through GITHUB_ENV, for the steps that follow. Commands
+# that run after this script in the same workflow step do not inherit the
+# export; they must set HQ_NO_UPDATE_CHECK=1 themselves (check-cli-hosted.sh
+# does).
 export HQ_NO_UPDATE_CHECK=1
 if [ -n "${GITHUB_ENV:-}" ]; then
   printf 'HQ_NO_UPDATE_CHECK=1\n' >> "$GITHUB_ENV"

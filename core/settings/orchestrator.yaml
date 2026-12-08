@@ -59,7 +59,7 @@ swarm:
 # Signals to sibling Claude sessions that a /run-project is actively sweeping
 # a repo. Distinct from file_locking (which is story-scoped). Enforced by:
 #   - core/scripts/repo-run-registry.sh          (CLI + registry mutations)
-#   - .claude/hooks/check-repo-active-runs.sh  (SessionStart banner)
+#   - the native check-repo-active-runs hook    (SessionStart banner, hq-hook)
 #   - .claude/hooks/block-on-active-run.sh     (PreToolUse hard block)
 # Registry file: workspace/orchestrator/active-runs.json
 repo_coordination:

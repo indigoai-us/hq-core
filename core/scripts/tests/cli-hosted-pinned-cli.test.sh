@@ -18,10 +18,10 @@ fail() {
 pass() { printf 'PASS: %s\n' "$1"; }
 
 ACTUAL_CORE_FLOOR="$(awk -F '[:\"]' '$1 == "requiresHqCli" { gsub(/[[:space:]]/, "", $3); print $3 }' "$ROOT/core/core.yaml")"
-if [ "$ACTUAL_CORE_FLOOR" = ">=5.345.293" ]; then
-  pass 'core CLI floor includes native handoff, delegation, and default-on native hook engine'
+if [ "$ACTUAL_CORE_FLOOR" = ">=5.345.331" ]; then
+  pass 'core CLI floor includes native handoff, delegation, default-on native hook engine, conduct-runner-resolve, US-063 native guards, US-068 native deploy commands, and v17 Wave 1D native hooks (5.345.331)'
 else
-  fail "core CLI floor must be >=5.345.293 for native handoff, delegation, and default-on native hook engine. Got $ACTUAL_CORE_FLOOR"
+  fail "core CLI floor must be >=5.345.331 for native handoff, delegation, default-on native hook engine, conduct-runner-resolve, US-063 native guards, US-068 deploy, and v17 Wave 1D native hooks. Got $ACTUAL_CORE_FLOOR"
 fi
 POLICY_MIN_CLI="$(awk '
   /^  - path: core\/scripts\/policy-retire\.sh$/ { found=1; next }
@@ -84,6 +84,13 @@ if [ "${1-}" = "--version" ]; then
 fi
 if [ "${1-}" = "core" ] && [ "${2-}" = "--help" ]; then exit 0; fi
 if [ "${1-}" = "core" ] && [ "${2-}" = "commands" ] && [ "${3-}" = "--json" ]; then
+  # Mirrors the hq-pro version gate: when the server minimum is above the
+  # installed CLI and the update check is on, hq self-updates, writes only to
+  # stderr and exits 0.
+  if [ "${HQ_MOCK_VERSION_GATE:-0}" = "1" ] && [ "${HQ_NO_UPDATE_CHECK:-}" != "1" ]; then
+    printf 'hq-cli is below the minimum required version. Updated. Rerun your command.\n' >&2
+    exit 0
+  fi
   if [ "${HQ_MOCK_CATALOG_FAIL:-0}" = "1" ]; then
     printf 'unknown command\n' >&2
     exit 1
@@ -480,6 +487,46 @@ write_release_changelog 5.277.0 yes
 expect_guard_failure "$TREE" 5.277.0 "$CATALOG" 1 \
   'hq-cli 5.277.0: published CHANGELOG.md contains hq core commands --json but the command is unavailable' \
   'negative control: missing catalog command fails once the installed release changelog advertises it'
+
+# Regression: 2026-12-04 hq-pro raised its minimum CLI above the CI pin. The
+# guard ran in the installer's workflow step without HQ_NO_UPDATE_CHECK, so hq
+# self-updated, printed nothing on stdout and exited 0, and the catalog parser
+# crashed on empty JSON. The guard must turn the gate off itself.
+TREE="$TMP/guard-version-gate"
+make_guard_root "$TREE"
+write_catalog "$CATALOG"
+write_release_changelog 5.277.0 yes
+if env -u HQ_NO_UPDATE_CHECK MOCK_NPM_PREFIX="$MOCK_PREFIX" MOCK_NPM_ROOT="$MOCK_NPM_ROOT" \
+  HQ_MOCK_VERSION=5.277.0 HQ_MOCK_CATALOG_FILE="$CATALOG" HQ_MOCK_CATALOG_FAIL=0 \
+  HQ_MOCK_VERSION_GATE=1 HQ_CLI_REQUIRED_IN_CI=1 PATH="$MOCK_BIN:$PATH" \
+  bash "$GUARD" --root "$TREE" --manifest "$TREE/core/scripts/cli-hosted.yaml" \
+  >"$TMP/guard.out" 2>"$TMP/guard.err"; then
+  pass 'guard disables the hq-pro version gate so a raised server minimum cannot blank the catalog'
+else
+  cat "$TMP/guard.err" >&2
+  fail 'guard must set HQ_NO_UPDATE_CHECK=1 so the version gate cannot replace the catalog with a self-update'
+fi
+
+EMPTY_CATALOG="$TMP/empty-catalog.json"
+: > "$EMPTY_CATALOG"
+TREE="$TMP/guard-empty-catalog"
+make_guard_root "$TREE"
+expect_guard_failure "$TREE" 5.277.0 "$EMPTY_CATALOG" 0 \
+  'hq-cli 5.277.0: hq core commands --json exited 0 but printed no catalog' \
+  'negative control: an empty catalog fails closed with a clear message' 1
+
+INVALID_CATALOG="$TMP/invalid-catalog.json"
+printf 'not json\n' > "$INVALID_CATALOG"
+TREE="$TMP/guard-invalid-catalog"
+make_guard_root "$TREE"
+expect_guard_failure "$TREE" 5.277.0 "$INVALID_CATALOG" 0 \
+  'hq core commands --json printed invalid JSON' \
+  'negative control: an invalid catalog fails closed with a clear message' 1
+if grep -F -q 'SyntaxError' "$TMP/guard.err" && grep -F -q 'at JSON.parse' "$TMP/guard.err"; then
+  fail 'invalid catalog reports a clear message instead of a JSON.parse stack trace'
+else
+  pass 'invalid catalog reports a clear message instead of a JSON.parse stack trace'
+fi
 
 WINDOWS_JOB="$(sed -n '/^  shell-smoke-windows:$/,/^  shell-smoke-macos:$/p' "$ROOT/.github/workflows/pr-checks.yml" | sed '$d')"
 RESOLVE_STEP_LINE="$(grep -n 'name: Resolve Windows hq CLI cache inputs' <<<"$WINDOWS_JOB" | cut -d: -f1 || true)"

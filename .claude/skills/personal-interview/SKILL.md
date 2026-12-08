@@ -2,6 +2,9 @@
 name: personal-interview
 description: Build the owner profile and social voice through interview.
 allowed-tools: Read, Write, Edit, AskUserQuestion, Glob, Bash
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Personal Interview

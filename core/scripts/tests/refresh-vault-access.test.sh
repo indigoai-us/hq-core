@@ -91,52 +91,8 @@ check "acme read grant"         '.companies.acme.grants[] | select(.path == "pri
 check "acme private-folder grant" '.companies.acme.grants[] | select(.path == "inbox/") | .permission' 'write'
 check "other exact-key grant"   '.companies.other.grants[0].path'                 'docs/plan.md'
 
-# The manifest must round-trip through the hook's own permission logic.
-mkdir -p "$TMP/hqroot/.hq" "$TMP/hqroot/core/scripts" "$TMP/hqroot/.claude/hooks" \
-  "$TMP/hqroot/companies/acme"
-cp "$ROOT/core/scripts/hook-lib.sh" "$TMP/hqroot/core/scripts/hook-lib.sh"
-cp "$ROOT/.claude/hooks/enforce-vault-write-access.sh" "$TMP/hqroot/.claude/hooks/"
-cp "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" "$ROOT/.claude/hooks/path-fold-lib.sh" "$TMP/hqroot/.claude/hooks/"
-mkdir -p "$TMP/hqroot/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$TMP/hqroot/core/scripts/"
-printf '%s\n' '{"name":"@indigoai-us/hq-cli","bin":{"hq":"bin/hq"}}' > "$CLI/package.json"
-printf '%s\n' '{"type":"module","exports":{".":{"import":"./index.js"}}}' \
-  > "$CLI/node_modules/@indigoai-us/hq-flags-client/package.json"
-cat > "$CLI/node_modules/@indigoai-us/hq-flags-client/index.js" <<'JS'
-export const createFlagClient = () => ({
-  ready: async () => {},
-  snapshot: () => ({flags: {
-    "hooks.vault-write-deny-unknown-access": process.env.HQ_TEST_FLAG_ENABLED === "true",
-  }}),
-  close: () => {},
-});
-JS
-printf '%s\n' '{"type":"module","exports":{".":{"import":"./index.js"}}}' \
-  > "$CLI/node_modules/@indigoai-us/hq-cloud/package.json"
-printf '%s\n' 'export const loadCachedTokens = () => ({idToken:"test-token"});' \
-  > "$CLI/node_modules/@indigoai-us/hq-cloud/index.js"
-printf '{}' > "$TMP/hqroot/.claude/settings.local.json"
-hook_rc() {
-  local path="$1" enabled="${2:-false}" rc=0
-  jq -n --arg p "$path" '{tool_name: "Edit", tool_input: {file_path: $p}}' \
-    | env PATH="$TMP/bin:$PATH" HQ_TEST_REAL_HQ="$REAL_HQ" HQ_FLAGS_API_URL=https://flags.invalid \
-      HQ_COMPANY_UID=cmp_test123 HQ_COMPANY_SLUG=indigo HQ_TEST_FLAG_ENABLED="$enabled" \
-      CLAUDE_PROJECT_DIR="$TMP/hqroot" bash "$TMP/hqroot/.claude/hooks/enforce-vault-write-access.sh" \
-      >/dev/null 2>&1 || rc=$?
-  printf '%s' "$rc"
-}
-[[ "$(hook_rc "$TMP/hqroot/companies/acme/reports/q3.md")" == "0" ]] \
-  && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL [roundtrip write grant allows]" >&2; }
-[[ "$(hook_rc "$TMP/hqroot/companies/acme/private/x.md")" == "2" ]] \
-  && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL [roundtrip read grant blocks]" >&2; }
-[[ "$(hook_rc "$TMP/hqroot/companies/acme/inbox/new.md")" == "0" ]] \
-  && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL [roundtrip private-folder write allows direct child]" >&2; }
-[[ "$(hook_rc "$TMP/hqroot/companies/acme/inbox/sub/x.md")" == "2" ]] \
-  && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL [roundtrip private-folder write blocks nested path]" >&2; }
-[[ "$(hook_rc "$TMP/hqroot/companies/other/docs/plan.md")" == "0" ]] \
-  && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL [roundtrip unknown role allowed by default-off flag]" >&2; }
-[[ "$(hook_rc "$TMP/hqroot/companies/other/docs/plan.md" true)" == "2" ]] \
-  && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL [roundtrip unknown role denied with flag on]" >&2; }
+
+# enforce-vault-write-access.sh retired to native hq-hook (US-027).
 
 echo "PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
-exit 0

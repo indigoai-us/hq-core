@@ -1,0 +1,1 @@
+Changed: `core/scripts/worktree-gc.sh` now runs `hq core worktree-gc` from hq-cli 5.345.312 or later, with the same options (`--days`, `--apply`, `--dry-run`, `--gated`, `--json`), output and exit codes. With an older hq-cli it prints one line asking you to update (`npm install -g @indigoai-us/hq-cli@latest`) and stops without removing anything.

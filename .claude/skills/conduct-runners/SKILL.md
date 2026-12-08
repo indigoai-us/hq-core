@@ -1,32 +1,26 @@
 ---
 name: conduct-runners
-description: "Advanced mode of /conduct: lanes run as runners (detached hq runners CLI processes) with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner, overnight lanes."
-allowed-tools: Agent, SendMessage, Bash, Bash(hq runners:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(bash core/scripts/conduct-standing.sh:*), Bash(bash core/scripts/hq-session.sh:*), Bash(sh core/scripts/conduct-runner-resolve.sh:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
+description: "Advanced mode of /conduct: detached hq runners CLI processes with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner."
+allowed-tools: Agent, SendMessage, Bash, Bash(hq runners:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(bash core/scripts/conduct-standing.sh:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "[--workers <roles>] [--engine e] [--model m] [--effort f] | [engine] [task description] | adopt [session] | tell <child> <message> | status | off"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # Conduct runners — lanes on detached runners
 
-`/conduct-runners` is the advanced mode of `/conduct`. The conductor is the
-same: the invoking session is the senior, it coordinates and never does
-project work itself, and every worker gets the same brief, done criteria, and
-verification step. The difference is where a lane runs. Here a lane is a
-standing worker with a role that runs on a runner: a detached `hq runners`
-process under hq-cli admission, per-machine throttles, provider order, Outpost
-placement (the user picks it: `core/policies/hq-lane-outpost-choice.md`), and
-the Stop-gate contract. Background subagents still take small bounded tasks.
+`/conduct-runners` is the advanced mode of `/conduct`. The conductor is the same: the invoking session is the senior, it coordinates and never does project work itself, and every worker gets the same brief, done criteria, and verification step. The difference is where a lane runs. Here a lane is a standing worker with a role that runs on a runner: a detached `hq runners` process under hq-cli admission, per-machine throttles, provider order, Outpost placement (the user picks it: `core/policies/hq-lane-outpost-choice.md`), and the Stop-gate contract. Background subagents still take small bounded tasks.
 
-Default `/conduct` keeps lanes on resumable subagents and child sessions
-(`.claude/skills/conduct/SKILL.md`). Use this mode for overnight or away work,
-lead lanes that resume on their own, `--loop`, `--remote-control`,
-`--outpost`, or a non-Claude engine. Codex runs default mode on `spawn_agent`.
+Default `/conduct` keeps lanes on resumable subagents and child sessions (`.claude/skills/conduct/SKILL.md`). Use this mode for overnight or away work, lead lanes that resume on their own, `--loop`, `--remote-control`, `--outpost`, or a non-Claude engine. Codex runs default mode on `spawn_agent`.
 
 ### How a session gets here
 
 - By name: `/conduct-runners <task>`.
 - `/conduct --runner runner` (and `mixed` or `lane`, read as `runner` for one
   release). `/conduct` pins `conduct_runner=runner` and hands over.
-- Automatically when `sh core/scripts/conduct-runner-resolve.sh` prints
+- Automatically when `hq core conduct-runner-resolve` prints
   `runner`: a `--runner` flag, then the `conduct_runner` session pin, then
   `conduct.runner` in `personal/settings/orchestrator.yaml`, then
   `core/settings/orchestrator.yaml` (ships `subagent`), then `subagent`.

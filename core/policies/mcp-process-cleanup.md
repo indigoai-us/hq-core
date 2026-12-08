@@ -27,6 +27,6 @@ Known leakers:
 4. **Re-checks identity** (start time and full command line from the snapshot row that selected the process) before TERM and again before KILL, so a recycled or re-exec'd PID is not signalled.
 5. **Reports what it signalled and skipped** on every run. The temp sweep removes only `hq-checkpoint-last-*` and `hq-screenshot-count-*` files older than 60 minutes whose PID is gone.
 
-Never reintroduce a bare `pgrep -f` / `pkill -f` sweep here; see hard policy `no-machine-wide-process-pattern-kills`. Regression coverage: `core/scripts/tests/cleanup-mcp-session-scope.test.sh`.
+Never reintroduce a bare `pgrep -f` / `pkill -f` sweep here; see hard policy `no-machine-wide-process-pattern-kills`. Regression coverage: the tests of the native `cleanup-mcp-processes` SessionEnd port in hq-cli (hq-hook).
 
 Because scoping is strict, servers that leak *and* get reparented away from the session survive this hook by design. That is the accepted trade: memory is recoverable, another operator's killed work is not. Escalate genuine accumulation to the operator rather than widening the sweep.

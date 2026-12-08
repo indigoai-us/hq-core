@@ -2,6 +2,9 @@
 name: to-tickets
 description: "Break a plan or PRD into vertical-slice tickets with dependency order. Triggers: \"break into tickets\", \"vertical slices\"."
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash(gh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # To Tickets

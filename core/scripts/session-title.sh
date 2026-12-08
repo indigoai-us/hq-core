@@ -4,7 +4,7 @@
 #
 # Pure compute: reads existing session + orchestrator state and prints ONE
 # title line to stdout. It does NOT emit hook JSON — the SessionStart /
-# UserPromptSubmit wrapper (.claude/hooks/session-title.sh) wraps this output
+# The native UserPromptSubmit hook computes the same title and wraps it
 # in the hookSpecificOutput.sessionTitle envelope.
 #
 # Title convention:  {glyph} {COMPANY} · {Product} · {subject}

@@ -143,7 +143,6 @@ const EXPECTED_LOCAL_TREE = [
   "skills/.gitkeep",
   "workers/.gitkeep",
   "workspace/.gitignore",
-  "workspace/index.jsonl",
   "workspace/sessions/.gitkeep",
 ];
 
@@ -207,7 +206,7 @@ test("bootstrap succeeds when an installed template lost its workspace and repos
   assertExpectedTree(result.destination);
 
   const committed = path.join(REPO_ROOT, "companies", "_template");
-  for (const relative of ["workspace/.gitignore", "workspace/index.jsonl", "workspace/sessions/.gitkeep", "repos/.gitkeep"]) {
+  for (const relative of ["workspace/.gitignore", "workspace/sessions/.gitkeep", "repos/.gitkeep"]) {
     assert.deepEqual(
       fs.readFileSync(path.join(result.destination, relative)),
       fs.readFileSync(path.join(committed, relative)),
@@ -251,7 +250,6 @@ test("running the bootstrap again leaves every customized file unchanged", async
 
   const customized = new Map(EXPECTED_LOCAL_TREE.map((relative) => [relative, `customized ${relative}\n`]));
   customized.set("board.json", JSON.stringify({ columns: ["Custom"], stories: [{ id: "s-1" }] }));
-  customized.set("workspace/index.jsonl", '{"session":"kept"}\n');
   for (const [relative, contents] of customized) {
     fs.writeFileSync(path.join(first.destination, ...relative.split("/")), contents);
   }
@@ -270,7 +268,7 @@ test("running the bootstrap again leaves every customized file unchanged", async
   assert.match(captured.stdout, /^Rendered 0 company starter files for acme \(newcompany\)$/m);
   assert.match(captured.stdout, new RegExp(`^Kept ${EXPECTED_LOCAL_TREE.length} existing files unchanged: `, "m"));
   assert.match(captured.stdout, /board\.json/);
-  assert.match(captured.stdout, /workspace\/index\.jsonl/);
+  assert.match(captured.stdout, /workspace\/\.gitignore/);
 });
 
 test("running the bootstrap again writes only the files that are missing", async (t) => {
@@ -286,7 +284,7 @@ test("running the bootstrap again writes only the files that are missing", async
   assert.equal(second.exitCode, 0, second.stderr);
   assert.equal(fs.readFileSync(boardPath, "utf8"), '{"custom":true}\n');
   assertExpectedTree(second.destination);
-  assert.match(captured.stdout, /^Rendered 3 company starter files for acme \(newcompany\)$/m);
+  assert.match(captured.stdout, /^Rendered 2 company starter files for acme \(newcompany\)$/m);
   assert.equal(captured.stderr, "");
 });
 
@@ -314,7 +312,6 @@ test("each built-in default prints one warning that names the missing template f
   assert.deepEqual(warnings, [
     "repos/.gitkeep",
     "workspace/.gitignore",
-    "workspace/index.jsonl",
     "workspace/sessions/.gitkeep",
   ].map((relative) =>
     `Warning: companies/_template/${relative} is missing, so the built-in default was used. Run /update-hq to restore the template.`));

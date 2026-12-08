@@ -4,6 +4,9 @@ description: Revise human-facing prose to remove AI tells and match the intended
 allowed-tools: Read, Write, Edit, Grep, Glob, AskUserQuestion
 license: MIT
 provenance: blader/humanizer v2.7.0 (https://github.com/blader/humanizer)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Humanizer: Remove AI Writing Patterns

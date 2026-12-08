@@ -45,7 +45,7 @@ make_tree() {
   mkdir -p "$dir/core/hooks/Stop"
   cp "$FIX/Stop-70-work-mesh-done.sh.txt" "$dir/core/hooks/Stop/70-work-mesh-done.sh"
   cp "$FIX/work-mesh-done.sh.txt" "$dir/core/hooks/work-mesh-done.sh"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/core/hooks/Stop/70-work-mesh-turn-end.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/core/hooks/Stop/99-synthetic-live-hook.sh"
 }
 
 # 1. --check reports and keeps.
@@ -66,7 +66,7 @@ out="$(bash "$SCRIPT" "$T2" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && ok "remove exits 0" || fail "remove rc" "got $rc"
 [ ! -e "$T2/core/hooks/Stop/70-work-mesh-done.sh" ] && [ ! -e "$T2/core/hooks/work-mesh-done.sh" ] \
   && ok "released copies removed" || fail "remove" "retired file still present"
-[ -f "$T2/core/hooks/Stop/70-work-mesh-turn-end.sh" ] && ok "live Stop hook kept" || fail "live hook" "removed"
+[ -f "$T2/core/hooks/Stop/99-synthetic-live-hook.sh" ] && ok "live Stop hook kept" || fail "live hook" "removed"
 case "$out" in
   *"removed core/hooks/Stop/70-work-mesh-done.sh"*) ok "removal is reported" ;;
   *) fail "removal report" "$out" ;;
@@ -250,7 +250,21 @@ else
   fi
 fi
 
-# 11b. (Retired Grok hook check removed: the .grok/hooks adapters are live again while hooks run through master-hook.sh.)
+# 11b. Retire only the obsolete Grok registration template. Keep the
+# in-tree native project configuration and both compatibility launchers.
+retired_paths="$(printf '%s\n' "$RETIRED_LIST" | awk '{print $1}')"
+if grep -qxF .grok/hooks/hq-grok-user-bridge.json <<< "$retired_paths"; then
+  ok "the obsolete Grok bridge registration is retired"
+else
+  fail "obsolete Grok bridge registration" "missing retired hash"
+fi
+for rel in .grok/hooks/hq-grok-hook-adapter.sh .grok/hooks/hq-grok-user-bridge.sh .grok/hooks/hq-grok.json; do
+  if [ ! -f "$ROOT/$rel" ] || grep -qxF "$rel" <<< "$retired_paths"; then
+    fail "live Grok hook path" "$rel is missing or listed for removal"
+  else
+    ok "kept $rel"
+  fi
+done
 
 # 12. The legacy Codex hook layer is on the retired list, and shipped .codex
 #     files are not.
@@ -468,9 +482,9 @@ sum_helper="$(tr -d '\r' < "$FIX/work-mesh-done.sh.txt" | { shasum -a 256 2>/dev
 M19="$TMP/functions-19.yaml"
 {
   printf 'schema: 1\nfunctions:\n'
-  printf '  - {"id": "core/hooks/Stop/70-work-mesh-done.sh", "kind": "hook", "owner": "core/hooks/Stop/70-work-mesh-done.sh", "runtimes": ["all"], "hot_path": "turn", "state": "removed", "replaced_by": "core/hooks/Stop/70-work-mesh-turn-end.sh", "released_sha256": ["%s"]}\n' "$sum_stop"
-  printf '  - {"id": "core/hooks/work-mesh-done.sh", "kind": "hook", "owner": "core/hooks/work-mesh-done.sh", "runtimes": ["all"], "hot_path": "hook-helper", "state": "removed", "replaced_by": "core/hooks/Stop/70-work-mesh-turn-end.sh"}\n'
-  printf '  - {"id": "core/hooks/Stop/70-work-mesh-turn-end.sh", "kind": "hook", "owner": "core/hooks/Stop/70-work-mesh-turn-end.sh", "runtimes": ["all"], "hot_path": "turn", "state": "live"}\n'
+  printf '  - {"id": "core/hooks/Stop/70-work-mesh-done.sh", "kind": "hook", "owner": "core/hooks/Stop/70-work-mesh-done.sh", "runtimes": ["all"], "hot_path": "turn", "state": "removed", "replaced_by": "core/hooks/Stop/99-synthetic-live-hook.sh", "released_sha256": ["%s"]}\n' "$sum_stop"
+  printf '  - {"id": "core/hooks/work-mesh-done.sh", "kind": "hook", "owner": "core/hooks/work-mesh-done.sh", "runtimes": ["all"], "hot_path": "hook-helper", "state": "removed", "replaced_by": "core/hooks/Stop/99-synthetic-live-hook.sh"}\n'
+  printf '  - {"id": "core/hooks/Stop/99-synthetic-live-hook.sh", "kind": "hook", "owner": "core/hooks/Stop/99-synthetic-live-hook.sh", "runtimes": ["all"], "hot_path": "turn", "state": "live"}\n'
   printf '  - {"id": "../outside.sh", "kind": "hook", "owner": "../outside.sh", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "nothing", "released_sha256": ["%s"]}\n' "$sum_helper"
 } > "$M19"
 cp "$FIX/work-mesh-done.sh.txt" "$TMP/outside.sh"
@@ -481,7 +495,7 @@ out="$(HQ_FUNCTION_MANIFEST="$M19" bash "$SCRIPT" "$T19" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && [ ! -e "$T19/core/hooks/Stop/70-work-mesh-done.sh" ] \
   && ok "a removed entry with a matching released sha256 is deleted" || fail "manifest remove" "rc=$rc out=$out"
 [ -f "$T19/core/hooks/work-mesh-done.sh" ] && ok "a removed entry without released_sha256 is kept" || fail "manifest keep" "deleted"
-[ -f "$T19/core/hooks/Stop/70-work-mesh-turn-end.sh" ] && ok "a live entry is kept" || fail "manifest live" "deleted"
+[ -f "$T19/core/hooks/Stop/99-synthetic-live-hook.sh" ] && ok "a live entry is kept" || fail "manifest live" "deleted"
 [ -f "$TMP/outside.sh" ] && ok "a path outside the root is never touched" || fail "manifest outside" "deleted"
 
 # 20. The shipped manifest still carries the released copies of both retired
@@ -518,7 +532,7 @@ esac
 #     reported and exits 1, in the default mode and with --list.
 T22="$TMP/empty-list"; make_tree "$T22"
 M22="$TMP/functions-22.yaml"
-printf 'schema: 1\nfunctions:\n  - {"id": "core/hooks/Stop/70-work-mesh-turn-end.sh", "kind": "hook", "owner": "core/hooks/Stop/70-work-mesh-turn-end.sh", "runtimes": ["all"], "hot_path": "turn", "state": "live"}\n' > "$M22"
+printf 'schema: 1\nfunctions:\n  - {"id": "core/hooks/Stop/99-synthetic-live-hook.sh", "kind": "hook", "owner": "core/hooks/Stop/99-synthetic-live-hook.sh", "runtimes": ["all"], "hot_path": "turn", "state": "live"}\n' > "$M22"
 out="$(HQ_FUNCTION_MANIFEST="$M22" bash "$SCRIPT" "$T22" 2>&1)"; rc=$?
 [ "$rc" -eq 1 ] && [ -f "$T22/core/hooks/Stop/70-work-mesh-done.sh" ] \
   && ok "a manifest with no removed released file exits 1 and removes nothing" || fail "empty list" "rc=$rc out=$out"

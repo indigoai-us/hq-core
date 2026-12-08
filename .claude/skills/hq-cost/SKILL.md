@@ -2,6 +2,10 @@
 name: hq-cost
 description: Show HQ usage, projected bill and allowance left; preview fixes to cut it.
 allowed-tools: Bash(hq:*), Bash(jq:*), Bash(du:*), Bash(test:*), Read, Grep, Edit
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /hq-cost — stay under the monthly allowance

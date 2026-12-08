@@ -1,0 +1,1 @@
+Changed: `core/scripts/hq-pr-create.sh` now forwards to `hq core pr-create` from hq-cli 5.345.312 or later, keeping the same `gh pr create` pass-through flags, stdin `--body-file -`, fingerprint cache and timeout behavior.

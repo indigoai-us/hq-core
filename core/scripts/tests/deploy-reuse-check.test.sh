@@ -144,7 +144,7 @@ RES="$(cd "$T/hq" && HQ_DEPLOY_REUSE_QMD=none "$CHECK" --company bravo --descrip
 [ "$RC" = 0 ] && [ "$(field "$RES" decision)" = "none" ] && [ "$(field "$RES" reason)" = "qmd_missing" ] && ms_ok "$RES" \
   && pass "HQ_DEPLOY_REUSE_QMD=none -> none in under 2 s" || fail "qmd none (rc=$RC): $RES"
 mkdir -p "$T/emptybin"
-for tool in dirname python3; do ln -s "$(command -v "$tool")" "$T/emptybin/$tool"; done
+for tool in dirname python3 hq node env sed awk tr cut grep; do ln -s "$(command -v "$tool")" "$T/emptybin/$tool"; done
 START="$(python3 -I -c 'import time; print(int(time.time()*1000))')"
 RES="$(cd "$T/hq" && env -u HQ_DEPLOY_REUSE_QMD PATH="$T/emptybin" "$BASH" "$CHECK" --company bravo --description "x")"; RC=$?
 END="$(python3 -I -c 'import time; print(int(time.time()*1000))')"

@@ -493,10 +493,11 @@ const COMMAND_CALLS = COMMAND_FLOORS.map((entry) => ({
   call: new RegExp(String.raw`(?:^|[\s;&|(\x60"'])hq\s+core(?:\s+--hq-root(?:=\S+|\s+\S+))?\s+${entry.command.replace(/ /g, "\\s+")}(?=$|[\s;&|)\x60"'.,])`),
 }));
 
-const SKILL_FLOOR_CHECK = /\bhq_cli_floor_check\s+\S+\s+['"]?(?:>=)?([0-9]+\.[0-9]+\.[0-9]+)['"]?/g;
+const SKILL_FLOOR_CHECK = /(?:\bhq_cli_floor_check|\bhq-cli-floor-check\.sh)\s+\S+\s+['"]?(?:>=)?([0-9]+\.[0-9]+\.[0-9]+)['"]?/g;
 
 /**
- * Find every `hq_cli_floor_check <name> <version>` in `text`.
+ * Find every `hq_cli_floor_check <name> <version>` or
+ * `bash core/scripts/hq-cli-floor-check.sh <name> <version>` in `text`.
  * Returns [{ line, version }]. Shell comments are ignored.
  */
 export function skillFloorChecks(text, file = "") {

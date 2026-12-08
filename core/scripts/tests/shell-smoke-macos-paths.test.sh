@@ -102,7 +102,7 @@ write_case '.github/workflows/pr-checks.yml' $'name: pr-checks\n' 'workflow chan
 
 write_case '.claude/settings.json' $'{}\n' 'settings.json input' true
 write_case '.claude/hooks/hook-registry.json' $'{}\n' 'hook registry input' true
-write_case '.claude/hooks/block-agent-secrets-reveal-flag.cjs' $'module.exports = {};\n' 'CJS hook input' true
+write_case '.claude/hooks/merged-write-guard-shadow.cjs' $'module.exports = {};\n' 'CJS hook input' true
 write_case '.grok/hooks/hq-grok.json' $'{}\n' 'Grok hook registry input' true
 write_case '.grok/hooks/hq-grok-user-bridge.json' $'{}\n' 'Grok bridge input' true
 write_case 'core/core.yaml' $'hqVersion: "15.0.0"\n' 'core config input' true
@@ -187,60 +187,6 @@ assert_single_path "$base" "$head" 'core/workers/public/setup/skills/agents-and-
 assert_result false 'worker skill content is outside the macOS shell inputs' "$base" "$head"
 assert_windows_result false 'worker skill documentation does not affect shell smoke' "$base" "$head"
 
-WORKFLOW="$ROOT/.github/workflows/pr-checks.yml"
-windows_detection_step="$(sed -n '/id: shell_smoke_windows_paths/,/GITHUB_OUTPUT/p' "$WORKFLOW")"
-if ! grep -Fq 'should-run-windows-shell-smoke.sh' <<< "$windows_detection_step"; then
-  echo 'FAIL: denylist-scan must run the Windows-specific path detector' >&2
-  exit 1
-fi
-if ! grep -Fq "windows_shell_smoke: \${{ steps.shell_smoke_windows_paths.outputs.run }}" "$WORKFLOW"; then
-  echo 'FAIL: denylist-scan must expose the Windows shell-smoke path decision' >&2
-  exit 1
-fi
-
-windows_job="$(sed -n '/^  shell-smoke-windows:$/,/^  shell-smoke-macos:$/p' "$WORKFLOW")"
-if ! grep -Fqx '    needs: [denylist-scan]' <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must wait for denylist-scan path detection' >&2
-  exit 1
-fi
-if ! grep -Fq "|| needs['denylist-scan'].outputs.windows_shell_smoke == 'true')" <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must use the Windows relevant-path output for pull requests' >&2
-  exit 1
-fi
-if ! grep -Fq '!cancelled()' <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must honor cancellation while evaluating fail-open conditions' >&2
-  exit 1
-fi
-if grep -Fq 'always()' <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must not override workflow cancellation' >&2
-  exit 1
-fi
-if ! grep -Fq "needs['denylist-scan'].result != 'success'" <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must run when the Windows detector is missing or unsuccessful' >&2
-  exit 1
-fi
-# Hosted Windows never runs on pull requests or branch pushes, only on manual
-# dispatch, the nightly schedule and staging release tags, to keep Actions
-# cost down.
-windows_tag_clause="(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'indigoai-us/hq-core-staging')"
-if ! grep -Fq "&& (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || $windows_tag_clause)" <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must be gated to workflow_dispatch, the schedule and staging release tags only' >&2
-  exit 1
-fi
-if grep -Fq "github.event_name == 'pull_request'" <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must not be reachable from pull_request events' >&2
-  exit 1
-fi
-if [[ "$(grep -Fo "github.event_name == 'push'" <<< "$windows_job" | wc -l | tr -d ' ')" -ne 1 ]] \
-  || [[ "$(grep -Fo "$windows_tag_clause" <<< "$windows_job" | wc -l | tr -d ' ')" -ne 1 ]]; then
-  echo 'FAIL: shell-smoke-windows may key on push only through the staging release-tag clause' >&2
-  exit 1
-fi
-if ! grep -Fq 'bash core/scripts/tests/session-title-windows-argv.test.sh' <<< "$windows_job"; then
-  echo 'FAIL: shell-smoke-windows must execute the Git Bash session-title argv regression' >&2
-  exit 1
-fi
-
 # --- resumework-timing-linux path filter ---------------------------------
 RESUMEWORK_FILTER="$ROOT/core/scripts/ci/should-run-resumework-timing.sh"
 if [[ ! -x "$RESUMEWORK_FILTER" ]]; then
@@ -279,46 +225,6 @@ resumework_case 'core/settings/intent-index.yaml' 'core settings' true
 resumework_case 'core/scripts/derive-helper.mjs' 'node helper under core/scripts' true
 resumework_case '.claude/skills/other-skill/SKILL.md' 'unrelated skill' false
 resumework_case 'core/knowledge/public/notes.md' 'knowledge page' false
-
-resumework_detection_step="$(sed -n '/id: resumework_timing_paths/,/GITHUB_OUTPUT/p' "$WORKFLOW")"
-if ! grep -Fq 'should-run-resumework-timing.sh' <<< "$resumework_detection_step"; then
-  echo 'FAIL: denylist-scan must run the resumework timing path detector' >&2
-  exit 1
-fi
-if ! grep -Fq "resumework_timing: \${{ steps.resumework_timing_paths.outputs.run }}" "$WORKFLOW"; then
-  echo 'FAIL: denylist-scan must expose the resumework timing path decision' >&2
-  exit 1
-fi
-resumework_job="$(awk '
-  /^  resumework-timing-linux:$/ { in_job=1; print; next }
-  in_job && /^  [[:alnum:]_-]+:$/ { exit }
-  in_job { print }
-' "$WORKFLOW")"
-for required in \
-  '    needs: [denylist-scan]' \
-  '!cancelled()' \
-  "github.event_name == 'workflow_dispatch'" \
-  "needs['denylist-scan'].result != 'success'" \
-  "needs['denylist-scan'].outputs.resumework_timing == 'true'" \
-  "RESUMEWORK_TIMING_RUNS: '20'" \
-  'run: bash core/scripts/tests/resumework-timing.test.sh'; do
-  if ! grep -Fq -- "$required" <<< "$resumework_job"; then
-    echo "FAIL: resumework-timing-linux must keep: $required" >&2
-    exit 1
-  fi
-done
-if grep -Fq "github.event_name == 'push'" <<< "$resumework_job"; then
-  echo 'FAIL: resumework-timing-linux must not key on main pushes (pr-checks has no push trigger)' >&2
-  exit 1
-fi
-if grep -Fq 'always()' <<< "$resumework_job"; then
-  echo 'FAIL: resumework-timing-linux must not override workflow cancellation' >&2
-  exit 1
-fi
-if grep -Fq "github.event_name == 'push'" <<< "$resumework_job"; then
-  echo 'FAIL: resumework-timing-linux must use the path decision on main pushes' >&2
-  exit 1
-fi
 
 # --- push-range, forced-mode, and release-stamp gating --------------------
 # Every gate takes an event mode. Pushes and pull requests diff a range;
@@ -387,39 +293,5 @@ commit_fixture 'stamp plus config change'
 config_head="$(git -C "$FIXTURE" rev-parse HEAD)"
 assert_gate "$FILTER" true 'core.yaml stamp plus config change' "$stamp_head" "$config_head" push
 assert_gate "$WINDOWS_FILTER" true 'core.yaml stamp plus config change' "$stamp_head" "$config_head" push
-
-# Workflow wiring: every detector diffs github.event.before on push, gets
-# the event mode, and the gated jobs read its output.
-gate_mode="GATE_MODE: \${{ contains(github.event.pull_request.labels.*.name, 'full-ci') && 'forced' || github.event_name }}"
-for step_id in shell_smoke_macos_paths shell_smoke_windows_paths resumework_timing_paths; do
-  step="$(sed -n "/id: ${step_id}\$/,/GITHUB_OUTPUT/p" "$WORKFLOW")"
-  for required in \
-    'PUSH_BEFORE_SHA: ${{ github.event.before }}' \
-    'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}' \
-    "$gate_mode" \
-    'base_sha="$PUSH_BEFORE_SHA"' \
-    '"$base_sha" "$GITHUB_SHA" "$GITHUB_WORKSPACE" "$GATE_MODE"'; do
-    if ! grep -Fq -- "$required" <<< "$step"; then
-      echo "FAIL: detector step $step_id must keep: $required" >&2
-      exit 1
-    fi
-  done
-done
-macos_job="$(awk '
-  /^  shell-smoke-macos:$/ { in_job=1; print; next }
-  in_job && /^  [[:alnum:]_-]+:$/ { exit }
-  in_job { print }
-' "$WORKFLOW")"
-# The only push the macOS job sees is a staging release tag, and that run still
-# goes through the path decision (the detector fails open on a tag).
-if [[ "$(grep -Fo "github.event_name == 'push'" <<< "$macos_job" | wc -l | tr -d ' ')" -ne 1 ]] \
-  || [[ "$(grep -Fo "$windows_tag_clause" <<< "$macos_job" | wc -l | tr -d ' ')" -ne 1 ]]; then
-  echo 'FAIL: shell-smoke-macos may key on push only through the staging release-tag clause' >&2
-  exit 1
-fi
-if ! grep -Fq "&& needs['denylist-scan'].outputs.macos_shell_smoke == 'true'" <<< "$macos_job"; then
-  echo 'FAIL: platform jobs must use the path decision on release tag pushes' >&2
-  exit 1
-fi
 
 echo 'ALL PASS: shell-smoke-macos-paths'

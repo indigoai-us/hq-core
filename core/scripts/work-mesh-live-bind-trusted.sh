@@ -48,7 +48,8 @@ if ! command -v session_id_resolve >/dev/null 2>&1; then
   session_id_from_env() {
     local var val
     for var in HQ_SESSION_ID CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID \
-               CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID; do
+               CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID \
+               ANTIGRAVITY_CONVERSATION_ID HQ_FLEET_SESSION_ID; do
       val="$(eval "printf '%s' \"\${$var:-}\"" | tr -d '[:space:]')"
       if session_id_is_valid "$val"; then
         printf '%s' "$val"

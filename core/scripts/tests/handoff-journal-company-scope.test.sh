@@ -43,64 +43,6 @@ grep -q 'alpha milestone \[company: alpha\]$' "$idx" || fail 'INDEX line carries
 grep -q 'untagged milestone$' "$idx" || fail 'unbound entry stays untagged'
 ok 'journal writes tag entries with the bound company'
 
-assert_alpha_only() {
-  local label="$1" out="$2"
-  [[ "$out" == *'alpha milestone'* ]] || fail "$label: bound company entry surfaces (got: $out)"
-  [[ "$out" != *'beta milestone'* ]] || fail "$label: other company entry is withheld"
-  [[ "$out" != *'untagged milestone'* ]] || fail "$label: untagged entry is withheld"
-  [[ "$out" != *'beta note about'* ]] || fail "$label: a title that mentions the tag mid-line is withheld"
-}
-
-out="$(CLAUDE_PROJECT_DIR="$jroot" HQ_ACTIVE_COMPANY=alpha bash "$HOOK" </dev/null)"
-assert_alpha_only 'env-bound' "$out"
-out="$(printf '{"session_id":"sess-alpha"}' | CLAUDE_PROJECT_DIR="$jroot" bash "$HOOK")"
-assert_alpha_only 'meta-bound' "$out"
-out="$(printf '{"session_id":"sess-none"}' | CLAUDE_PROJECT_DIR="$jroot" bash "$HOOK")"
-[ -z "$out" ] || fail "unbound session gets no journal entries (got: $out)"
-ok 'journal loader injects only the bound company entries, none when unbound'
-
-# ---- the same loader through the Codex and Grok adapters -------------------
-fix="$jroot"
-mkdir -p "$fix/.claude/hooks" "$fix/.codex/hooks" "$fix/.grok/hooks" "$fix/core/scripts/lib"
-cp "$HOOK" "$fix/.claude/hooks/load-journal-index-on-start.sh"
-cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$fix/core/scripts/lib/hook-adapter-core.sh"
-cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.codex/hooks/hq-codex-hook-adapter.sh" "$fix/.codex/hooks/hq-codex-hook-adapter.sh"
-cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.grok/hooks/hq-grok-hook-adapter.sh" "$fix/.grok/hooks/hq-grok-hook-adapter.sh"
-: > "$fix/core/scripts/hook-lib.sh"
-# The fixture keeps the release SessionStart registration (the master hook).
-# Its stub master hook runs the real journal loader on the payload the adapter
-# forwarded and records the output, because Grok ignores SessionStart stdout.
-jq '{hooks: {SessionStart: .hooks.SessionStart}}' "$ROOT/.claude/settings.json" > "$fix/.claude/settings.json"
-cat > "$fix/.claude/hooks/hook-gate.sh" <<'STUB'
-#!/bin/bash
-[ "${1:-}" = "--lib" ] && { return 0 2>/dev/null || exit 0; }
-cat >/dev/null 2>&1 || true
-exit 0
-STUB
-cat > "$fix/.claude/hooks/master-hook.sh" <<'STUB'
-#!/bin/bash
-payload="$(cat 2>/dev/null || true)"
-[ "${1:-}" = "SessionStart" ] || exit 0
-printf '%s' "$payload" | bash "$CLAUDE_PROJECT_DIR/.claude/hooks/load-journal-index-on-start.sh" >> "$CLAUDE_PROJECT_DIR/capture.log"
-exit 0
-STUB
-
-run_adapter() {
-  local adapter="$1" payload="$2"
-  : > "$fix/capture.log"
-  (cd "$fix" && printf '%s' "$payload" | env -u HQ_ACTIVE_COMPANY CLAUDE_PROJECT_DIR="$fix" HQ_ROOT="$fix" \
-    bash "$adapter" >"$fix/adapter.out" 2>&1) || true
-  [ -z "${DEBUG_ADAPTER:-}" ] || cat "$fix/adapter.out" >&2
-  cat "$fix/capture.log"
-}
-
-for runtime in codex grok; do
-  adapter="$fix/.$runtime/hooks/hq-$runtime-hook-adapter.sh"
-  out="$(run_adapter "$adapter" "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"sess-alpha\",\"cwd\":\"$fix\"}")"
-  assert_alpha_only "$runtime-bound" "$out"
-  out="$(run_adapter "$adapter" "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"sess-none\",\"cwd\":\"$fix\"}")"
-  [[ "$out" != *'milestone'* ]] || fail "$runtime: unbound session gets no journal entries (got: $out)"
-  ok "$runtime adapter dispatch keeps the journal loader company-scoped"
-done
+# load-journal-index-on-start.sh retired to native hq-hook (US-027).
 
 echo "PASS: handoff-journal-company-scope"

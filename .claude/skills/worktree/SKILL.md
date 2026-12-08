@@ -2,6 +2,10 @@
 name: worktree
 description: "Create a git worktree under workspace/worktrees/ off the latest origin default branch and route all work through it."
 allowed-tools: Bash(bash .claude/skills/worktree/worktree.sh:*), Bash(git:*), Read, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git"
 ---
 
 # Worktree
@@ -21,17 +25,17 @@ Also invoke implicitly when the user requests a multi-file change in a repo wher
 
 ## Default behavior
 
-1. Resolve **source repo** = `git rev-parse --show-toplevel` of the current cwd (or `--source <path>` if given). Abort if not inside a git repo and no `--source` was provided, and abort if the resolved source is the HQ root itself — a worktree of HQ is rejected by `block-hq-worktree-session.sh`, so repo work must target a checkout under `repos/`. From the HQ root, always pass `--source`.
+1. Resolve **source repo** = `git rev-parse --show-toplevel` of the current cwd (or `--source <path>` if given). Abort if not inside a git repo and no `--source` was provided, and abort if the resolved source is the HQ root itself — a worktree of HQ is rejected by the native `block-hq-worktree-session` guard, so repo work must target a checkout under `repos/`. From the HQ root, always pass `--source`.
 2. Resolve **default branch** via `git symbolic-ref refs/remotes/origin/HEAD`, falling back to `main` then `master`. Pass `--base <ref>` to override.
 3. **Fetch** origin's default branch (unless `--no-pull`). Never fast-forwards the local branch — the worktree branches directly off `origin/{default}`, leaving the main checkout's refs untouched.
 4. **Slug** the worktree name (kebab-case, short). Caller passes `--name`. The new branch defaults to `wt/{name}` (override with `--branch`).
 5. **Create** the worktree:
    ```
-   git -C {source} worktree add --no-track {HQ_ROOT}/workspace/worktrees/{repo}/{name} -b {branch} origin/{default}
+   bash {HQ_ROOT}/core/scripts/worktree-backend.sh add --repo {source} --path {HQ_ROOT}/workspace/worktrees/{repo}/{name} --new-branch {branch} --base origin/{default} --no-track
    ```
    `--no-track` keeps the base branch from becoming the new branch's upstream (so a plain `git push` targets the feature branch, not the base).
 
-   The script creates it through `core/scripts/worktree-backend.sh`, which reads the worktree backend setting. The default (`git`) runs exactly the command above. With `worktrees.backend: twig` set in `personal/settings/worktrees.yaml` (or `core/settings/worktrees.yaml`, or `HQ_WORKTREE_BACKEND=twig`), it uses `git twig new`, which makes the worktree with copy-on-write on macOS APFS and Linux Btrfs/XFS. If twig is not installed, is older than 0.3.0, or the platform has no copy-on-write, it falls back to plain git without failing. Twig copies tracked files only, so dependencies (`node_modules`, `target/`) still need an install. Run `bash core/scripts/worktree-backend.sh backend` to see which backend is in effect. Removal is the same for both: `git worktree remove`. Details: `core/docs/hq/worktree-backend.md`.
+   The script creates it through `core/scripts/worktree-backend.sh`, which reads the worktree backend setting. The default (`git`) runs exactly the command above. With `worktrees.backend: cow` (or `twig`) set in `personal/settings/worktrees.yaml` (or `core/settings/worktrees.yaml`, or `HQ_WORKTREE_BACKEND=cow`), it uses `hq-hook worktree new`, HQ's copy-on-write worktree command, which clones the checkout on macOS APFS and Linux Btrfs/XFS and lets Git write the rest. When the installed hq-hook has no `worktree` command it tries `git twig new`, then plain git, without failing. Copy-on-write worktrees hold tracked files only, so dependencies (`node_modules`, `target/`) still need an install. Run `bash core/scripts/worktree-backend.sh backend` to see which backend is in effect. Removal is the same for both: `git worktree remove`. Details: `core/docs/hq/worktree-backend.md`.
 6. **Print** the absolute worktree path. All subsequent edits, builds, tests run inside that path.
 
 ## Procedure

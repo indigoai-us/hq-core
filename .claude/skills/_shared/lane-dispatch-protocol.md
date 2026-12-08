@@ -69,11 +69,14 @@ skill that builds `hq runners create`, including `/execute-task` and
 `/run-project`.
 
 Where the lane runs follows `core/policies/hq-lane-outpost-choice.md`: ask the
-user once which Outpost to use (their Outposts, Auto, or This machine) unless
-the request or the `lane_placement` session value already says, then pass
-`--outpost <id>` (with the lane's `--company` for a company Outpost),
-`--placement auto`, or `--placement local`. Unattended runs never ask and
-never pick a company Outpost on their own.
+user once where it runs (their personal Outposts, Auto, or This machine)
+unless the request or the `lane_placement` session value already says, then
+pass `--outpost <id>` for a personal Outpost, `--placement auto`, or
+`--placement local`. "The Outpost" means the user's personal Outpost. Company
+Outposts run scheduled jobs and are never offered for lanes. The exception is
+Auto: until an hq-cli fix, `--placement auto` can still place a lane on a
+lane-ready company Outpost (policy rule 8). Unattended runs never ask and never
+pick a company Outpost themselves.
 
 Repeating create for the same worker under the same senior continues that
 worker's thread. When the lane is still live, use

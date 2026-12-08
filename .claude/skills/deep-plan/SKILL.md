@@ -2,6 +2,9 @@
 name: deep-plan
 description: "Deep planning: research subagents plus a 15-question interview for large or strategic PRDs. For light planning use /prd."
 allowed-tools: Task, Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash(hq core work-mesh-bind-trusted:*), Bash, Bash(hq core resolve-company:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Deep Plan — Research-First PRD Generation
@@ -81,6 +84,10 @@ If `{co}` is anchored, scope all searches to that company.
 - If anchored + company has `qmd_collections`: `qmd query "<description keywords>" -c {collection} --json -n 10`
 - If not anchored: `qmd query "<description keywords>" --json -n 10` — hybrid BM25 + vector + re-ranking for related knowledge, prior work, workers
 
+**Feature map (anchored, only if `companies/{co}/feature-map/features/` exists):**
+- Follow the Scan section of `.claude/skills/_shared/feature-map.md`: search the feature records for existing and overlapping features and list id, name and status for each hit (for a retired record, what it was merged into)
+- No such folder: skip, and leave the feature map line out of the output below
+
 **Company Policies (anchored only):**
 - Already loaded in Step 0 (frontmatter-only). Do NOT re-read here. Note constraints from that scan
 
@@ -99,6 +106,7 @@ Scanned HQ:
 - Company: {co} (anchored) | TBD | n/a
 - Workers: {relevant list or "skipped"}
 - Existing projects: {list or "none matching"}
+- Feature map: {id | name | status per hit, or "none matching"; line omitted when the company has no feature map}
 - Relevant knowledge: {if any}
 - Policies: {count loaded, or "none"}
 - Category: [company-specific | cross-company | personal | HQ infrastructure]
@@ -593,7 +601,8 @@ This is the **source of truth**. `/run-project` and `/execute-task` consume this
       "dependsOn": [],
       "notes": "",
       "model_hint": "",
-      "worker_preference": []
+      "worker_preference": [],
+      "featureIds": []
     }
   ],
   "metadata": {
@@ -627,6 +636,8 @@ This is the **source of truth**. `/run-project` and `/execute-task` consume this
 **`decisions[]` schema:** Appended by Step 8.5 as `{question, answer, decidedAt, decidedBy}`. Optional — absent means empty. Additive and backwards-compatible; existing PRDs without the field are unaffected.
 
 **`worker_preference[]` schema:** Optional ordered list of preferred worker IDs (strings) per story. Used by `/execute-task` Layer 2 worker selection (`core/settings/orchestrator.yaml → worker_selection`). When non-empty AND any pinned worker can fill a role slot in the resolved sequence, that worker wins and the LLM picker is skipped. Default: empty array — fully auto-select. Example: `["acme-backend", "acme-qa"]`.
+
+**`featureIds[]` schema:** Optional array of strings per story: the ids of the feature map records the story adds or changes. Written only when the company has a feature map (`companies/{co}/feature-map/features/`); see `.claude/skills/_shared/feature-map.md`. Absent or `[]` means the story touches no mapped feature. Additive and backwards-compatible; nothing that reads prd.json requires it.
 
 **Populating `files`:** For each story, infer file paths from the description + acceptance criteria + target repo structure. If `repoPath` is set, search the repo (via qmd or Glob) to find existing files the story will modify, and predict new files it will create. Paths are repo-relative (e.g. `src/middleware/auth.ts`, not absolute). Best-effort — empty is fine for stories with unclear scope.
 
@@ -707,6 +718,7 @@ Follow `.claude/skills/_shared/prd-finalize.md` in order, as caller `/deep-plan`
 
 - Step 5.5: Update Brainstorm (if exists) — set the brainstorm frontmatter to status promoted with promoted_to.
 - Step 5.6: Sync to Company Board — upsert the project entry in the company board.json.
+- Step 5.65: Feature Map Records (only when the company has a feature map) — set featureIds on the stories and create or update the record for every id; skip silently otherwise.
 - Step 6: Register with Orchestrator — add the project to workspace/orchestrator/state.json.
 - Step 7: Optional Beads Setup — run bd init when the bd CLI is on PATH; otherwise skip.
 - Step 7.5: Capture Learning (Auto-Learn) — register the project through /learn, reindex qmd, regenerate the projects INDEX.md.
@@ -745,6 +757,7 @@ To execute, start a new session and run:
 - Keep stories atomic (one deliverable each)
 - Every story starts with `passes: false`
 - `model_hint` (optional): override model for all workers in this story. Values: `"opus"`, `"sonnet"`, `"haiku"`. Leave empty to use worker defaults from worker.yaml
+- `featureIds` (optional, company has a feature map): ids of the feature records this story adds or changes. Step 5.65 of the shared finalize creates or updates those records
 - `files` (recommended): list of repo-relative file paths this story will likely create/modify. Used by file-locking system to prevent concurrent edit conflicts. Infer from story description + codebase search. Empty `[]` = no locks (backwards-compatible). Agents can expand the list dynamically during execution
 - `e2eTests` (recommended for deployable projects): list of executable test descriptions that verify each acceptance criterion. Leave `[]` for non-code projects. These drive the `acceptance-test-writer` phase in `/execute-task` which generates real test files (`__tests__/stories/{story-id}.test.ts`) — cumulative back-pressure that protects completed stories from regression by later stories
   - Format each entry as a Given/When/Then assertion: `"Given [context], when [action], then [expected]"`

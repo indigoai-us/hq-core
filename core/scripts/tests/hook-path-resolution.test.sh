@@ -314,24 +314,6 @@ fi
 pass "setup.sh repairs both release-shipped script trees"
 
 # ---------------------------------------------------------------------------
-echo "[2] auto-checkpoint-trigger.sh: resolves CLAUDE_PROJECT_DIR from a subdir (was exit 128)"
-FR="$(make_fake_root)"; trap 'rm -rf "$FR"' EXIT
-# The emitted nudge embeds the resolved root's HEAD short SHA — a value unique
-# to this fake root, so it deterministically proves which tree the hook used.
-EXPECT_SHA="$(git -C "$FR" rev-parse --short HEAD)"
-payload='{"tool_name":"Bash","session_id":"s-acp","tool_input":{"command":"git commit -m demo"}}'
-rc=0
-out="$( cd "$FR/deep/nested/cwd" && CLAUDE_PROJECT_DIR="$FR" HQ_ROOT= \
-        bash "$HOOKS/auto-checkpoint-trigger.sh" PostToolUse <<<"$payload" )" || rc=$?
-[ "$rc" -eq 0 ] || fail "auto-checkpoint-trigger exited $rc (expected 0) on a non-default root"
-out="$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$out")"
-[[ "$out" == *"AUTO-CHECKPOINT SUGGESTED"* ]] || fail "no checkpoint nudge emitted"
-[[ "$out" == *"current_commit: \"$EXPECT_SHA\""* ]] \
-  || fail "nudge did not reflect the fake root's HEAD ($EXPECT_SHA) — wrong root resolved"
-pass "exit 0 + nudge reflects the fake root's HEAD ($EXPECT_SHA)"
-rm -rf "$FR"; trap - EXIT
-
-# ---------------------------------------------------------------------------
 echo "[3] observe-patterns.sh: creates learnings under the resolved root, not \$HOME/Documents/HQ"
 FR="$(make_fake_root)"; trap 'rm -rf "$FR"' EXIT
 rc=0
@@ -343,35 +325,9 @@ pass "learnings dir created under the fake root"
 rm -rf "$FR"; trap - EXIT
 
 # ---------------------------------------------------------------------------
-echo "[4] precompact-thrashing-detector.sh: writes compaction history under the resolved root"
-FR="$(make_fake_root)"; trap 'rm -rf "$FR"' EXIT
-( cd "$FR/deep/nested/cwd" && CLAUDE_PROJECT_DIR="$FR" HQ_ROOT= \
-    bash "$HOOKS/precompact-thrashing-detector.sh" PreCompact \
-    <<<'{"session_id":"s-pc","transcript_path":"/dev/null"}' >/dev/null )
-[ -f "$FR/workspace/.compact-history/s-pc.jsonl" ] \
-  || fail "compaction history not written under the resolved root"
-pass "compaction history written under the fake root"
-rm -rf "$FR"; trap - EXIT
-
-# ---------------------------------------------------------------------------
-echo "[5] screenshot-resize-trigger.sh: invokes resize-screenshot.sh under the resolved root"
-FR="$(make_fake_root)"; trap 'rm -rf "$FR"' EXIT
-cat >"$FR/scripts/resize-screenshot.sh" <<EOF
-#!/bin/bash
-touch "$FR/.resize-invoked"
-EOF
-chmod +x "$FR/scripts/resize-screenshot.sh"
-touch "$FR/shot.png"
-payload="$(printf '{"tool_name":"Bash","tool_input":{"command":"agent-browser screenshot %s/shot.png"}}' "$FR")"
-( cd "$FR/deep/nested/cwd" && CLAUDE_PROJECT_DIR="$FR" HQ_ROOT= \
-    bash "$HOOKS/screenshot-resize-trigger.sh" PostToolUse <<<"$payload" >/dev/null )
-[ -f "$FR/.resize-invoked" ] || fail "resize-screenshot.sh under the resolved root was not invoked"
-pass "resize helper invoked from the fake root"
-rm -rf "$FR"; trap - EXIT
-
-# ---------------------------------------------------------------------------
-echo "[6] block-on-active-run.sh + check-repo-active-runs.sh: consult the registry under the resolved root"
-for hook_event in "block-on-active-run.sh:PreToolUse" "check-repo-active-runs.sh:SessionStart"; do
+# check-repo-active-runs.sh retired to native hq-hook (US-062); block-on-active-run.sh stays.
+echo "[6] block-on-active-run.sh: consults the registry under the resolved root"
+for hook_event in "block-on-active-run.sh:PreToolUse"; do
   hook="${hook_event%%:*}"; event="${hook_event##*:}"
   FR="$(make_fake_root)"; trap 'rm -rf "$FR"' EXIT
   # The registry helper ships at core/scripts/. The guard skips work unless
@@ -385,11 +341,7 @@ EOF
   chmod +x "$FR/core/scripts/repo-run-registry.sh"
   printf '%s\n' '{"version":1,"runs":[{"run_id":"r1","pid":1,"session_id":"other","scope":"repo","repo_path":"/nowhere"}]}' \
     >"$FR/workspace/orchestrator/active-runs.json"
-  if [ "$hook" = "block-on-active-run.sh" ]; then
-    payload="$(printf '{"tool_name":"Edit","session_id":"s-bar","tool_input":{"file_path":"%s/deep/nested/cwd/x.txt"}}' "$FR")"
-  else
-    payload='{"session_id":"s-cra"}'
-  fi
+  payload="$(printf '{"tool_name":"Edit","session_id":"s-bar","tool_input":{"file_path":"%s/deep/nested/cwd/x.txt"}}' "$FR")"
   rc=0
   ( cd "$FR/deep/nested/cwd" && CLAUDE_PROJECT_DIR="$FR" HQ_ROOT= \
       bash "$HOOKS/$hook" "$event" <<<"$payload" >/dev/null 2>&1 ) || rc=$?
@@ -421,36 +373,5 @@ rc=0
 [ -d "$FI/workspace/learnings" ] || fail "hook did not resolve its own install root via \$0 fallback"
 pass "hook resolved its own install root with no env vars (cwd in a subdir, path with a space)"
 rm -rf "$(dirname "$FI")"; trap - EXIT
-
-echo "[8] hq-auto-acl-suggest.sh: resolves root via project env, cwd walk-up, then self-path"
-for mode in env walkup selfpath; do
-  FR="$(make_fake_root)"; trap 'rm -rf "$FR"' EXIT
-  mkdir -p "$FR/.claude/hooks" "$FR/core/scripts" "$FR/workspace/sessions/s-acl-$mode" "$FR/companies/acme/data/reports"
-  cp "$HOOKS/hq-auto-acl-suggest.sh" "$FR/.claude/hooks/hq-auto-acl-suggest.sh"
-  cp "$ROOT/core/scripts/share-suggestion-state.sh" "$FR/core/scripts/share-suggestion-state.sh"
-  chmod +x "$FR/.claude/hooks/hq-auto-acl-suggest.sh" "$FR/core/scripts/share-suggestion-state.sh"
-  cat > "$FR/workspace/sessions/s-acl-$mode/meta.yaml" <<'YAML'
-company_slug: acme
-YAML
-  payload="$(printf '{"hook_event_name":"PostToolUse","session_id":"s-acl-%s","cwd":"%s/deep/nested/cwd","tool_name":"Write","tool_input":{"file_path":"%s/companies/acme/data/reports/demo.md"},"tool_response":{"stdout":""}}' "$mode" "$FR" "$FR")"
-  case "$mode" in
-    env)
-      ( cd "$FR/deep/nested/cwd" && CLAUDE_PROJECT_DIR="$FR" env -u HQ_ROOT \
-          bash "$FR/.claude/hooks/hq-auto-acl-suggest.sh" <<<"$payload" >/dev/null )
-      ;;
-    walkup)
-      ( cd "$FR/deep/nested/cwd" && env -u CLAUDE_PROJECT_DIR -u HQ_ROOT \
-          bash "$FR/.claude/hooks/hq-auto-acl-suggest.sh" <<<"$payload" >/dev/null )
-      ;;
-    selfpath)
-      ( cd /tmp && env -u CLAUDE_PROJECT_DIR -u HQ_ROOT \
-          bash "$FR/.claude/hooks/hq-auto-acl-suggest.sh" <<<"$payload" >/dev/null )
-      ;;
-  esac
-  [ -f "$FR/workspace/orchestrator/share-suggestions/s-acl-$mode.json" ] \
-    || fail "hq-auto-acl-suggest did not queue under the resolved root in $mode mode"
-  pass "hq-auto-acl-suggest queued under the fake root in $mode mode"
-  rm -rf "$FR"; trap - EXIT
-done
 
 echo "hook path resolution: ok"

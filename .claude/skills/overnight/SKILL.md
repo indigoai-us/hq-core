@@ -1,11 +1,21 @@
 ---
 name: overnight
-description: Overnight team-comms mode inside a running /super-conductor session. On the conductor's heartbeat (at the away interval) it reads the HQ DM inbox and the active company's DM channels, answers information requests from HQ knowledge, routes work requests to the conducted child that owns them, queues anything only the owner can decide, checks that every teammate who asked for something got an answer or a route, and logs it all to the link's overnight report. Use when the user says "/overnight", "watch the team overnight", "handle team DMs while I sleep", "overnight mode", or "triage the inbox until morning".
-allowed-tools: Bash(sh core/scripts/conduct-runner-resolve.sh:*), Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq dm:*), Bash(hq monitor:*), Bash(hq monitor start --persistent --json --target "session:claude:$CLAUDE_CODE_SESSION_ID" --description "super-conductor heartbeat <link>" -- bash core/scripts/super-conductor-heartbeat.sh:*), Bash(hq channels:*), Bash(qmd:*), Bash(cat:*), Bash(tail:*), Bash(ls:*), Bash(date:*), Bash(python3:*), Read, Write, Edit, AskUserQuestion, ScheduleWakeup, SendMessage
+description: "Overnight team-comms triage inside a running /super-conductor: answers HQ DMs from knowledge, routes work to children, and queues owner decisions. Triggers: '/overnight', 'overnight mode'."
+allowed-tools: Bash(hq core conduct-runner-resolve:*), Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq dm:*), Bash(hq monitor:*), Bash(hq monitor start --persistent --json --target "session:claude:$CLAUDE_CODE_SESSION_ID" --description "super-conductor heartbeat <link>" -- bash core/scripts/super-conductor-heartbeat.sh:*), Bash(hq channels:*), Bash(qmd:*), Bash(cat:*), Bash(tail:*), Bash(ls:*), Bash(date:*), Bash(python3:*), Read, Write, Edit, AskUserQuestion, ScheduleWakeup, SendMessage
 argument-hint: "[off | status | <company>]"
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt, active /super-conductor) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,hq-cli"
 ---
 
 # /overnight — team comms triage inside a running conductor
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop inside a running `/super-conductor` session (`mcp__ccd_session_mgmt`, `ScheduleWakeup`, and `hq monitor` targeting a Claude session). It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/overnight` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 The conductor stays the conductor. `/overnight` is the comms half of its
 night: every `watch_interval.away` seconds (default 1500) it reads the team's inbound messages, answers
@@ -48,7 +58,7 @@ If `.link` is `null` and this session is a `/conduct` conductor (it started
 It has no heartbeat. Resolve the runner first:
 
 ```bash
-sh core/scripts/conduct-runner-resolve.sh --session-id <this session id>
+hq core conduct-runner-resolve --session-id <this session id>
 ```
 
 In both runner modes:

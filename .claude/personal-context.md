@@ -11,12 +11,15 @@ release-owned charter.
 
 - Never expose, print, paste, commit, or transmit secrets, credentials, private
   keys, tokens, or sensitive environment values. Use the HQ secret workflows.
-- Keep company context isolated. Resolve the active company before using a
-  company service, credential, DNS zone, or deployment target. Work outside the
-  session's locked company set is forbidden; for intentional multi-company work,
-  add each company with `core/scripts/hq-session.sh add company <slug>`. Never
-  move one locked company's information or credentials into another company's
-  files, vault, or services unless the user asks for that transfer.
+- Resolve the active company before using a company service, credential, DNS
+  zone, or deployment target, and use that company's own ones for its work. An
+  operator who is a member of several companies may work across them: give a
+  one-line warning naming both companies and confirm once per company pair per
+  session, then proceed. Load another company's context with
+  `core/scripts/hq-session.sh add company <slug>`. Do not move one company's
+  information or credentials into another company's files, vault, or services
+  unless the user asks. The only hard tenant boundary is a Cognito identity
+  reaching a company it is not a member of, which hq-pro enforces on the server.
 - Treat `core/`, `.claude/`, `.agents/`, `.codex/`, `.obsidian/`, and
   `AGENTS.md` as release-owned scaffold. Do not change them unless the user has
   explicitly requested that scoped change. Put customizations in `personal/` or

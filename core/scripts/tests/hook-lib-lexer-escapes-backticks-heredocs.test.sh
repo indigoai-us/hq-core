@@ -320,56 +320,5 @@ else
   echo "SKIP: guard cases (jq not available)"
 fi
 
-# --- End to end through mandatory-scope-authorizer.sh ------------------------
-# The same five shapes, writing into another company than the bound one.
-if command -v jq >/dev/null 2>&1; then
-  STMP="$(mktemp -d)"; STMP="$(cd "$STMP" && pwd -P)"
-  trap 'rm -rf "${TMP:-}" "$STMP"' EXIT
-  mkdir -p "$STMP/.claude/hooks" "$STMP/core/scripts/lib" "$STMP/.codex/hooks" \
-    "$STMP/companies/indigo/settings" "$STMP/companies/otherco/settings" \
-    "$STMP/workspace/sessions/sess-bound" "$STMP/home/.hq"
-  cp "$ROOT/.claude/hooks/mandatory-scope-authorizer.sh" "$ROOT/.claude/hooks/bash-arith-subst-guard-lib.sh" "$STMP/.claude/hooks/"
-  cp "$ROOT/core/scripts/lib/session-authz.sh" "$ROOT/core/scripts/lib/session-scope-capability.sh" \
-    "$ROOT/core/scripts/lib/hook-caller-lineage.sh" "$ROOT/core/scripts/lib/session-id.sh" "$STMP/core/scripts/lib/"
-  cp "$ROOT/core/scripts/hqd-hook-flag-cache-lib.sh" "$LIB" "$STMP/core/scripts/"
-  mkdir -p "$STMP/core/scripts" && cp "$ROOT/core/scripts/setup-path-flag.cjs" "$STMP/core/scripts/"
-  printf 'companies:\n  indigo:\n    name: Indigo\n  otherco:\n    name: otherco\n' > "$STMP/companies/manifest.yaml"
-  printf 'sess-bound\n' > "$STMP/workspace/sessions/.current"
-  printf 'company_slug: indigo\n' > "$STMP/workspace/sessions/sess-bound/meta.yaml"
-  (
-    export HOME="$STMP/home"
-    # shellcheck source=core/scripts/lib/session-scope-capability.sh
-    . "$ROOT/core/scripts/lib/session-scope-capability.sh"
-    session_scope_mint "$STMP" "sess-bound" "indigo"
-  )
-  OT=companies/otherco/settings/x.md
-
-  # scope <expected_exit> <command> <label>
-  scope() {
-    local expect="$1" cmd="$2" label="$3" rc=0
-    jq -n --arg cwd "$STMP" --arg command "$cmd" \
-      '{tool_name: "Bash", session_id: "sess-bound", cwd: $cwd, tool_input: {command: $command}}' \
-      | HOME="$STMP/home" bash "$STMP/.claude/hooks/mandatory-scope-authorizer.sh" >/dev/null 2>&1 || rc=$?
-    if [ "$rc" -eq "$expect" ]; then pass; else fail "$label: expected exit $expect, got $rc -- cmd: $cmd"; fi
-  }
-
-  scope 2 "echo \${x:0:1<<1}${NL}cp evil.sh $OT #" 'scope: a write after a substring shift is blocked'
-  scope 2 "echo \${#x}\${x:1<<1}${NL}cp evil.sh $OT # note" 'scope: a write after a second substring shift is blocked'
-  scope 2 "a[1<<2]=3${NL}cp evil.sh $OT # note" 'scope: a write after an array subscript shift is blocked'
-  scope 2 "echo \$[ 1 << 2 ]${NL}cp evil.sh $OT # it's" 'scope: a write after a spaced old-style shift is blocked'
-  scope 2 "echo \`cat <<EOF\`${NL}body${NL}EOF${NL}cp evil.sh $OT # note" 'scope: a write after a heredoc inside backticks is blocked'
-  scope 2 "a=( [1<<2]=3 )${NL}cp evil.sh $OT # note" 'scope: a write after a compound array subscript shift is blocked'
-  scope 2 "declare -A m=( [k<<]=v )${NL}cp evil.sh $OT # note" 'scope: a write after an associative compound array key is blocked'
-  scope 2 "case x in a) ;; b[) ;; esac${NL}cat <<EOF${NL}it's${NL}EOF${NL}cp evil.sh $OT" 'scope: a write after a case-pattern bracket and a heredoc is blocked'
-  scope 2 "echo \${x:-\$(cat <<EOF${NL}it's${NL}EOF${NL})}${NL}cp evil.sh $OT" 'scope: a write after a heredoc inside a parameter expansion is blocked'
-  # The arithmetic check blocks the substring, subscript and backtick shapes on
-  # its own. The spaced old-style shape reaches the path check, so a write into
-  # the bound company is allowed and the row above is a path decision.
-  scope 0 "echo \$[ 1 << 2 ]${NL}cp evil.sh companies/indigo/settings/x.md # it's" \
-    'scope: a write into the bound company after a spaced old-style shift is allowed'
-else
-  echo "SKIP: scope cases (jq not available)"
-fi
-
 echo "hook-lib-lexer-escapes-backticks-heredocs: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

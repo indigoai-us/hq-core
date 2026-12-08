@@ -1,7 +1,11 @@
 ---
 name: delegate
 description: "Hand a project to a person or fleet agent: grants, dossier, ownership transfer, and a pickup DM."
-allowed-tools: Read, AskUserQuestion, Bash(hq:*), Bash(bash core/scripts/hq-session.sh:*), Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(hq_cli_floor_check:*)
+allowed-tools: Read, AskUserQuestion, Bash(hq:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /delegate — one-command project handoff
@@ -20,7 +24,7 @@ Bash / manifest lock handling) alongside the retired handoff script floor. Check
 the installed version before resolving or changing anything.
 
 ```bash
-source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check delegate 5.345.263
+bash core/scripts/hq-cli-floor-check.sh delegate 5.345.263
 ```
 
 If the check fails, stop. Upgrade hq-cli to 5.345.263 or newer with

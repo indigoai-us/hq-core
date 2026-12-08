@@ -59,7 +59,7 @@ while IFS= read -r deleted_path || [ -n "$deleted_path" ]; do
   if matches="$(git -C "$ROOT" grep -n -I -F \
     -e "$deleted_path" \
     -e "${deleted_path##*/}" \
-    -- . ":(exclude)$LIST_RELATIVE" 2>&1)"; then
+    -- . ":(exclude)$LIST_RELATIVE" ":(exclude)core/functions.yaml" 2>&1)"; then
     printf 'tracked files still reference deleted script path: %s\n%s\n' "$deleted_path" "$matches" >&2
     failed=1
   else
@@ -67,6 +67,26 @@ while IFS= read -r deleted_path || [ -n "$deleted_path" ]; do
     if [ "$grep_status" -gt 1 ]; then
       printf 'git grep failed while checking %s (exit %s): %s\n' "$deleted_path" "$grep_status" "$matches" >&2
       exit "$grep_status"
+    fi
+  fi
+
+  # In core/functions.yaml, allow only the exact retirement row for this deleted_path
+  # (lines carrying both '"id": "<deleted_path>"' and '"state": "removed"').
+  if mf_matches="$(git -C "$ROOT" grep -n -I -F \
+    -e "$deleted_path" \
+    -e "${deleted_path##*/}" \
+    -- core/functions.yaml 2>&1)"; then
+    bad_mf="$(printf '%s\n' "$mf_matches" | grep -F -v -- "\"id\": \"$deleted_path\"" || true)"
+    bad_state="$(printf '%s\n' "$mf_matches" | grep -F -- "\"id\": \"$deleted_path\"" | grep -F -v -- '"state": "removed"' || true)"
+    if [ -n "$bad_mf" ] || [ -n "$bad_state" ]; then
+      printf 'tracked files still reference deleted script path: %s\n%s%s\n' "$deleted_path" "$bad_mf" "$bad_state" >&2
+      failed=1
+    fi
+  else
+    mf_status=$?
+    if [ "$mf_status" -gt 1 ]; then
+      printf 'git grep failed while checking core/functions.yaml for %s (exit %s): %s\n' "$deleted_path" "$mf_status" "$mf_matches" >&2
+      exit "$mf_status"
     fi
   fi
 done < "$LIST"

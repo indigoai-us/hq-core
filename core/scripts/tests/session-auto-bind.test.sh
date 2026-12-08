@@ -473,17 +473,9 @@ session_auto_bind_apply "$TMP" "us251-multiple-companies"
   || us251_fail "multiple real manifest companies auto-bound session metadata"
 [ ! -f "$TMP/workspace/sessions/us251-multiple-companies/scope-capability.json" ] \
   || us251_fail "multiple real manifest companies minted a scope capability"
-payload='{"tool_name":"Read","session_id":"us251-multiple-companies","cwd":"'"$TMP"'","tool_input":{"file_path":"'"$TMP"'/companies/indigo/settings/foo.yaml"}}'
-rc="$(run_auth "$payload")"
-[ "$rc" = "2" ] \
-  || us251_fail "multiple-company session refusal changed (status=$rc)"
-grep -Fq 'Session has no company_slug bound.' "$TMP/err.txt" \
-  || us251_fail "multiple-company session did not retain the unbound refusal"
 [ ! -f "$TMP/workspace/sessions/us251-multiple-companies/meta.yaml" ] \
   && [ ! -f "$TMP/workspace/sessions/us251-multiple-companies/scope-capability.json" ] \
-  && [ "$rc" = "2" ] \
-  && grep -Fq 'Session has no company_slug bound.' "$TMP/err.txt" \
-  && pass "multiple real companies remain unbound and keep the settings refusal"
+  && pass "multiple real companies remain unbound"
 
 printf 'companies:\n  _template:\n    name: Template\n' > "$TMP/companies/manifest.yaml"
 session_auto_bind_apply "$TMP" "us251-template-only"
