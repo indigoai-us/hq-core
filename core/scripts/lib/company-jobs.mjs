@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { StringDecoder } from 'node:string_decoder';
 
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -310,6 +311,89 @@ export function secretFailure(name, error) {
   refusal.reason = `Secret ${name} was not released: ${why}.`;
   return refusal;
 }
+// The hq-hook engine for a job run.
+//
+// HQ's Claude hooks run "$HOME/.hq/bin/hq-hook/stable/hq-hook" and refuse the
+// tool call when it is missing. A run's HOME is a new, empty folder (see
+// prepareRunHome), and `hq reindex`, the only command that links the engine,
+// never runs for it. So the runner hands each run a pointer to the one engine
+// the box already has: the package the root-installed hq-cli ships. The engine
+// binary stays owned by root: the job account runs it and cannot change it.
+// The pointer lives in the run's HOME, which is the job account's own, as it
+// is in any HQ install; it is not a barrier against the account itself.
+export const HOOK_ENGINE_STABLE = '.hq/bin/hq-hook/stable';
+const HOOK_ENGINE_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/;
+function hookEngineRefusal(why) {
+  const error = new Refusal('hook_engine_missing');
+  error.reason = `The job was not started: ${why}. HQ's guard hooks need the hq-hook engine and refuse every tool call without it. Refresh this Outpost (hq outposts refresh-config, which also brings its hq-cli to the pinned version), then run the job again.`;
+  return error;
+}
+// True when this HQ root's Claude hooks call the engine. A root with no Claude
+// settings has no such hooks. Settings that exist and cannot be read are not
+// proof either way, so the run is refused.
+export function hookEngineRequired(hqRoot) {
+  let text;
+  try { text = fs.readFileSync(path.join(hqRoot, '.claude', 'settings.json'), 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw hookEngineRefusal(`the Claude settings of this HQ root could not be read (${safe(error.code) ? error.code : 'error'})`);
+  }
+  return text.includes(HOOK_ENGINE_STABLE);
+}
+// Finds the engine the installed hq-cli ships, the way hq-cli finds it: Node's
+// own lookup of the platform package, here from the hq-cloud module the config
+// names (hq-cloud is installed inside hq-cli, next to the engine package).
+// Refuses an engine the job account could have written or cannot run.
+export function resolveHookEngine(c, {platform = process.platform, arch = process.arch, uid = process.getuid()} = {}) {
+  requireThat(safe(platform) && safe(arch), 'invalid_platform');
+  const name = `@indigoai-us/hq-hook-${platform}-${arch}`;
+  if (!(typeof c.cloudModule === 'string' && path.isAbsolute(c.cloudModule))) throw hookEngineRefusal('the runner config does not say where hq-cli is installed');
+  let manifest;
+  try { manifest = fs.realpathSync(createRequire(c.cloudModule).resolve(`${name}/package.json`)); }
+  catch { throw hookEngineRefusal(`the hq-cli installed on this Outpost has no ${name} package`); }
+  let version = null;
+  try { version = JSON.parse(fs.readFileSync(manifest, 'utf8')).version; } catch { /* refused below */ }
+  if (!safe(version, HOOK_ENGINE_VERSION)) throw hookEngineRefusal(`the ${name} package has no readable version`);
+  const dir = path.dirname(manifest), binary = path.join(dir, 'bin', 'hq-hook');
+  for (const target of [dir, path.join(dir, 'bin'), binary]) {
+    let stat = null;
+    try { stat = fs.lstatSync(target); } catch { /* refused below */ }
+    const kind = target === binary ? stat?.isFile() : stat?.isDirectory();
+    if (!stat || stat.isSymbolicLink() || !kind) throw hookEngineRefusal(`the ${name} package has no bin/hq-hook`);
+    // Installed by root (or, off a real box, by whoever runs the runner) and writable by no one else.
+    if ((stat.uid !== 0 && stat.uid !== uid) || (stat.mode & 0o022) !== 0) throw hookEngineRefusal(`the ${name} package is not a root-owned install that only root can change`);
+    if ((stat.mode & 0o005) !== 0o005) throw hookEngineRefusal(`the ${name} package cannot be read and run by the job account`);
+  }
+  // Every folder above the package, up to the filesystem root: none that another
+  // account could use to swap the package for its own (a sticky folder such as
+  // /tmp is safe, only an entry's owner can rename it there), and, on a real
+  // box, none the job account cannot pass through.
+  for (let above = path.dirname(dir); ; above = path.dirname(above)) {
+    let stat = null;
+    try { stat = fs.lstatSync(above); } catch { /* refused below */ }
+    if (!stat || !stat.isDirectory()) throw hookEngineRefusal(`a folder above the ${name} package could not be checked`);
+    if ((stat.uid !== 0 && stat.uid !== uid) || ((stat.mode & 0o022) !== 0 && (stat.mode & 0o1000) === 0)) throw hookEngineRefusal(`the ${name} package sits in a folder that an account other than root can change`);
+    if (uid === 0 && (stat.mode & 0o001) === 0) throw hookEngineRefusal(`the ${name} package sits in a folder the job account cannot enter`);
+    if (above === path.dirname(above)) break;
+  }
+  return {name, version, binary};
+}
+// Lays the engine out in a run home as `hq reindex` lays it out in a user's
+// home: <version>/hq-hook and a `stable` link to <version>. Here hq-hook is a
+// link to the box's one engine, never a copy. Called while the run home is
+// still root's and nobody else can write in it.
+function linkHookEngine(runHome, engine, owner) {
+  let current = runHome;
+  for (const part of ['.hq', 'bin', 'hq-hook', engine.version]) {
+    current = path.join(current, part);
+    fs.mkdirSync(current, {mode: 0o700});
+    ownNoFollow(current, 0o700, owner);
+  }
+  const link = path.join(current, 'hq-hook'), stable = path.join(path.dirname(current), 'stable');
+  fs.symlinkSync(engine.binary, link);
+  fs.symlinkSync(engine.version, stable);
+  if (owner) for (const made of [link, stable]) fs.lchownSync(made, owner.uid, owner.gid);
+}
 export function resolveJobAccount(c = {}) {
   const user = c.jobUser ?? 'hq-jobs';
   if (Number.isInteger(c.jobUid)) {
@@ -555,7 +639,7 @@ export class Ledger {
       // retain their terminal claim, even after expiry or a provider sign-in.
       let retrySignIn=false;
       if(row?.state==='done' && row.run_id===d.runId && row.revision===d.acceptedRevision){
-        try{const receipt=JSON.parse(row.receipt);retrySignIn=receipt?.outcome==='blocked' && ['provider_not_signed_in','provider_token_expiring','provider_credential_unsafe'].includes(receipt.errorCode);}catch{}
+        try{const receipt=JSON.parse(row.receipt);retrySignIn=receipt?.outcome==='blocked' && ['provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','hook_engine_missing'].includes(receipt.errorCode);}catch{}
       }
       if(row && !retrySignIn && (row.state==='done'||row.expires>now)){this.db.exec('COMMIT');return null;}
       if(row && !retrySignIn && row.owner_identity && processIdentity(row.owner)===row.owner_identity)throw new Refusal('expired_claim_owner_alive');
@@ -978,7 +1062,9 @@ export class CompanyRunner {
       await new Promise(resolve => setTimeout(resolve, poll));
     }
   }
-  prepareRunHome(runId, account) {
+  // `engine` (resolveHookEngine) is linked into the new home before the home is
+  // handed to the job account, so no process of that account can be in the way.
+  prepareRunHome(runId, account, engine = null) {
     requireThat(safe(runId), 'invalid_run_home');
     const parent = path.resolve(this.c.jobHome ? path.join(this.c.jobHome, 'runs') : path.join(this.c.hqRoot, 'job-homes'));
     const runHome = path.join(parent, runId);
@@ -990,7 +1076,13 @@ export class CompanyRunner {
       throw new Refusal('run_home_exists');
     }
     fs.mkdirSync(runHome, {mode: 0o700});
-    ownNoFollow(runHome, 0o700, process.getuid() === 0 && account ? account : null);
+    const owner = process.getuid() === 0 && account ? account : null;
+    if (engine) {
+      // Still the runner's own 0700 folder: a half-made one is removed, so the same run id can be prepared again.
+      try { linkHookEngine(runHome, engine, owner); }
+      catch (error) { fs.rmSync(runHome, {recursive: true, force: true}); throw error; }
+    }
+    ownNoFollow(runHome, 0o700, owner);
     return {parent, runHome};
   }
   async scheduled(j){
@@ -1083,7 +1175,9 @@ export class CompanyRunner {
     try{
       if(account)requireThat(account.uid!==process.getuid(),'job_not_isolated');
       if(key.uncertain){receipt.outcome='uncertain';receipt.errorCode='supervisor_lost_after_admission';return receipt;}
-      homes=this.prepareRunHome(d.runId,account);
+      // The guard hooks of this HQ root call the hq-hook engine from the run's HOME. No engine: no run.
+      const engine=hookEngineRequired(this.c.hqRoot)?resolveHookEngine(this.c):null;
+      homes=this.prepareRunHome(d.runId,account,engine);
       const budgetAnchor=this.clock();
       for(const name of new Set([...secrets,...(this.c.providerSecret?[this.c.providerSecret]:[])])){
         const request={secretName:name};
@@ -1132,7 +1226,7 @@ export class CompanyRunner {
         if(verdict.errorCode)receipt.errorCode=verdict.errorCode;
         if(verdict.reason)receipt.reason=verdict.reason;
       }
-    }catch(e){if(e instanceof Refusal&&typeof e.reason==='string'&&e.reason)receipt.reason=boundReason(e.reason,values);receipt.outcome=['secret_denied','secret_unavailable','provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','machine_session_unavailable'].includes(e.code)?'blocked':e.code==='timeout'?'timeout':'failed';receipt.errorCode=e instanceof Refusal?e.code:'execution_error';}
+    }catch(e){if(e instanceof Refusal&&typeof e.reason==='string'&&e.reason)receipt.reason=boundReason(e.reason,values);receipt.outcome=['secret_denied','secret_unavailable','provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','machine_session_unavailable','hook_engine_missing'].includes(e.code)?'blocked':e.code==='timeout'?'timeout':'failed';receipt.errorCode=e instanceof Refusal?e.code:'execution_error';}
     finally{
       if(session)session.stop();
       if(sessionDir)removeSessionDir(this.sessionRoot(),sessionDir);

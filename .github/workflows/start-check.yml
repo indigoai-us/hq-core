@@ -6,6 +6,14 @@ name: Start check
 # one ordinary Read call, which must be allowed (.github/scripts/start-check.sh).
 # The result is the commit status hq/deliverable: success, or failure.
 #
+# The CLI is the team build. channels/team.json needs a staff sign-in, so each
+# hq-cli team publish sends its version here (repository_dispatch
+# hq-cli-team-published) and that run keeps it as the artifact
+# hq-cli-team-version; a push reads the newest one. The build comes from the
+# public releases path, verified against its signed release manifest. When no
+# team version can be read, the check runs on the stable CLI and the status
+# says "stable CLI", never "team".
+#
 # Report only: nothing reads this status yet, so a failure blocks no push and
 # no release. Machines that follow main can choose to apply only commits whose
 # hq/deliverable is success.
@@ -15,6 +23,8 @@ name: Start check
 on:
   push:
     branches: [main]
+  repository_dispatch:
+    types: [hq-cli-team-published]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +41,7 @@ jobs:
     runs-on: [self-hosted, hq-core-staging-mac]
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
       statuses: write
     steps:
@@ -47,10 +58,36 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash .github/scripts/post-commit-status.sh pending "Installing and starting the scaffold"
 
+      - name: Find the hq CLI team build
+        id: team
+        env:
+          OUT_FILE: ${{ runner.temp }}/team-version.json
+          EVENT_NAME: ${{ github.event_name }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_GIT_SHA: ${{ github.event.client_payload.git_sha }}
+          PAYLOAD_MANIFEST_SHA256: ${{ github.event.client_payload.manifest_sha256 }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bash .github/scripts/start-check-team-version.sh
+          if [ -s "$OUT_FILE" ]; then echo "known=true" >> "$GITHUB_OUTPUT"; fi
+
+      # Kept so later pushes check the same team build. Only a dispatch run
+      # writes it, from the payload the script validated.
+      - name: Keep the team version for later pushes
+        if: ${{ github.event_name == 'repository_dispatch' && steps.team.outputs.known == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hq-cli-team-version
+          path: ${{ runner.temp }}/team-version.json
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Install, index and start
         timeout-minutes: 15
         env:
           RESULT_FILE: ${{ runner.temp }}/hq-start-check-result
+          TESTED_FILE: ${{ runner.temp }}/hq-start-check-tested
+          HQ_CLI_TEAM_FILE: ${{ runner.temp }}/team-version.json
         run: bash .github/scripts/start-check.sh
 
       - name: Post hq/deliverable
@@ -58,11 +95,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RESULT_FILE: ${{ runner.temp }}/hq-start-check-result
+          TESTED_FILE: ${{ runner.temp }}/hq-start-check-tested
         run: |
           result="$(cat "$RESULT_FILE" 2>/dev/null || true)"
-          rm -f "$RESULT_FILE"
+          tested="$(cat "$TESTED_FILE" 2>/dev/null || true)"
+          rm -f "$RESULT_FILE" "$TESTED_FILE"
           if [ "$result" = "pass" ]; then
-            bash .github/scripts/post-commit-status.sh success "Scaffold installed and a session started"
+            bash .github/scripts/post-commit-status.sh success "Scaffold installed and a session started on the ${tested%% *} CLI ${tested#* }"
+            echo "Tested on the ${tested%% *} CLI ${tested#* }" >> "$GITHUB_STEP_SUMMARY"
           else
             bash .github/scripts/post-commit-status.sh failure "Scaffold did not install or start; see the run"
             exit 1

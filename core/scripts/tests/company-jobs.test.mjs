@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
-import { CompanyRunner, Ledger, validateConfig, Refusal, calendars, occurrencesSince, contentDigest, acceptedJob, options, bounded, machineEnvironment, serviceTimeoutSeconds, transientCommand, runLockTtlMs, refreshMachineTokens, processStatus, jobRunUnitsActive, writeServiceEnvironment, secretRuntimeDirectory, prepareServiceMaterial, releaseSecretsAfterActive, runnerUnitAlive, serviceUnitActive, secretSourcesReady, sweepStaleSecretDirs, MACHINE_TOKEN_BUDGET_MS, COMPANY_API_BUDGET_MS, classifySessionResponse, usageLimitRefusal, JOB_OUTCOME_INSTRUCTION, jobEnvironment, machineSessionEnvironment, machineSessionDocument, MACHINE_SESSION_FILE, sessionRuntimeDirectory, prepareSessionRoot, prepareSessionDir, writeMachineSessionFile, sweepStaleSessionDirs } from '../lib/company-jobs.mjs';
+import { CompanyRunner, Ledger, validateConfig, Refusal, calendars, occurrencesSince, contentDigest, acceptedJob, options, bounded, machineEnvironment, serviceTimeoutSeconds, transientCommand, runLockTtlMs, refreshMachineTokens, processStatus, jobRunUnitsActive, writeServiceEnvironment, secretRuntimeDirectory, prepareServiceMaterial, releaseSecretsAfterActive, runnerUnitAlive, serviceUnitActive, secretSourcesReady, sweepStaleSecretDirs, MACHINE_TOKEN_BUDGET_MS, COMPANY_API_BUDGET_MS, classifySessionResponse, usageLimitRefusal, JOB_OUTCOME_INSTRUCTION, jobEnvironment, machineSessionEnvironment, machineSessionDocument, MACHINE_SESSION_FILE, sessionRuntimeDirectory, prepareSessionRoot, prepareSessionDir, writeMachineSessionFile, sweepStaleSessionDirs, hookEngineRequired, resolveHookEngine } from '../lib/company-jobs.mjs';
 const require = createRequire(import.meta.url);
 test('sign-in reclaim fences old owners and preserves execution admission after a crash', t=>{
  const f=fixture(t),d=f.delivery(),old=f.r.ledger.claim(d,100,1);
@@ -438,6 +438,136 @@ test('a symlink where the run home or its parent would be is refused and the out
   assert.equal(fs.readFileSync(sentinel,'utf8'),'preserve');
   assert.equal(fs.lstatSync(sentinel).ino,before.ino);
   assert.equal(fs.lstatSync(path.join(f.c.jobHome,'runs','run-link')).isSymbolicLink(),true);
+});
+// Indigo "main", 2026-12-08: every company job ended session_blocked, "hq-hook
+// binary not found". A run's HOME is a new empty folder, HQ's hooks look for
+// the engine under that HOME, and nothing put one there.
+// A box as the installer leaves it: hq-cli with hq-cloud and the engine package
+// inside it, and an HQ root whose Claude hooks call the engine from $HOME.
+function hookEngineBox(f,{engine=true,hooks=true,mode=0o755}={}){
+  const cli=path.join(f.dir,'npm/lib/node_modules/@indigoai-us/hq-cli');
+  const cloud=path.join(cli,'node_modules/@indigoai-us/hq-cloud');
+  fs.mkdirSync(cloud,{recursive:true});
+  fs.writeFileSync(path.join(cloud,'package.json'),JSON.stringify({name:'@indigoai-us/hq-cloud',version:'1.0.0',main:'index.js'}));
+  fs.writeFileSync(path.join(cloud,'index.js'),'');
+  f.c.cloudModule=path.join(cloud,'index.js');
+  const pkg=path.join(cli,`node_modules/@indigoai-us/hq-hook-${process.platform}-${process.arch}`),binary=path.join(pkg,'bin/hq-hook');
+  if(engine){
+    fs.mkdirSync(path.join(pkg,'bin'),{recursive:true});
+    fs.writeFileSync(path.join(pkg,'package.json'),JSON.stringify({name:path.basename(pkg),version:'5.400.0'}));
+    fs.writeFileSync(binary,'#!/bin/sh\necho engine-ran\n');
+    for(const target of [pkg,path.join(pkg,'bin'),binary])fs.chmodSync(target,0o755);
+    fs.chmodSync(binary,mode);
+  }
+  // As npm leaves a root install, whatever umask the test runs under: no folder above the engine is group or other writable.
+  for(let above=path.dirname(pkg);above!==path.dirname(f.dir);above=path.dirname(above))fs.chmodSync(above,0o755);
+  fs.mkdirSync(path.join(f.c.hqRoot,'.claude'),{recursive:true});
+  const command=hooks?'sh -c \'h="$HOME/.hq/bin/hq-hook/stable/hq-hook"; [ -x "$h" ] || exit 2; exec "$h" run\'':'bash core/hooks/pre-tool-use.sh';
+  fs.writeFileSync(path.join(f.c.hqRoot,'.claude/settings.json'),JSON.stringify({hooks:{PreToolUse:[{hooks:[{type:'command',command}]}]}}));
+  return {binary:engine?fs.realpathSync(binary):binary,homes:path.join(f.c.hqRoot,'job-homes')};
+}
+test('a job run finds the hq-hook engine in its own HOME: one link to the engine hq-cli ships, gone with the run',async t=>{
+  const f=fixture(t),box=hookEngineBox(f);
+  let seen;
+  f.r.execute=async(_c,_a,o)=>{
+    const home=o.env.HOME,engine=path.join(home,'.hq/bin/hq-hook/stable/hq-hook');
+    // The path the hooks run, from the run's HOME, as the session sees it.
+    const ran=spawnSync(engine,[],{encoding:'utf8'});
+    seen={home,real:fs.realpathSync(engine),stable:fs.readlinkSync(path.join(home,'.hq/bin/hq-hook/stable')),link:fs.readlinkSync(path.join(home,'.hq/bin/hq-hook/5.400.0/hq-hook')),ran:ran.stdout,
+      entries:fs.readdirSync(path.join(home,'.hq/bin/hq-hook')).sort(),modes:['.hq','.hq/bin','.hq/bin/hq-hook','.hq/bin/hq-hook/5.400.0'].map(p=>fs.lstatSync(path.join(home,p)).mode&0o777)};
+    return {code:0,text:'{"disposition":"reply","outcome":"complete"}'};
+  };
+  const receipt=await f.r.runDelivery(f.j,f.delivery('run-engine','2026-01-07T01:00:00Z'));
+  assert.equal(receipt.outcome,'succeeded');
+  assert.equal(seen.home,path.join(box.homes,'run-engine'));
+  // The box's one engine, not a copy; laid out as hq reindex lays it out in a user's home.
+  assert.equal(seen.real,box.binary);
+  assert.equal(seen.link,box.binary);
+  assert.equal(seen.stable,'5.400.0');
+  assert.deepEqual(seen.entries,['5.400.0','stable']);
+  assert.deepEqual(seen.modes,[0o700,0o700,0o700,0o700]);
+  assert.equal(seen.ran,'engine-ran\n');
+  // The run home goes when the run ends; the engine stays.
+  assert.equal(fs.existsSync(seen.home),false);
+  assert.equal(fs.readFileSync(box.binary,'utf8'),'#!/bin/sh\necho engine-ran\n');
+});
+test('no engine on the box: the run is blocked before any job code, with the reason, and leaves no run home',async t=>{
+  const f=fixture(t),box=hookEngineBox(f,{engine:false});
+  const receipt=await f.r.runDelivery(f.j,f.delivery('run-none','2026-01-07T01:00:00Z'));
+  assert.equal(receipt.outcome,'blocked');
+  assert.equal(receipt.errorCode,'hook_engine_missing');
+  assert.match(receipt.reason,/^The job was not started: the hq-cli installed on this Outpost has no @indigoai-us\/hq-hook-[a-z0-9]+-[a-z0-9]+ package\. /);
+  assert.match(receipt.reason,/hq outposts refresh-config/);
+  assert.equal(f.executed(),0);
+  assert.equal(fs.existsSync(path.join(box.homes,'run-none')),false);
+  // The report to the company carries the same code and reason.
+  const reported=f.calls.find(call=>call.action==='report'&&call.runId==='run-none');
+  assert.equal(reported.outcome,'blocked');
+  assert.equal(reported.errorCode,'hook_engine_missing');
+  assert.equal(reported.reason,receipt.reason);
+  // Nothing of the job ran, so once the box has its engine the same delivery runs; it is not used up.
+  hookEngineBox(f);
+  assert.equal((await f.r.runDelivery(f.j,f.delivery('run-none','2026-01-07T01:00:00Z'))).outcome,'succeeded');
+  assert.equal(f.executed(),1);
+  assert.equal((await f.r.runDelivery(f.j,f.delivery('run-none','2026-01-07T01:00:00Z'))).outcome,'duplicate');
+});
+test('an engine others can write, or the job account cannot run, is refused; so are settings that cannot be read',async t=>{
+  for(const [mode,why] of [[0o775,/not a root-owned install that only root can change/],[0o757,/not a root-owned install that only root can change/],[0o750,/cannot be read and run by the job account/],[0o644,/cannot be read and run by the job account/]]){
+    const f=fixture(t);hookEngineBox(f,{mode});
+    assert.throws(()=>resolveHookEngine(f.c),error=>error instanceof Refusal&&error.code==='hook_engine_missing'&&why.test(error.reason),`mode ${mode.toString(8)}`);
+    const receipt=await f.r.runDelivery(f.j,f.delivery('run-mode','2026-01-07T01:00:00Z'));
+    assert.equal(receipt.outcome,'blocked',`mode ${mode.toString(8)}`);
+    assert.equal(receipt.errorCode,'hook_engine_missing');
+    assert.equal(f.executed(),0);
+  }
+  // A link where the engine should be is not the package hq-cli ships.
+  const linked=fixture(t),box=hookEngineBox(linked);
+  fs.renameSync(box.binary,`${box.binary}.real`);fs.symlinkSync(`${box.binary}.real`,box.binary);
+  assert.throws(()=>resolveHookEngine(linked.c),error=>error.code==='hook_engine_missing'&&/has no bin\/hq-hook/.test(error.reason));
+  // A folder above the engine that anyone can write lets the package be swapped after the check.
+  const open=fixture(t),openBox=hookEngineBox(open),scope=path.dirname(path.dirname(path.dirname(openBox.binary)));
+  fs.chmodSync(scope,0o777);
+  assert.throws(()=>resolveHookEngine(open.c),error=>error.code==='hook_engine_missing'&&/sits in a folder that an account other than root can change/.test(error.reason));
+  // Sticky, as /tmp is: only an entry's owner can rename it there.
+  fs.chmodSync(scope,0o1777);
+  assert.equal(resolveHookEngine(open.c).binary,openBox.binary);
+  fs.chmodSync(scope,0o755);
+  // A root runner also refuses a folder the job account cannot enter. Only root owns files a root runner
+  // accepts, so this branch can be reached only when the test itself runs as root.
+  if(process.getuid()===0){
+    fs.chmodSync(scope,0o750);
+    assert.throws(()=>resolveHookEngine(open.c),error=>error.code==='hook_engine_missing'&&/sits in a folder the job account cannot enter/.test(error.reason));
+    fs.chmodSync(scope,0o755);
+  }
+  // A version that is not a version never becomes a folder name.
+  const odd=fixture(t),oddBox=hookEngineBox(odd);
+  fs.writeFileSync(path.join(path.dirname(path.dirname(oddBox.binary)),'package.json'),JSON.stringify({version:'../../x'}));
+  assert.throws(()=>resolveHookEngine(odd.c),error=>error.code==='hook_engine_missing'&&/no readable version/.test(error.reason));
+  // Settings that exist and cannot be read as a file: not proof the hooks do not call the engine.
+  const unreadable=fixture(t);hookEngineBox(unreadable);
+  fs.rmSync(path.join(unreadable.c.hqRoot,'.claude/settings.json'));fs.mkdirSync(path.join(unreadable.c.hqRoot,'.claude/settings.json'));
+  assert.throws(()=>hookEngineRequired(unreadable.c.hqRoot),error=>error.code==='hook_engine_missing'&&/could not be read \(EISDIR\)/.test(error.reason));
+  assert.equal((await unreadable.r.runDelivery(unreadable.j,unreadable.delivery('run-dir','2026-01-07T01:00:00Z'))).errorCode,'hook_engine_missing');
+});
+test('an HQ root whose hooks do not call the engine runs as before, with nothing added to the run home',async t=>{
+  for(const setup of ['other-hooks','no-settings']){
+    const f=fixture(t);
+    if(setup==='other-hooks')hookEngineBox(f,{engine:false,hooks:false});
+    assert.equal(hookEngineRequired(f.c.hqRoot),false,setup);
+    let engineDir;
+    f.r.execute=async(_c,_a,o)=>{engineDir=fs.existsSync(path.join(o.env.HOME,'.hq/bin'));return {code:0,text:'{"disposition":"reply","outcome":"complete"}'};};
+    assert.equal((await f.r.runDelivery(f.j,f.delivery('run-plain','2026-01-07T01:00:00Z'))).outcome,'succeeded',setup);
+    assert.equal(engineDir,false,setup);
+  }
+});
+test('a run home that could not get its engine is removed, so the same run can be prepared again',t=>{
+  const f=fixture(t),box=hookEngineBox(f),engine=resolveHookEngine(f.c);
+  assert.deepEqual(engine,{name:`@indigoai-us/hq-hook-${process.platform}-${process.arch}`,version:'5.400.0',binary:box.binary});
+  // The version folder cannot be made: the folder it would sit in does not exist.
+  assert.throws(()=>f.r.prepareRunHome('run-half',null,{...engine,version:'missing/5.400.0'}));
+  assert.equal(fs.existsSync(path.join(box.homes,'run-half')),false);
+  const made=f.r.prepareRunHome('run-half',null,engine);
+  assert.equal(fs.realpathSync(path.join(made.runHome,'.hq/bin/hq-hook/stable/hq-hook')),box.binary);
 });
 test('cleanup removes a run-home symlink entry and leaves its outside target',async t=>{
   const f=fixture(t);

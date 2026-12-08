@@ -105,8 +105,29 @@ out="$(bash "$SCRIPT" "$fr" 5 sess-mine)"
   || fail "legacy file without session_id stole the match: $out"
 pass "legacy auto-checkpoint without session_id is not upgraded for a named session"
 
-grep -q 'checkpoint-recent-auto.sh "\$PWD" 5 "\$sid"' "$SKILL" \
-  || fail "skill does not pass session id to the helper"
-pass "checkpoint skill passes session id"
+# 7. --auto-session resolves the caller's session id internally via lib/session-id.sh
+#    and fails closed (prints nothing) when no session id can be resolved.
+out="$(env -u HQ_CHECKPOINT_SESSION_ID -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID \
+  -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID \
+  -u ANTIGRAVITY_CONVERSATION_ID -u HQ_FLEET_SESSION_ID \
+  CLAUDE_SESSION_ID=sess-mine bash "$SCRIPT" "$fr" 5 --auto-session)"
+[ "$out" = "$fr/workspace/threads/T-a-auto-1.json" ] \
+  || fail "--auto-session did not match CLAUDE_SESSION_ID=sess-mine, got: $out"
+pass "--auto-session resolves CLAUDE_SESSION_ID internally and matches own auto-checkpoint"
+
+out="$(env -u HQ_CHECKPOINT_SESSION_ID -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID \
+  -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID \
+  -u ANTIGRAVITY_CONVERSATION_ID -u HQ_FLEET_SESSION_ID \
+  bash "$SCRIPT" "$fr" 5 --auto-session)"
+[ -z "$out" ] \
+  || fail "--auto-session without any session id must fail closed, got: $out"
+pass "--auto-session without resolvable session id fails closed (prints nothing)"
+
+grep -Fq 'bash core/scripts/checkpoint-recent-auto.sh . 5 --auto-session' "$SKILL" \
+  || fail "skill does not invoke checkpoint-recent-auto.sh with --auto-session"
+if grep -Fq 'source core/scripts/lib/session-id.sh' "$SKILL"; then
+  fail "skill must not chain inline source of session-id.sh (triggers credential-read guard)"
+fi
+pass "checkpoint skill invokes --auto-session without inline source or shell variables"
 
 echo "checkpoint-recent-auto: all tests passed"
