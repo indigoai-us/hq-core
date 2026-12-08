@@ -14,9 +14,10 @@ name: Start check
 # team version can be read, the check runs on the stable CLI and the status
 # says "stable CLI", never "team".
 #
-# Report only: nothing reads this status yet, so a failure blocks no push and
-# no release. Machines that follow main can choose to apply only commits whose
-# hq/deliverable is success.
+# Who reads this status: `hq rescue --staging` (how team machines follow
+# staging main) applies only the newest main commit whose newest finished
+# hq/deliverable is success, and promote-to-hq-core.yml refuses to promote a
+# commit whose status is not success. A failure does not block pushes to main.
 #
 # Fails closed: the last step runs after a failure, timeout or cancel and
 # posts failure unless the check wrote a pass. No step waits on the clock.

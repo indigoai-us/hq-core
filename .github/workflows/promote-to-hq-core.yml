@@ -89,6 +89,8 @@ on:
 
 permissions:
   contents: read
+  # Read the start check (hq/deliverable) on the staging commit being promoted.
+  statuses: read
 
 concurrency:
   # Serialize per ref. A promote run is never cancelled: a run stopped part way
@@ -249,6 +251,26 @@ jobs:
             echo "sha=${SHA}"
             echo "short=${SHORT}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Require a passing start check on this staging commit
+        # start-check.yml installs each staging main commit into a throwaway
+        # HQ folder, starts a session and posts hq/deliverable. A commit whose
+        # check failed or never finished is not promoted, dry run included, so
+        # a release never carries a scaffold that cannot start. The result is
+        # the newest finished status (success, failure or error), the same rule
+        # `hq rescue --staging` uses, so a re-run in progress does not hide it.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.staging.outputs.sha }}
+        run: |
+          set -euo pipefail
+          state="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/statuses?per_page=100" \
+            --jq '[.[] | select(.context == "hq/deliverable" and (.state == "success" or .state == "failure" or .state == "error")) | .state][0] // "none"')"
+          echo "Start check (hq/deliverable) on staging ${SHA}: ${state}"
+          if [ "$state" != "success" ]; then
+            echo "::error::The start check on staging ${SHA} is '${state}', not success, so nothing is promoted. Wait for start-check.yml to pass on this commit, or fix staging main and dispatch again."
+            exit 1
+          fi
 
       - name: Clone hq-core (target)
         env:
