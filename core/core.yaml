@@ -1,5 +1,5 @@
 version: 1
-hqVersion: "16.0.58"
+hqVersion: "16.0.59"
 agentSessionContractVersion: 1
 # See core/scripts/lib/hq-cli-floor.sh for the checks that enforce this floor.
 requiresHqCli: ">=5.345.293"
