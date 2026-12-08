@@ -13,12 +13,15 @@
 # after HQ_CHECKPOINT_FIND_TIMEOUT seconds (default 10). If the caller's shell
 # is killed, find dies by the same deadline instead of running on as an orphan.
 #
-# Usage: checkpoint-recent-auto.sh [hq_root] [minutes] [session_id]
+# Usage: checkpoint-recent-auto.sh [hq_root] [minutes] [session_id|--auto-session]
 # Exit 0 always (fail-soft); prints at most one path.
 #
 # When session_id is set (arg 3 or HQ_CHECKPOINT_SESSION_ID), only a file
 # whose JSON session_id matches is returned. That stops /checkpoint from
 # upgrading another session's auto-checkpoint. No match prints nothing.
+# Pass `--auto-session` as arg 3 to resolve the caller's session id internally
+# via lib/session-id.sh (avoiding inline `source` + `$()` in SKILL.md); if no
+# session id can be resolved in `--auto-session` mode, prints nothing (fail closed).
 
 set -uo pipefail
 
@@ -26,12 +29,31 @@ root="${1:-${HQ_ROOT:-$PWD}}"
 minutes="${2:-5}"
 session="${3:-${HQ_CHECKPOINT_SESSION_ID:-}}"
 limit="${HQ_CHECKPOINT_FIND_TIMEOUT:-10}"
+auto_session=0
+
+if [ "$session" = "--auto-session" ]; then
+  auto_session=1
+  session="${HQ_CHECKPOINT_SESSION_ID:-}"
+  if [ -z "$session" ] && [ -r "${BASH_SOURCE[0]%/*}/lib/session-id.sh" ]; then
+    # shellcheck source=lib/session-id.sh
+    . "${BASH_SOURCE[0]%/*}/lib/session-id.sh" 2>/dev/null || true
+    if command -v session_id_resolve >/dev/null 2>&1; then
+      session="$(session_id_resolve "$root" 2>/dev/null || true)"
+    fi
+  fi
+fi
 
 case "$minutes" in ''|*[!0-9]*) minutes=5 ;; esac
 case "$limit" in ''|*[!0-9]*) limit=10 ;; esac
 case "$session" in
   ''|*[!A-Za-z0-9._-]*) session="" ;;
 esac
+
+# In --auto-session mode, fail closed when no session id can be resolved so we
+# never upgrade another session's auto-checkpoint.
+if [ "$auto_session" -eq 1 ] && [ -z "$session" ]; then
+  exit 0
+fi
 
 threads="$root/workspace/threads"
 [ -d "$threads" ] || exit 0

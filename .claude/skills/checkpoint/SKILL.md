@@ -41,8 +41,7 @@ Save current work state as a thread to survive context loss.
    # CODEX_SESSION_ID, CODEX_THREAD_ID, GROK_SESSION_ID,
    # ANTIGRAVITY_CONVERSATION_ID, and HQ_FLEET_SESSION_ID) so another
    # session's file is not upgraded.
-   sid="$(source core/scripts/lib/session-id.sh && session_id_resolve "$PWD")"
-   bash core/scripts/checkpoint-recent-auto.sh "$PWD" 5 "$sid"
+   bash core/scripts/checkpoint-recent-auto.sh . 5 --auto-session
    ```
    If found: upgrade that file in-place (add full fields: `initial_commit`, `commits_made`, `remote_url`, `knowledge_repos`, `worker`, `next_steps`; change `type` to `"checkpoint"`; rename file to remove `-auto-`). Then continue from step 7 (INDEX updates). If nothing prints, write a new checkpoint — do not pick another auto-checkpoint by name.
 
