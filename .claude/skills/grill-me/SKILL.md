@@ -1,8 +1,12 @@
 ---
 name: grill-me
-description: Interview the user about any topic one question at a time, using the grilling engine with a question set generated from the prompt. Use for "grill me on X" outside of planning. Pass --rounds for batched rounds.
+description: "Interview the user on any topic one question at a time using the grilling engine. Use for 'grill me on X' outside planning; pass --rounds for batched rounds."
 allowed-tools: Read, Write, Bash, Grep, Glob, AskUserQuestion, Task
 argument-hint: "<topic> [--rounds]"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Antigravity 2.34+, /grill-me collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_collisions: "antigravity:grill-me"
 ---
 
 # /grill-me

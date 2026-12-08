@@ -2,6 +2,9 @@
 name: import-context
 description: "Bootstrap HQ from prior Claude Code, Codex, Grok, and claude.ai history and on-disk artifacts, with guided import."
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, AskUserQuestion, Task
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /import-context — Adopt Prior AI Footprint into HQ
@@ -61,15 +64,13 @@ Parse `$ARGUMENTS`:
 Announce: `Scanning for Claude artifacts… this is read-only and takes ~5s on the default allowlist.`
 
 ```bash
-SCAN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
-SCAN_DIR="workspace/imports/${SCAN_ID}"
-mkdir -p "$SCAN_DIR"
+# Pick a UTC timestamp scan id (e.g. 20261129T120000Z) and pass literal paths:
+mkdir -p workspace/imports/<scan-id>
 
 bash .claude/skills/import-context/scan.sh \
-  --hq-root="$HQ_ROOT" \
-  --output="$SCAN_DIR/report.json" \
-  ${CLAUDE_EXPORT:+--claude-export="$CLAUDE_EXPORT"} \
-  ${SCOPE_FLAGS[@]/#/--scope=}
+  --hq-root=<hq-root> \
+  --output=workspace/imports/<scan-id>/report.json
+# Append --claude-export=<path> and/or --scope=<scope> flags when provided.
 ```
 
 Confirm `report.json` parses as JSON (`jq -e '.categories' "$SCAN_DIR/report.json" >/dev/null`). If not, surface the scanner's stderr and abort.
@@ -88,8 +89,8 @@ Print the contents of `.discovery.errors` and let the user decide whether to con
 **Redact the report** before anything touches user-visible surfaces:
 
 ```bash
-bash .claude/skills/import-context/redact.sh --json-fields "$SCAN_DIR/report.json" > "$SCAN_DIR/report.redacted.json"
-mv "$SCAN_DIR/report.redacted.json" "$SCAN_DIR/report.json"
+bash .claude/skills/import-context/redact.sh --json-fields workspace/imports/<scan-id>/report.json > workspace/imports/<scan-id>/report.redacted.json
+mv workspace/imports/<scan-id>/report.redacted.json workspace/imports/<scan-id>/report.json
 ```
 
 ## Phase 2: Overview
@@ -138,7 +139,7 @@ Skip if `--conversations-only`, or if user chose `Artifacts first` and `--ontolo
 **Build the corpus:**
 
 ```bash
-PLANS_COUNT=$(jq '.categories.plans | length' "$SCAN_DIR/report.json")
+jq '.categories.plans | length' workspace/imports/<scan-id>/report.json
 ```
 
 If `PLANS_COUNT == 0`: print `No plan files found — skipping ontology inference.` and continue to Phase 4.

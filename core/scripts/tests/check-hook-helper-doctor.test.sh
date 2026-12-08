@@ -26,14 +26,8 @@ JSON
 cat > "$FIX/.claude/hooks/hook-registry.json" <<'JSON'
 {"entries":[
   {"script":".claude/hooks/block-on-active-run.sh"},
-  {"script":".claude/hooks/check-repo-active-runs.sh"},
-  {"script":".claude/hooks/hq-auto-acl-suggest.sh"},
   {"script":".claude/hooks/inject-policy-on-trigger.sh"},
-  {"script":".claude/hooks/journal-due.sh"},
-  {"script":".claude/hooks/journal-precompact.sh"},
-  {"script":".claude/hooks/native-plan-project-sync.sh"},
   {"script":".claude/hooks/repair-stale-review-base.sh"},
-  {"script":".claude/hooks/session-title.sh"},
   {"script":".claude/hooks/validate-policy-frontmatter.sh"},
   {"script":"core/scripts/migrate-policy-triggers.sh"}
 ]}
@@ -41,14 +35,8 @@ JSON
 
 for hook in \
   .claude/hooks/block-on-active-run.sh \
-  .claude/hooks/check-repo-active-runs.sh \
-  .claude/hooks/hq-auto-acl-suggest.sh \
   .claude/hooks/inject-policy-on-trigger.sh \
-  .claude/hooks/journal-due.sh \
-  .claude/hooks/journal-precompact.sh \
-  .claude/hooks/native-plan-project-sync.sh \
   .claude/hooks/repair-stale-review-base.sh \
-  .claude/hooks/session-title.sh \
   .claude/hooks/validate-policy-frontmatter.sh \
   core/hooks/SessionStart/35-work-mesh-session-start.sh \
   core/hooks/Stop/40-auto-acl-share-suggestion.sh \
@@ -58,7 +46,7 @@ for hook in \
 done
 
 for helper in \
-  derive-trigger-facts eval-trigger session-title session-title-config \
+  derive-trigger-facts eval-trigger \
   session-project session-journal share-suggestion-state repo-run-registry \
   detect-stale-review-base register-project migrate-policy-triggers work-mesh-live-rebind; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$FIX/core/scripts/$helper.sh"
@@ -114,8 +102,8 @@ rc="${result%%$'\n'*}"
 output="${result#*$'\n'}"
 [ "$rc" = 2 ] || fail "a missing registered helper should fail: $output"
 missing_count="$(printf '%s\n' "$output" | grep -F -c 'cannot run helper core/scripts/share-suggestion-state.sh because it is missing' || true)"
-[ "$missing_count" = 3 ] || fail "expected one missing-helper line for each registered caller, found $missing_count: $output"
-pass "one missing helper reports each of its three registered hooks"
+[ "$missing_count" = 2 ] || fail "expected one missing-helper line for each registered caller, found $missing_count: $output"
+pass "one missing helper reports each of its two registered hooks"
 
 printf '#!/usr/bin/env bash\nexit 0\n' > "$FIX/core/scripts/share-suggestion-state.sh"
 chmod 644 "$FIX/core/scripts/share-suggestion-state.sh"
@@ -124,21 +112,21 @@ rc="${result%%$'\n'*}"
 output="${result#*$'\n'}"
 [ "$rc" = 2 ] || fail "a non-executable registered helper should fail: $output"
 nonexec_count="$(printf '%s\n' "$output" | grep -F -c 'cannot run helper core/scripts/share-suggestion-state.sh because it is not executable' || true)"
-[ "$nonexec_count" = 3 ] || fail "expected one non-executable-helper line for each registered caller, found $nonexec_count: $output"
-pass "one non-executable helper reports each of its three registered hooks"
+[ "$nonexec_count" = 2 ] || fail "expected one non-executable-helper line for each registered caller, found $nonexec_count: $output"
+pass "one non-executable helper reports each of its two registered hooks"
 
 chmod +x "$FIX/core/scripts/share-suggestion-state.sh"
-cat > "$FIX/core/scripts/session-project.sh" <<'FLOOR'
+cat > "$FIX/core/scripts/repo-run-registry.sh" <<'FLOOR'
 #!/usr/bin/env bash
 . "$(dirname "${BASH_SOURCE[0]}")/lib/hq-cli-floor.sh"
-hq_cli_floor_check "session-project.sh" "5.78.0"
+hq_cli_floor_check "repo-run-registry.sh" "5.78.0"
 FLOOR
-chmod +x "$FIX/core/scripts/session-project.sh"
+chmod +x "$FIX/core/scripts/repo-run-registry.sh"
 result="$(run_check 1.0.0)"
 rc="${result%%$'\n'*}"
 output="${result#*$'\n'}"
 [ "$rc" = 2 ] || fail "a forwarder whose CLI floor fails should fail the doctor: $output"
-[[ "$output" == *'hook .claude/hooks/native-plan-project-sync.sh cannot run helper core/scripts/session-project.sh: session-project.sh: this script needs hq-cli >= 5.78.0 (found 1.0.0)'* ]] \
+[[ "$output" == *'guard helper core/scripts/repo-run-registry.sh cannot run: repo-run-registry.sh: this script needs hq-cli >= 5.78.0 (found 1.0.0)'* ]] \
   || fail "forwarder CLI-floor failure was not attributed to its hook: $output"
 pass "a forwarder whose sourced F1 CLI-floor check returns 127 is reported"
 

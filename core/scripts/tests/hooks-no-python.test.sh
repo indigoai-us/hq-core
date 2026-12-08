@@ -201,52 +201,7 @@ BAD="$TMP/policies/bad-policy.md"
 printf -- '---\nid: bad-policy\n---\n\n## Rule\n\nNo triggers.\n' > "$BAD"
 
 payload_write() { jq -n --arg fp "$1" --rawfile c "$2" '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}'; }
-run_validator() { # <engine or "-"> <payload> -> prints exit code
-  local eng="$1" payload="$2"
-  if [ "$eng" = "-" ]; then
-    printf '%s' "$payload" | PATH="$BROKEN_PATH" CLAUDE_PROJECT_DIR="$ROOT" bash "$VALIDATOR" >/dev/null 2>&1
-  else
-    printf '%s' "$payload" | PATH="$BROKEN_PATH" HQ_HOOK_ENGINE="$eng" CLAUDE_PROJECT_DIR="$ROOT" bash "$VALIDATOR" >/dev/null 2>&1
-  fi
-  echo $?
-}
+# validate-policy-frontmatter.sh retired to native hq-hook (US-027).
 
-PW_GOOD="$(payload_write "$GOOD" "$GOOD")"
-PW_BAD="$(payload_write "$BAD" "$BAD")"
-
-ENGINES="-"
-command -v node >/dev/null 2>&1 && ENGINES="- jq node"
-for eng in $ENGINES; do
-  label="$eng"; [ "$eng" = "-" ] && label="default"
-  RC_GOOD="$(run_validator "$eng" "$PW_GOOD")"
-  RC_BAD="$(run_validator "$eng" "$PW_BAD")"
-  if [ "$RC_GOOD" = 0 ]; then ok "validator($label) allows valid frontmatter"; else fail "validator($label) allows valid frontmatter" "exit $RC_GOOD"; fi
-  if [ "$RC_BAD" = 2 ]; then ok "validator($label) blocks missing when/on"; else fail "validator($label) blocks missing when/on" "exit $RC_BAD"; fi
-done
-
-# Edit-replay path: removing the when: line must BLOCK (jq/awk engine).
-PE="$(jq -n --arg fp "$GOOD" '{tool_name:"Edit",tool_input:{file_path:$fp,old_string:"when: always\n",new_string:""}}')"
-RC="$(run_validator jq "$PE")"
-if [ "$RC" = 2 ]; then ok "validator(jq) Edit replay blocks when:-removal"; else fail "validator(jq) Edit replay blocks when:-removal" "exit $RC"; fi
-
-# CRLF line endings (Windows editors): a valid CRLF policy must still be
-# ALLOWED and an invalid CRLF one still BLOCKED — the python original's \s*
-# tolerated \r\n, and the ports normalize before analysis (codex review
-# https://github.com/indigoai-us/hq-core-staging/pull/373#discussion_r3587373355).
-GOOD_CRLF="$TMP/policies/good-crlf-policy.md"
-printf -- '---\r\nid: good-crlf-policy\r\nwhen: always\r\non: [SessionStart]\r\n---\r\n\r\n## Rule\r\n\r\nBe good on Windows.\r\n' > "$GOOD_CRLF"
-BAD_CRLF="$TMP/policies/bad-crlf-policy.md"
-printf -- '---\r\nid: bad-crlf-policy\r\n---\r\n\r\n## Rule\r\n\r\nNo triggers, CRLF.\r\n' > "$BAD_CRLF"
-PW_GOOD_CRLF="$(payload_write "$GOOD_CRLF" "$GOOD_CRLF")"
-PW_BAD_CRLF="$(payload_write "$BAD_CRLF" "$BAD_CRLF")"
-for eng in $ENGINES; do
-  label="$eng"; [ "$eng" = "-" ] && label="default"
-  RC_GOOD="$(run_validator "$eng" "$PW_GOOD_CRLF")"
-  RC_BAD="$(run_validator "$eng" "$PW_BAD_CRLF")"
-  if [ "$RC_GOOD" = 0 ]; then ok "validator($label) allows valid CRLF frontmatter"; else fail "validator($label) allows valid CRLF frontmatter" "exit $RC_GOOD"; fi
-  if [ "$RC_BAD" = 2 ]; then ok "validator($label) blocks CRLF missing when/on"; else fail "validator($label) blocks CRLF missing when/on" "exit $RC_BAD"; fi
-done
-
-echo
 echo "==== hooks-no-python: $PASS passed, $FAIL failed ===="
 [ "$FAIL" = 0 ] || exit 1

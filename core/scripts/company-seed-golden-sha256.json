@@ -11,8 +11,7 @@
     "repos/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "skills/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "sources/meetings/source.yaml": "1963d600ffb98d63aaf9b9ae6bcba9477f927514ce2ab1cbc18a4b8e7018598b",
-    "workspace/.gitignore": "22433fa5ca7d1da9f01b226b4970992ff4969378501ecc4c795605e2e7c0dd99",
-    "workspace/index.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "workspace/.gitignore": "f3b41cd787b49777cdcae4ef3eb488e7f1b79c983ce5d25a2b28676c38ca2c11",
     "workspace/sessions/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
 }

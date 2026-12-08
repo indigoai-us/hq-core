@@ -1,0 +1,1 @@
+Removed: retired 5 secret/vault hook guard scripts (`block-agent-secrets-reveal.sh`, `block-credential-file-read.sh`, `block-env-dump.sh`, `detect-secrets.sh`, `enforce-vault-write-access.sh`) and their shell tests now that `hq-cli 5.345.315+` enforces all blocking secret and vault guards natively in Rust without the `port_flags.rs` bash fallback (US-063).

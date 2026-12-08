@@ -4,7 +4,7 @@ domain: [engineering, operations]
 status: canonical
 tags: [codex, sub-agents, context-management, filesystem-memory]
 relates_to:
-  - codex-skill-pattern.md
+  - core/docs/hq/CROSS-RUNTIME-COMMANDS.md
   - thread-schema.md
 ---
 

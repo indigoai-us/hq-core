@@ -1,0 +1,1 @@
+Changed: `/deploy` now uses native `hq deploy resolve-org --fetch` (Step A.5) and `hq deploy password set` (Step C.2, show-it-once password mode) from `hq-cli 5.345.319+`. Deleted `.claude/skills/deploy/scripts/resolve-deploy-org.sh` and raised `requiresHqCli` to `>=5.345.319` (US-068).

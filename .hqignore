@@ -25,3 +25,4 @@ companies/*/ontology/_candidates/**
 companies/*/ontology/_rejected/
 companies/*/ontology/_rejected/**
 companies/*/sources/*/.processed
+/companies/*/workspace/index.jsonl

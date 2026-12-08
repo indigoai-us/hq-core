@@ -1,12 +1,12 @@
 ---
 id: hq-codex-decision-gate-fallback
 title: Codex questions must preserve decision gates with a render-aware text fallback
-when: /brainstorm || /plan || /prd || /review-plan || /run-project || request_user_input
+when: /brainstorm || /plan || /prd || /review-plan || /run-project || /conduct || request_user_input
 on: [PreToolUse, UserPromptSubmit, AssistantIntent]
 enforcement: soft
-version: 3
+version: 4
 created: 2026-05-01
-updated: 2026-09-30
+updated: 2026-12-04
 source: user-correction
 public: false
 skip-promotion: true
@@ -24,6 +24,7 @@ Codex adaptation order:
 4. When a structured question tool returns an accepted result without an explicit render confirmation, treat visibility as unconfirmed. Immediately print the same question and every choice in plain text, then wait for the user's answer. An accepted result alone does not confirm that the prompt was rendered.
 5. If the tool explicitly confirms that the question and choices were rendered to the user, do not print the text fallback.
 6. Never replace a required gate with a passive summary like "Next: promote to PRD, edit, or park" and then end the turn.
+7. Never tell the user that a picker, card, or prompt is open, or that they can click a choice, unless the tool explicitly confirmed the question was rendered. When rendering is unconfirmed or no structured tool was called, the plain-text question in the reply is the only question; write it so the user can answer by typing.
 
 This preference applies to all user-facing HQ questions with enumerated choices, not only formal lifecycle gates. Free-form discovery questions may remain plain text when forcing them into choices would lose useful information.
 

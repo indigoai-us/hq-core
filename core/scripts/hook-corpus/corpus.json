@@ -1,7 +1,7 @@
 {
   "schema_version": "hq-hook-corpus.v1",
   "version": 1,
-  "registry_sha256": "6918f231eb77314c85036b18cbbb1e140fb1e9e70273e928045583da21617413",
+  "registry_sha256": "74cba8077528d2b5251bb9e55f464d948b9072c93a0b59340d1a099c774f8f7a",
   "policies": [
     {
       "path": "core/policies/ai-velocity-time-sense.md",
@@ -191,8 +191,8 @@
     },
     {
       "path": "core/policies/hq-codex-decision-gate-fallback.md",
-      "trigger_sha256": "f29290276176af889346a166f452c7601fbd4c7690593ddc92c67177f0dcb312",
-      "when": "/brainstorm || /plan || /prd || /review-plan || /run-project || request_user_input",
+      "trigger_sha256": "eba255c52aac36ba500254f7cda90bf6a09d48ec4fc9fd9f1db41f411b61bb21",
+      "when": "/brainstorm || /plan || /prd || /review-plan || /run-project || /conduct || request_user_input",
       "on": "[PreToolUse, UserPromptSubmit, AssistantIntent]"
     },
     {
@@ -248,6 +248,12 @@
       "trigger_sha256": "36d54afb8252a9fe1e8ccf2f0c5df2ee1b18840e786cece8a640a60b5b39c854",
       "when": "skill",
       "on": "[UserPromptSubmit, AssistantIntent]"
+    },
+    {
+      "path": "core/policies/hq-cross-company-warn-and-confirm.md",
+      "trigger_sha256": "418e7401e8e990b93d62464bdec99529a3d7e11b6df4595ba2948baa13df6b93",
+      "when": "(company || companies || cross-company || multi-company || tenant) && (session || scope || locked || isolation || add || guard || block || credential)",
+      "on": "[SessionStart, PreToolUse, UserPromptSubmit]"
     },
     {
       "path": "core/policies/hq-cross-repo-privilege-tier-surface-scope.md",
@@ -784,6 +790,12 @@
       "on": "[AssistantIntent, PreToolUse]"
     },
     {
+      "path": "core/policies/hq-storage-for-file-size-limits.md",
+      "trigger_sha256": "4b9bce8a25aa8b826609e90903bb76e66496c2548cce98ae33a45f383832d2fb",
+      "when": "(large || size || LFS || FILE_TOO_LARGE || 100MB || disk || space || quota || big-files || offload) && (file || files || push || git || sync || upload || commit || full)",
+      "on": "[PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]"
+    },
+    {
       "path": "core/policies/hq-sub-agent-summary-verify-via-grep.md",
       "trigger_sha256": "4adc1e6793b61651b8cfccf0bd6a81ab542e5ca39f30981e517b135aa59a201c",
       "when": "subagent || subagents || sub-agent || sub-agents",
@@ -842,6 +854,12 @@
       "trigger_sha256": "dd3330068797cc0556f2d70e5e3200c8d08c9582ac9aab7fdf2c468edde338b0",
       "when": "mktemp || (temp && home)",
       "on": "[PreToolUse]"
+    },
+    {
+      "path": "core/policies/hq-think-bigger-by-default.md",
+      "trigger_sha256": "0eb7ca1c9110a93b06e39b1a194ce282f5d29e13e08e51188a5e881236074916",
+      "when": "/brainstorm || /deep-plan || /prd || /review-plan || /strategize || /be-delusional || strategy || campaign || growth || optimize || refactor || benchmark || workflow",
+      "on": "[SessionStart, UserPromptSubmit]"
     },
     {
       "path": "core/policies/hq-toolsearch-load-deferred-schemas.md",
@@ -4709,364 +4727,8 @@
       }
     },
     {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "entry",
-      "runtime": "claude",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "hq",
-          "file_path": "hq"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "entry",
-      "runtime": "codex",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "hq",
-          "file_path": "hq"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "entry",
-      "runtime": "claude",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "SyntheticNonMatchingTool",
-        "tool_input": {
-          "command": "hq",
-          "file_path": "hq"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "entry",
-      "runtime": "codex",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "SyntheticNonMatchingTool",
-        "tool_input": {
-          "command": "hq",
-          "file_path": "hq"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "prefilter.re",
-      "runtime": "claude",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "hq",
-          "file_path": "hq"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "prefilter.re",
-      "runtime": "codex",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "hq",
-          "file_path": "hq"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "prefilter.re",
-      "runtime": "claude",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "synthetic-neutral-zzzz",
-          "file_path": "synthetic-neutral-zzzz"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-agent-secrets-reveal",
-      "entry": "PreToolUse/6/3",
-      "rule": "prefilter.re",
-      "runtime": "codex",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-agent-secrets-reveal",
-                  "script": ".claude/hooks/block-agent-secrets-reveal.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "(^|[^A-Za-z0-9_])(hq|npx|secrets|bash|sh|eval)([^A-Za-z0-9_]|$)|--reveal"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "synthetic-neutral-zzzz",
-          "file_path": "synthetic-neutral-zzzz"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -5109,7 +4771,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -5153,7 +4815,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -5196,7 +4858,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -5240,7 +4902,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -5283,7 +4945,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -5327,7 +4989,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -5370,7 +5032,7 @@
     },
     {
       "hook_id": "lanes-repo-merge-hold",
-      "entry": "PreToolUse/6/4",
+      "entry": "PreToolUse/6/3",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -5414,7 +5076,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -5456,7 +5118,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -5499,7 +5161,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -5541,7 +5203,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -5584,7 +5246,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -5626,7 +5288,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -5669,7 +5331,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -5711,7 +5373,7 @@
     },
     {
       "hook_id": "super-conductor-merge-gate",
-      "entry": "PreToolUse/6/5",
+      "entry": "PreToolUse/6/4",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -5730,362 +5392,6 @@
                   "prefilter": {
                     "re": "[mM][\"'\\\\]*[eE][\"'\\\\]*[rR][\"'\\\\]*[gG][\"'\\\\]*[eE]"
                   }
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "synthetic-neutral-zzzz",
-          "file_path": "synthetic-neutral-zzzz"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "entry",
-      "runtime": "claude",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "env",
-          "file_path": "env"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "entry",
-      "runtime": "codex",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "env",
-          "file_path": "env"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "entry",
-      "runtime": "claude",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "SyntheticNonMatchingTool",
-        "tool_input": {
-          "command": "env",
-          "file_path": "env"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "entry",
-      "runtime": "codex",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "SyntheticNonMatchingTool",
-        "tool_input": {
-          "command": "env",
-          "file_path": "env"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "prefilter.re",
-      "runtime": "claude",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "env",
-          "file_path": "env"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "prefilter.re",
-      "runtime": "codex",
-      "matching": true,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "env",
-          "file_path": "env"
-        },
-        "tool_use_id": "exec-synthetic",
-        "turn_id": "synthetic-turn"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "prefilter.re",
-      "runtime": "claude",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "env": {},
-      "files": {},
-      "payload": {
-        "session_id": "synthetic-corpus",
-        "cwd": "$FIXTURE",
-        "hook_event_name": "PreToolUse",
-        "transcript_path": "$FIXTURE/transcript.jsonl",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "synthetic-neutral-zzzz",
-          "file_path": "synthetic-neutral-zzzz"
-        },
-        "tool_use_id": "toolu_synthetic"
-      }
-    },
-    {
-      "hook_id": "block-env-dump",
-      "entry": "PreToolUse/6/6",
-      "rule": "prefilter.re",
-      "runtime": "codex",
-      "matching": false,
-      "event": "PreToolUse",
-      "registry": {
-        "hooks": {
-          "PreToolUse": [
-            {
-              "matcher": "Bash",
-              "hooks": [
-                {
-                  "id": "block-env-dump",
-                  "script": ".claude/hooks/block-env-dump.sh",
-                  "timeout": 30,
-                  "gated": false,
-                  "prefilter": {
-                    "re": "printenv|(^|[^A-Za-z0-9_])(env|set)([^A-Za-z0-9_]|$)|export[[:space:]]+-p|declare[[:space:]]+-x|/proc/self/environ|/proc/[0-9]+/environ|docker inspect|docker exec|\\.env"
-                  },
-                  "runner": "source",
-                  "safety": true
                 }
               ]
             }
@@ -6110,7 +5416,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -6154,7 +5460,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -6199,7 +5505,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -6243,7 +5549,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -6288,7 +5594,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -6332,7 +5638,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -6377,7 +5683,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -6421,7 +5727,7 @@
     },
     {
       "hook_id": "block-core-writes-bash",
-      "entry": "PreToolUse/6/7",
+      "entry": "PreToolUse/6/5",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -6466,7 +5772,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -6510,7 +5816,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -6555,7 +5861,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -6599,7 +5905,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -6644,7 +5950,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -6688,7 +5994,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -6733,7 +6039,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -6777,7 +6083,7 @@
     },
     {
       "hook_id": "block-policy-writes-bash",
-      "entry": "PreToolUse/6/8",
+      "entry": "PreToolUse/6/6",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -6822,7 +6128,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -6868,7 +6174,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -6915,7 +6221,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -6961,7 +6267,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -7008,7 +6314,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "prefilter.file",
       "runtime": "claude",
       "matching": true,
@@ -7054,7 +6360,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "prefilter.file",
       "runtime": "codex",
       "matching": true,
@@ -7101,7 +6407,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "prefilter.file",
       "runtime": "claude",
       "matching": false,
@@ -7145,7 +6451,7 @@
     },
     {
       "hook_id": "enforce-vault-write-access",
-      "entry": "PreToolUse/6/9",
+      "entry": "PreToolUse/6/7",
       "rule": "prefilter.file",
       "runtime": "codex",
       "matching": false,
@@ -7190,7 +6496,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -7238,7 +6544,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -7287,7 +6593,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -7335,7 +6641,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -7384,7 +6690,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -7432,7 +6738,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -7481,7 +6787,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -7529,7 +6835,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -7578,7 +6884,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re_all",
       "runtime": "claude",
       "matching": true,
@@ -7626,7 +6932,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re_all",
       "runtime": "codex",
       "matching": true,
@@ -7675,7 +6981,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re_all",
       "runtime": "claude",
       "matching": false,
@@ -7723,7 +7029,7 @@
     },
     {
       "hook_id": "block-hq-root-git-mutation",
-      "entry": "PreToolUse/6/10",
+      "entry": "PreToolUse/6/8",
       "rule": "prefilter.re_all",
       "runtime": "codex",
       "matching": false,
@@ -7772,7 +7078,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -7816,7 +7122,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -7861,7 +7167,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -7905,7 +7211,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -7950,7 +7256,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -7994,7 +7300,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -8039,7 +7345,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -8083,7 +7389,7 @@
     },
     {
       "hook_id": "block-company-repo-creation",
-      "entry": "PreToolUse/6/11",
+      "entry": "PreToolUse/6/9",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -8128,7 +7434,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -8171,7 +7477,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -8215,7 +7521,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -8258,7 +7564,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -8302,7 +7608,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -8345,7 +7651,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -8389,7 +7695,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -8432,7 +7738,7 @@
     },
     {
       "hook_id": "block-foreground-timeout-over-harness-ceiling",
-      "entry": "PreToolUse/6/12",
+      "entry": "PreToolUse/6/10",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -8476,7 +7782,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -8518,7 +7824,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -8561,7 +7867,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -8603,7 +7909,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -8646,7 +7952,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -8688,7 +7994,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -8731,7 +8037,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -8773,7 +8079,7 @@
     },
     {
       "hook_id": "hq-monitor-guard",
-      "entry": "PreToolUse/6/13",
+      "entry": "PreToolUse/6/11",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -8816,7 +8122,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -8859,7 +8165,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -8903,7 +8209,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -8946,7 +8252,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -8990,7 +8296,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -9033,7 +8339,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -9077,7 +8383,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -9120,7 +8426,7 @@
     },
     {
       "hook_id": "block-qmd-model-download",
-      "entry": "PreToolUse/6/14",
+      "entry": "PreToolUse/6/12",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -9164,7 +8470,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -9207,7 +8513,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -9251,7 +8557,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -9294,7 +8600,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -9338,7 +8644,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -9381,7 +8687,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -9425,7 +8731,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -9468,7 +8774,7 @@
     },
     {
       "hook_id": "block-raw-temp-home",
-      "entry": "PreToolUse/6/15",
+      "entry": "PreToolUse/6/13",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -9512,7 +8818,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -9555,7 +8861,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -9599,7 +8905,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -9642,7 +8948,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -9686,7 +8992,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -9729,7 +9035,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -9773,7 +9079,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -9816,7 +9122,7 @@
     },
     {
       "hook_id": "block-hq-unbounded-search",
-      "entry": "PreToolUse/6/16",
+      "entry": "PreToolUse/6/14",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -9860,7 +9166,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -9905,7 +9211,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -9951,7 +9257,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -9996,7 +9302,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -10042,7 +9348,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "prefilter.file",
       "runtime": "claude",
       "matching": true,
@@ -10087,7 +9393,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "prefilter.file",
       "runtime": "codex",
       "matching": true,
@@ -10133,7 +9439,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "prefilter.file",
       "runtime": "claude",
       "matching": false,
@@ -10176,7 +9482,7 @@
     },
     {
       "hook_id": "block-on-active-run",
-      "entry": "PreToolUse/6/17",
+      "entry": "PreToolUse/6/15",
       "rule": "prefilter.file",
       "runtime": "codex",
       "matching": false,
@@ -10220,7 +9526,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -10270,7 +9576,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -10321,7 +9627,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -10371,7 +9677,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -10422,7 +9728,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "prefilter.policy_vocab",
       "runtime": "claude",
       "matching": true,
@@ -10472,7 +9778,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "prefilter.policy_vocab",
       "runtime": "codex",
       "matching": true,
@@ -10523,7 +9829,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "prefilter.policy_vocab",
       "runtime": "claude",
       "matching": false,
@@ -10572,7 +9878,7 @@
     },
     {
       "hook_id": "inject-policy-on-trigger",
-      "entry": "PreToolUse/6/18",
+      "entry": "PreToolUse/6/16",
       "rule": "prefilter.policy_vocab",
       "runtime": "codex",
       "matching": false,
@@ -10622,7 +9928,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -10666,7 +9972,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -10711,7 +10017,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -10755,7 +10061,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -10800,7 +10106,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -10844,7 +10150,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -10889,7 +10195,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -10933,7 +10239,7 @@
     },
     {
       "hook_id": "block-unsafe-package-install",
-      "entry": "PreToolUse/6/19",
+      "entry": "PreToolUse/6/17",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,
@@ -10978,7 +10284,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "entry",
       "runtime": "claude",
       "matching": true,
@@ -11023,7 +10329,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "entry",
       "runtime": "codex",
       "matching": true,
@@ -11069,7 +10375,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "entry",
       "runtime": "claude",
       "matching": false,
@@ -11114,7 +10420,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "entry",
       "runtime": "codex",
       "matching": false,
@@ -11160,7 +10466,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": true,
@@ -11205,7 +10511,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": true,
@@ -11251,7 +10557,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "prefilter.re",
       "runtime": "claude",
       "matching": false,
@@ -11296,7 +10602,7 @@
     },
     {
       "hook_id": "surface-company-infra-policy",
-      "entry": "PreToolUse/6/20",
+      "entry": "PreToolUse/6/18",
       "rule": "prefilter.re",
       "runtime": "codex",
       "matching": false,

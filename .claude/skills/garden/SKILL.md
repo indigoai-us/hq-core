@@ -2,6 +2,9 @@
 name: garden
 description: Audit HQ content for stale, duplicate, or inaccurate information.
 allowed-tools: Task, Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /garden - HQ Content Gardener

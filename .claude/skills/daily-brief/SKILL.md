@@ -1,7 +1,11 @@
 ---
 name: daily-brief
-description: Build the user's Daily Brief across personal work and every permitted company. Reads the last brief and the user's brief preferences, sweeps sessions, PRs, CI and DMs (plus synced signals, meeting signals and fleet when a company is bound), writes brief-data.json and brief.json with a launch prompt for every action, and reports status so the desktop app can notify the user. The person's first ready brief adds a welcome edition. Run by the main local bot when the user presses Create brief, or on a schedule.
+description: "Build the Daily Brief across personal work and permitted companies by sweeping sessions, PRs, CI, DMs, signals, and fleet into brief.json. Triggers: 'daily brief', 'create brief', scheduled brief."
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /daily-brief

@@ -1,8 +1,12 @@
 ---
 name: job
-description: Deprecated alias for /schedule — Outpost recurring agent jobs. Prefer /schedule.
+description: Deprecated alias for /schedule — recurring agent jobs on a personal or company Outpost. Prefer /schedule.
 disable-model-invocation: true
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /job → /schedule (deprecated)

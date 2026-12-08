@@ -26,7 +26,9 @@ Creating worktrees in HQ causes: (1) unnecessary HQ branches that diverge from m
 
 ## Mechanical enforcement
 
-`.claude/hooks/block-hq-worktree-session.sh` is the mechanical backstop for the
+The native `block-hq-worktree-session` guard in hq-cli's hq-hook
+(`session_worktree_banner.rs`, `prompt_up1/worktree_guard.rs`,
+`pretool_batch2/worktree_session.rs`) is the mechanical backstop for the
 half of this rule that a model cannot un-do once it has happened: a Claude
 session that is already *running* HQ from a linked worktree. It fires on
 SessionStart (banner), UserPromptSubmit (exit 2 — the prompt is erased) and
@@ -66,5 +68,5 @@ checkout as their main worktree, never to the HQ root, so the guard never fires
 on them.
 
 Escape hatch for a session that genuinely must run this way:
-`HQ_ALLOW_HQ_WORKTREE=1`. Regression coverage:
-`core/scripts/tests/block-hq-worktree-session.test.sh`.
+`HQ_ALLOW_HQ_WORKTREE=1`. Regression coverage
+lives in hq-cli's hq-hook tests for those three modules.

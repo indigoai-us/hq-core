@@ -1,0 +1,38 @@
+#!/bin/sh
+# hq-core-staging pre-push checks (team-runs-on-main US-007): the gitleaks
+# secret scan and the private-name denylist scan. Either one refuses the push.
+#
+# Turned on per clone by .leak-scan/install-git-hooks.sh. Lives in .leak-scan/,
+# which the release tarball leaves out, so it never ships to installs.
+# Never skip it with --no-verify.
+
+remote_name=${1:-origin}
+dir=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+
+# Git hands the pushed refs over stdin once; both scans need them.
+refs=$(mktemp 2>/dev/null || mktemp -t prepush) || {
+  echo "pre-push: cannot create a temp file; push refused." >&2
+  exit 1
+}
+trap 'rm -f "$refs"' EXIT INT TERM
+cat >"$refs"
+
+status=0
+sh "$dir/pre-push-leak-scan.sh" "$remote_name" <"$refs" || status=1
+bash "$dir/pre-push-denylist.sh" "$remote_name" <"$refs" || status=1
+
+# Opt-in: the secret-guard hook tests whose guarded files this push changes
+# (core/scripts/ci/local-guard-checks.sh, moved off GitHub pr-checks). Off by
+# default while the unit-test pause holds; turn on with
+# HQ_LOCAL_GUARD_CHECKS=1 or `git config hq.localGuardChecks true`. They run
+# the checkout's own runner and tests, against its working tree.
+lgc=${HQ_LOCAL_GUARD_CHECKS:-}
+[ -n "$lgc" ] || lgc=$(git config --get hq.localGuardChecks 2>/dev/null)
+case "$lgc" in
+  1|true|yes|on)
+    top=$(git rev-parse --show-toplevel 2>/dev/null)
+    if [ -n "$top" ] && [ -f "$top/core/scripts/ci/local-guard-checks.sh" ]; then
+      bash "$top/core/scripts/ci/local-guard-checks.sh" --pre-push "$remote_name" <"$refs" || status=1
+    fi ;;
+esac
+exit "$status"

@@ -2,6 +2,9 @@
 name: brainstorm
 description: Compare approaches to best-in-class prior art, merge existing work, verify cruft removal, and recommend the most durable design before PRD work.
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Task, Bash(hq core work-mesh-bind-trusted:*), Bash(bash core/scripts/work-mesh-project-registration-offer.sh:*), Bash(hq core register-project:*), Bash, AskUserQuestion, WebSearch, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Brainstorm - Structured Exploration
@@ -19,7 +22,7 @@ These shape every step below. When two steps pull in different directions, these
 1. **Best long-term solution wins, not least effort.** Coding agents make code nearly free to write, so code volume and build effort are not costs to minimise. Pick the solution that is the most durable, flexible, resilient, scalable, cost-efficient to run (infrastructure spend), mature, and modern. The real costs are runtime spend, operational burden, fragility, and lock-in. Elegance still matters: prefer one well-designed system that merges or replaces several existing ones, because fewer systems are more resilient and cheaper to run. Judge approaches by what exists and runs after the change, not by how much code it takes.
 2. **Find what already exists before proposing anything new.** Fast AI work produces duplicates: two skills, workers, scripts, or repos that do the same job. Step 2 sweeps for them. Every brainstorm states what it reuses, what it merges, and what it retires.
 3. **Remove cruft as part of the solution.** Out-of-date or superseded material found during the sweep goes into the recommendation as a verified removal plan. The brainstorm verifies each removal (evidence plus user confirmation); the PRD carries it out. The brainstorm itself deletes nothing.
-4. **Deeper, not bigger** (adapted from [be-ambitious](https://github.com/DannyMac180/skills/blob/main/be-ambitious/SKILL.md)). Keep the user's goal fixed, and raise the standard for that outcome: what an expert in the field would do that was not asked for, the rawest primary sources, named methods and tools, and an external check with a stated pass condition. Drop side quests and extra deliverables that do not serve the goal. The solution design itself is unbounded (Principle 7).
+4. **Deeper, not bigger — and think bigger by default** (adapted from `/be-delusional` and [be-ambitious](https://github.com/DannyMac180/skills/blob/main/be-ambitious/SKILL.md)). Keep the user's real goal fixed and refuse the tame ceiling. Push the same axis by an order of magnitude across any domain (business, GTM, ops, product, research, or code) using concrete levers: jump to the real outcome over polishing an artifact, replace the whole process or tool instead of automating today's steps, nail one example to a high bar then sweep the full surface into a repeatable skill, or force primary-source proof and counterexamples. Drop side quests and extra deliverables that do not serve the goal. Pair every big swing with a hard invariant (what cannot degrade), an objective falsifiable proof bar (concrete numbers or universal scope — never vague hype), and an honest floor (the evidence that proves the real ceiling if 10x hits a wall). The solution design itself is unbounded (Principle 7).
 5. **Assume agent velocity.** A `/run-project` loop typically finishes in 1 to 3 hours what a human team once planned in months. Never shrink scope, defer the clean solution, or pick a hack because the full version "sounds long". Effort fields still use scope/risk sizing and session counts (policy `ai-velocity-time-sense`), never calendar estimates.
 6. **Fresh, authoritative research.** Web research prefers primary sources (official docs, changelogs, release notes, maintainer repos, standards) published in the last 60 days. Training-data knowledge of tools, models, APIs, and pricing is treated as a hypothesis until a fresh source confirms it.
 7. **Study the best, then go past them.** Research how the most advanced companies solve this problem for quality, UX, and speed: their engineering blogs, published architectures, open-source code, and shipped products. Use that as the reference bar, not the ceiling. Then design from first principles with no bounds on what is possible, and aim for a solution better than anything that exists. At least one approach is this clean-sheet design.
@@ -151,6 +154,10 @@ Do not ask questions yet. Build context from HQ first.
 **Workers:**
 - Read `core/workers/registry.yaml` — identify workers with skills matching the description
 
+**Feature map (anchored, only if `companies/{co}/feature-map/features/` exists):**
+- Follow the Scan section of `.claude/skills/_shared/feature-map.md`: search the feature records for existing and overlapping features and list id, name and status for each hit (for a retired record, what it was merged into). Give each hit a verdict in the sweep below
+- No such folder: skip, and leave the feature map line out of the summary below
+
 **Policies (anchored only):**
 - Already loaded in Step 0. Note any constraints that affect approach selection
 
@@ -195,6 +202,7 @@ Present compact summary:
 ```
 Research complete:
 - Related projects: {list or "none found"}
+- Feature map: {id | name | status per hit, or "none matching"; line omitted when the company has no feature map}
 - Relevant workers: {list}
 - Existing code/skills/infra: {hits with verdict: reuse / extend / merge / replace}
 - Removal candidates: {count, with one-line evidence each, or "none"}
@@ -560,7 +568,7 @@ The plan phase is the only part of this skill that writes prd.json. It reuses th
 
 1. **Interview.** Run the grilling engine with `question_set: .claude/skills/_shared/questions/prd.md`, `mode: one-at-a-time`, and `known_facts` loaded from the Phase B answers: every `Q-id: answer` line in brainstorm.md whose id exists in the PRD question set, plus answers the PRD set's `prefill:` hints take from brainstorm.md (Context, Recommendation, rejected approaches). Do not re-ask loaded ids as confirmations.
 2. **Generate.** Write `{project_dir}/prd.json` and `{project_dir}/README.md` following `/prd` Step 5 (`.claude/skills/prd/SKILL.md`), including `metadata.interview` from the engine count object. Every item in the brainstorm's **Removal plan** becomes its own story (or acceptance criteria on the story that replaces it), with the removal check as its acceptance test. Carry the **External verification** pass condition into the PRD's acceptance criteria. Run `bash core/scripts/prd-interview-check.sh {project_dir}/prd.json` and show any warning.
-3. **Finalize.** Follow `.claude/skills/_shared/prd-finalize.md` in order as caller `/prd`. Step 5.5 sets brainstorm.md frontmatter to `status: promoted` with `promoted_to: {project_dir}/prd.json`. Step 5.6 sets the board entry to `prd_created`. Step 5.7 syncs the stories onto the Work Mesh project that Step 1.5 already registered (policy `hq-work-mesh-prd-genesis`); do not skip it.
+3. **Finalize.** Follow `.claude/skills/_shared/prd-finalize.md` in order as caller `/prd`. Step 5.5 sets brainstorm.md frontmatter to `status: promoted` with `promoted_to: {project_dir}/prd.json`. Step 5.6 sets the board entry to `prd_created`. Step 5.65 sets `featureIds` on the stories and creates or updates the feature map records, using the Step 2 feature map hits, when the company has a feature map. Step 5.7 syncs the stories onto the Work Mesh project that Step 1.5 already registered (policy `hq-work-mesh-prd-genesis`); do not skip it.
 4. **Deploy once.** Run the project summary deploy that policy `auto-deploy-project-summary-on-brainstorm-prd` requires for a finished PRD (`project-summary {co}/{slug}`). This one deploy covers the brainstorm and the PRD, because Step 6.6 was deferred. Report only this link.
 5. **Confirm.** Print the `/prd` Step 9 summary and stop. Do not start execution.
 

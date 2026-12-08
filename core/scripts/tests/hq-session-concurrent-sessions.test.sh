@@ -29,6 +29,9 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
 command -v jq >/dev/null 2>&1 || { echo "SKIP: jq required"; exit 0; }
 
+. "$(dirname "${BASH_SOURCE[0]}")/lib/session-native-prerequisite.sh"
+session_native_available "$ROOT/core/scripts/lib/hq-cli-floor.sh" "hq-session-concurrent-sessions" || exit 0
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
@@ -42,6 +45,7 @@ cp "$ROOT/core/scripts/resolve-hq-root.sh" "$ROOT/core/scripts/hq-session.sh" \
   "$ROOT/core/scripts/hook-lib.sh" "$FIX/core/scripts/"
 cp -R "$ROOT/core/scripts/lib/." "$FIX/core/scripts/lib/"
 printf 'companies:\n  acme:\n    name: Acme\n' > "$FIX/companies/manifest.yaml"
+printf 'version: 1\n' > "$FIX/core/core.yaml"
 touch "$FIX/companies/acme/settings/.keep"
 HS="$FIX/core/scripts/hq-session.sh"
 SESS="$FIX/workspace/sessions"
@@ -60,10 +64,11 @@ assert_unbound() { local id; for id in "$@"; do [ -z "$(bound "$id")" ] || fail 
 # A shell or hook process: no inherited session ids, isolated root and home.
 clean_env() {
   env -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID \
-    -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID -u HQ_FLEET_SESSION_ID \
+    -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID \
+    -u ANTIGRAVITY_CONVERSATION_ID -u HQ_FLEET_SESSION_ID \
     -u HQ_HOOK_SESSION_ID -u HQ_HOOK_TOOL_NAME -u HQ_HOOK_CWD -u HQ_HOOK_COMMAND \
     -u CURSOR_AGENT -u CURSOR_TRACE_ID \
-    HOME="$TMP/home" HQ_ROOT="$FIX" CLAUDE_PROJECT_DIR="$FIX" HQ_HQ_SESSION_NO_CLI=1 \
+    HOME="$TMP/home" HQ_ROOT="$FIX" CLAUDE_PROJECT_DIR="$FIX" \
     HQ_HOOK_TIMEOUT_SENTRY=0 HQ_HOOK_DEDUPE=0 "$@"
 }
 hs() { # [VAR=val...] -- args ; sets rc, leaves $TMP/out and $TMP/err
@@ -119,7 +124,6 @@ run_hook() { # <env-id> <payload-id>
 ENVIDS="$SESS/.env-ids"
 rm -rf "${SESS:?}/sess-old"  # the stale id's own record need not exist
 run_hook sess-old sess-old   # the conversation that really was sess-old, earlier
-sleep 1
 run_hook sess-old sess-new   # the same environment, now a new conversation
 run_hook sess-c sess-c       # a healthy concurrent session
 [ -f "$ENVIDS/sess-old/sess-new" ] || fail "master-hook did not record the stale alias"
@@ -152,42 +156,25 @@ pass "stale host id: refused with the payload id named; healthy and explicit wri
 # that environment could belong to either, so it is refused.
 seed parent child
 run_hook parent parent
-sleep 1
-touch "$TMP/parent-stamp"
-sleep 1
+cp -R "$SESS/parent" "$TMP/parent-before"
 run_hook parent child
-[ -z "$(find "$SESS/parent" -newer "$TMP/parent-stamp" 2>/dev/null)" ] \
-  || fail "child hook changed the parent's session record: $(find "$SESS/parent" -newer "$TMP/parent-stamp")"
+diff -rq "$TMP/parent-before" "$SESS/parent" || fail "child hook changed the parent's session record"
 [ ! -e "$SESS/parent/env-aliases" ] || fail "child hook wrote into the parent's session record"
 hs CLAUDE_CODE_SESSION_ID=parent -- set company_slug acme
 [ "$rc" -ne 0 ] || fail "ambiguous parent/child environment: write was not refused"
 assert_unbound parent child
-sleep 1
 run_hook parent parent
 hs CLAUDE_CODE_SESSION_ID=parent -- set company_slug acme
 [ "$rc" -eq 0 ] && [ "$(bound parent)" = acme ] || fail "live parent refused after its own hook: $(cat "$TMP/err")"
 assert_unbound child
 pass "inherited id: no write into the parent's record; ambiguous writes refused, the live parent still binds"
 
-# ── 4. CLI forwarding carries the resolved id ────────────────────────────
+# ── 4. Forwarded fleet identity targets its own record ──────────────────────
 seed fleet-1 foreign
 printf 'foreign\n' > "$SESS/.current"
-cat > "$TMP/bin/hq" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$HQ_TEST_CLI_CALLS"
-STUB
-chmod +x "$TMP/bin/hq"
-printf 'hq-session exact-company-directory-match-v1\n' > "$TMP/caps"
-hs PATH="$TMP/bin:$PATH" HQ_HQ_SESSION_NO_CLI=0 HQ_CLI_CAPS_CACHE="$TMP/caps" \
-   HQ_TEST_CLI_CALLS="$TMP/cli-calls" HQ_FLEET_SESSION_ID=fleet-1 -- set company_slug acme
-[ "$rc" -eq 0 ] || fail "cli forward: $(cat "$TMP/err")"
-[ "$(cat "$TMP/cli-calls")" = 'core hq-session --session-id fleet-1 set company_slug acme' ] \
-  || fail "cli forward args: $(cat "$TMP/cli-calls")"
-rm -f "$TMP/cli-calls"
-hs PATH="$TMP/bin:$PATH" HQ_HQ_SESSION_NO_CLI=0 HQ_CLI_CAPS_CACHE="$TMP/caps" \
-   HQ_TEST_CLI_CALLS="$TMP/cli-calls" HQ_SESSION_ID=foreign CLAUDE_CODE_SESSION_ID=fleet-1 -- set company_slug acme
-[ "$rc" -ne 0 ] && [ ! -e "$TMP/cli-calls" ] || fail "cli forward: conflicting ids reached the CLI"
-pass "CLI-hosted copy receives --session-id; conflicts never reach it"
+hs HQ_FLEET_SESSION_ID=fleet-1 -- set company_slug acme
+[ "$rc" -eq 0 ] && [ "$(bound fleet-1)" = acme ] || fail "fleet write: $(cat "$TMP/err")"
+assert_unbound foreign
 
 # ── 5. Successful write names its target ─────────────────────────────────
 seed sess-e

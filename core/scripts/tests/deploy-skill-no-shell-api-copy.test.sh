@@ -41,9 +41,9 @@ grep -Fq 'APPS_JSON=$(hq_deploy list "${HQ_SCOPE_ARGS[@]}" --json) || exit 1' "$
   && pass "the app list comes from hq deploy list and stops on failure" \
   || fail "APPS_JSON is not built from hq deploy list with a fail-closed exit"
 
-grep -Fq 'hq_cli_floor_check deploy 5.345.246' "$SKILL" \
+grep -Fq 'bash core/scripts/hq-cli-floor-check.sh deploy 5.345.311' "$SKILL" \
   && pass "Phase C checks the hq-cli version floor" \
-  || fail "SKILL.md has no hq-cli 5.345.246 floor check"
+  || fail "SKILL.md has no hq-cli 5.345.311 floor check"
 
 if [ "$FAILS" -eq 0 ]; then
   echo "ALL PASS: deploy-skill-no-shell-api-copy"

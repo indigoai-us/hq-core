@@ -2,6 +2,9 @@
 name: wayfinder
 description: "Plan work too big and foggy for one session as a map of investigation tickets resolved one per session."
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Agent, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Wayfinder

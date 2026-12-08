@@ -439,4 +439,69 @@ assert_equal "$(sed -n '3p' "$symlink_args")" "$expected_symlink_root" "live for
 bash "$symlink_logical_root/core/scripts/live-project-fallback.sh"
 assert_equal "$(sed -n '3p' "$symlink_args")" "$expected_symlink_root" "live-project forwarder preserves logical symlink root"
 
-printf 'PASS: hq-cli-floor (reader, SemVer, package metadata fast path, fallback, checker floor)\n'
+# core/scripts/hq-cli-floor-check.sh: the form skills run so the credential
+# guard never reads the library as session-shell code. It checks the floor in
+# its own bash process, reads requiresHqCli with --required, and refuses to
+# run under a shell other than bash or when sourced.
+FLOOR_CHECK="$ROOT/core/scripts/hq-cli-floor-check.sh"
+direct_root="$TMP/direct-cli"
+make_cli "$direct_root"
+run_floor_check() {
+  FLOOR_OUTPUT=""
+  FLOOR_RC=0
+  FLOOR_OUTPUT="$(PATH="$direct_root/path:/usr/bin:/bin" XDG_CACHE_HOME="$TMP/direct-cache" \
+    bash "$FLOOR_CHECK" "$@" 2>&1)" || FLOOR_RC=$?
+}
+run_floor_check handoff 5.269.0
+assert_equal "$FLOOR_RC" "0" "floor check with a current CLI"
+assert_equal "$FLOOR_OUTPUT" "" "floor check with a current CLI prints nothing"
+run_floor_check handoff 5.270.0
+assert_equal "$FLOOR_RC" "127" "floor check with an old CLI"
+assert_contains "$FLOOR_OUTPUT" 'handoff: this skill needs hq-cli >= 5.270.0 (found 5.269.0)' "floor check old CLI message"
+run_floor_check handoff ">=5.270.0"
+assert_equal "$FLOOR_RC" "127" "floor check accepts a >= floor"
+run_floor_check handoff
+assert_equal "$FLOOR_RC" "64" "floor check without a minimum"
+assert_contains "$FLOOR_OUTPUT" 'usage: bash core/scripts/hq-cli-floor-check.sh' "floor check usage message"
+run_floor_check
+assert_equal "$FLOOR_RC" "64" "floor check without arguments"
+
+# --required reads the root's requiresHqCli, as update-hq needs for a fetched
+# core.yaml placed under a temporary root.
+mkdir -p "$TMP/required-root/core"
+printf 'requiresHqCli: ">=5.300.1"\n' > "$TMP/required-root/core/core.yaml"
+run_floor_check --required "$TMP/required-root"
+assert_equal "$FLOOR_RC" "0" "--required with a floor"
+assert_equal "$FLOOR_OUTPUT" ">=5.300.1" "--required prints the floor"
+printf 'hqVersion: "15.0.0"\n' > "$TMP/required-root/core/core.yaml"
+run_floor_check --required "$TMP/required-root"
+assert_equal "$FLOOR_RC" "1" "--required with no floor"
+printf 'requiresHqCli: ">=5.1.0"\nrequiresHqCli: ">=5.2.0"\n' > "$TMP/required-root/core/core.yaml"
+run_floor_check --required "$TMP/required-root"
+assert_equal "$FLOOR_RC" "2" "--required with a duplicated floor"
+run_floor_check --required
+assert_equal "$FLOOR_RC" "64" "--required without a root"
+
+# Another shell must not pass silently: zsh gets a usage error and exit 64,
+# even when the CLI is older than the floor.
+if command -v zsh >/dev/null 2>&1; then
+  zsh_rc=0
+  zsh_out="$(PATH="$direct_root/path:/usr/bin:/bin" zsh "$FLOOR_CHECK" handoff 99.0.0 2>&1)" || zsh_rc=$?
+  assert_equal "$zsh_rc" "64" "floor check under zsh"
+  assert_contains "$zsh_out" 'run with bash' "floor check under zsh message"
+fi
+sourced_rc=0
+sourced_out="$(bash -c '. "$1" handoff 1.0.0; printf "rc=%s" "$?"' _ "$FLOOR_CHECK" 2>&1)" || sourced_rc=$?
+assert_equal "$sourced_rc" "0" "sourcing the floor check returns to the caller"
+assert_contains "$sourced_out" 'do not source it' "sourced floor check message"
+assert_contains "$sourced_out" 'rc=64' "sourced floor check status"
+
+# No shipped skill sources the floor library into the session shell.
+for skill_file in "$ROOT"/.claude/skills/*/SKILL.md; do
+  if grep -q 'source core/scripts/lib/hq-cli-floor.sh' "$skill_file"; then
+    fail "${skill_file#"$ROOT"/} sources the floor library; run bash core/scripts/hq-cli-floor-check.sh"
+  fi
+done
+assert_contains "$(cat "$ROOT/.claude/skills/handoff/SKILL.md")" 'bash core/scripts/hq-cli-floor-check.sh handoff ' "handoff runs the floor check script"
+
+printf 'PASS: hq-cli-floor (reader, SemVer, package metadata fast path, fallback, checker floor, floor-check script)\n'

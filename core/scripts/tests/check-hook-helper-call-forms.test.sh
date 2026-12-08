@@ -25,13 +25,12 @@ cat > "$FIX/.claude/settings.json" <<'JSON'
 JSON
 cat > "$FIX/.claude/hooks/hook-registry.json" <<'JSON'
 {"entries":[
-  {"script":".claude/hooks/inject-policy-on-trigger.sh"},
-  {"script":".claude/hooks/session-title.sh"}
+  {"script":".claude/hooks/inject-policy-on-trigger.sh"}
 ]}
 JSON
 
 for helper in \
-  derive-trigger-facts eval-trigger session-title session-title-config \
+  derive-trigger-facts eval-trigger \
   session-project session-journal share-suggestion-state repo-run-registry \
   detect-stale-review-base register-project migrate-policy-triggers work-mesh-live-rebind; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$FIX/core/scripts/$helper.sh"
@@ -108,27 +107,27 @@ fi
 if should_run guard-floor; then
   printf '#!/usr/bin/env bash\nexit 0\n' > "$FIX/core/scripts/derive-trigger-facts.sh"
   chmod +x "$FIX/core/scripts/derive-trigger-facts.sh"
-  cat > "$FIX/core/scripts/session-title-config.sh" <<'FLOOR'
+  cat > "$FIX/core/scripts/eval-trigger.sh" <<'FLOOR'
 #!/usr/bin/env bash
 . "$(dirname "${BASH_SOURCE[0]}")/lib/hq-cli-floor.sh"
-hq_cli_floor_check "session-title-config.sh" "5.78.0"
+hq_cli_floor_check "eval-trigger.sh" "5.78.0"
 FLOOR
-  chmod +x "$FIX/core/scripts/session-title-config.sh"
+  chmod +x "$FIX/core/scripts/eval-trigger.sh"
   result="$(run_check 1.0.0)"
   rc="${result%%$'\n'*}"
   output="${result#*$'\n'}"
   [ "$rc" = 0 ] || fail "a guard-only helper's CLI floor should not affect the checker: $output"
-  [[ "$output" != *'session-title-config.sh'* ]] || fail "a guard-only helper's CLI floor was reported: $output"
+  [[ "$output" != *'eval-trigger.sh'* ]] || fail "a guard-only helper's CLI floor was reported: $output"
   pass "guard-only call does not check executable mode or CLI floor"
 fi
 
 if should_run guard-missing; then
-  rm "$FIX/core/scripts/session-title-config.sh"
+  rm "$FIX/core/scripts/eval-trigger.sh"
   result="$(run_check 99.0.0)"
   rc="${result%%$'\n'*}"
   output="${result#*$'\n'}"
   [ "$rc" = 2 ] || fail "a missing guard-only helper should fail the checker: $output"
-  [[ "$output" == *'hook .claude/hooks/session-title.sh cannot run helper core/scripts/session-title-config.sh because it is missing'* ]] \
+  [[ "$output" == *'hook .claude/hooks/inject-policy-on-trigger.sh cannot run helper core/scripts/eval-trigger.sh because it is missing'* ]] \
     || fail "the missing guard-only helper was not attributed to its hook: $output"
   pass "guard-only call still reports a missing file"
 fi

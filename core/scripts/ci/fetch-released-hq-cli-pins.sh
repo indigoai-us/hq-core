@@ -13,8 +13,8 @@
 #
 # The script resolves the registry's `latest` tag, refuses a prerelease,
 # downloads the hq-cli tarball and the engine tarball of each platform in
-# PLATFORMS at the same version, checks each against the registry's sha512
-# integrity, and writes into --out:
+# PLATFORMS at the exact versions declared in the CLI's optionalDependencies.
+# It checks each tarball against the registry's sha512 integrity and writes into --out:
 #
 #   version     the hq-cli version read
 #   hashes      every SHA-256 named in those files, one per line, sorted (the
@@ -142,7 +142,8 @@ if [ -z "$VERSION" ]; then
 fi
 [[ "$VERSION" =~ $STABLE_RE ]] || fail "$SCOPE/$CLI_PACKAGE@$VERSION is not a stable version"
 
-fetch_package "$CLI_PACKAGE" "$VERSION" "$work/cli" package/dist/lib/hook-engine
+fetch_package "$CLI_PACKAGE" "$VERSION" "$work/cli" package/package.json package/dist/lib/hook-engine
+cli_manifest="$work/cli/package/package.json"
 engine_dir="$work/cli/package/dist/lib/hook-engine"
 [ -d "$engine_dir" ] && [ ! -L "$engine_dir" ] || fail "$SCOPE/$CLI_PACKAGE@$VERSION has no dist/lib/hook-engine directory"
 for f in coverage.js adapter-core-pin.js native-stop-compatibility.json; do
@@ -181,14 +182,21 @@ collect_hashes "$engine_dir/coverage.js" "$engine_dir/adapter-core-pin.js" "$eng
 find "$engine_dir" -type f \( -name '*.js' -o -name '*.json' \) -print0 \
   | xargs -0 cat | hex_windows | grep -vxF "$EMPTY_SHA256" >> "$work/hashes" || true
 
+engines=()
 for platform in "${PLATFORMS[@]}"; do
-  fetch_package "hq-hook-$platform" "$VERSION" "$work/engine-$platform" package/bin
+  engine_package="$SCOPE/hq-hook-$platform"
+  engine_version="$(jq -er --arg name "$engine_package" '.optionalDependencies[$name] | strings' "$cli_manifest")" \
+    || fail "$SCOPE/$CLI_PACKAGE@$VERSION does not declare $engine_package in optionalDependencies"
+  [[ "$engine_version" =~ $STABLE_RE ]] \
+    || fail "$SCOPE/$CLI_PACKAGE@$VERSION does not declare an exact stable version for $engine_package"
+  engines+=("$platform@$engine_version")
+  fetch_package "hq-hook-$platform" "$engine_version" "$work/engine-$platform" package/bin
   # Linux ships bin/hq-hook; macOS ships it inside bin/hq-hook.app.
   if [ -n "$(find "$work/engine-$platform" ! -type f ! -type d -print -quit)" ]; then
-    fail "$SCOPE/hq-hook-$platform@$VERSION holds something other than regular files and directories"
+    fail "$engine_package@$engine_version holds something other than regular files and directories"
   fi
   bin="$(find "$work/engine-$platform/package/bin" -type f -name hq-hook 2>/dev/null | head -1)"
-  [ -n "$bin" ] || fail "$SCOPE/hq-hook-$platform@$VERSION has no hq-hook binary under bin/"
+  [ -n "$bin" ] || fail "$engine_package@$engine_version has no hq-hook binary under bin/"
   collect_hashes "$bin"
 done
 
@@ -224,4 +232,4 @@ find "$engine_dir" -type f \( -name '*.js' -o -name '*.json' \) -print0 \
 printf '%s\n' "$VERSION" > "$OUT/version"
 printf 'released hq-cli %s: %s pinned hashes, %s named paths, %s accepted missing (engines: %s)\n' \
   "$VERSION" "$(wc -l < "$OUT/hashes" | tr -d ' ')" "$(wc -l < "$OUT/paths" | tr -d ' ')" \
-  "$(wc -l < "$OUT/missing-allowed" | tr -d ' ')" "${PLATFORMS[*]}"
+  "$(wc -l < "$OUT/missing-allowed" | tr -d ' ')" "${engines[*]}"

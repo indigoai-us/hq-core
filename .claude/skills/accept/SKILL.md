@@ -2,6 +2,10 @@
 name: accept
 description: Accept HQ membership invites from a magic link or raw token.
 allowed-tools: Bash, Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /accept — Accept a Membership Invite

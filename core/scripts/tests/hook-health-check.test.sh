@@ -254,7 +254,7 @@ make_healthy_root "$MONITOR_MISS"
 mkdir -p "$MONITOR_MISS/.claude/hooks"
 : >"$MONITOR_MISS/.claude/hooks/hq-monitor-session-hook.sh"
 out="$(run_expect 2 "$MONITOR_MISS")"
-assert_contains "$out" 'Stop is missing the hq-monitor-session-hook.sh wait command' \
+assert_contains "$out" 'Stop is missing the monitor wait command' \
   || fail "missing Stop waiter was not reported: $out"
 assert_contains "$out" 'restore-hook-settings.sh' \
   || fail "missing Stop waiter did not name the healer: $out"
@@ -267,6 +267,16 @@ cat >"$MONITOR_OK/.claude/settings.json" <<'JSON'
 JSON
 out="$(run_expect 0 "$MONITOR_OK")"
 assert_contains "$out" 'HQ hook health: PASS' || fail "Stop waiter present should pass: $out"
+# hq reindex rewrites the shell waiter to the native command (feedback_b73ff9a0).
+MONITOR_NATIVE="$TMP/monitor-native"
+make_healthy_root "$MONITOR_NATIVE"
+mkdir -p "$MONITOR_NATIVE/.claude/hooks"
+: >"$MONITOR_NATIVE/.claude/hooks/hq-monitor-session-hook.sh"
+cat >"$MONITOR_NATIVE/.claude/settings.json" <<'JSON'
+{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo session-start"}]}],"PreToolUse":[{"hooks":[{"type":"command","command":"echo pre-tool"}]}],"Stop":[{"hooks":[{"type":"command","command":"hq monitor wait --provider claude","asyncRewake":true,"timeout":86400}]}]}}
+JSON
+out="$(run_expect 0 "$MONITOR_NATIVE")"
+assert_contains "$out" 'HQ hook health: PASS' || fail "native hq monitor wait Stop waiter should pass: $out"
 pass "missing Stop waiter fails only when the monitor script ships"
 
 echo "[1g] registry-duplicate jq compiles without the jq 1.6 reserved word \$label"

@@ -4,9 +4,9 @@ title: Natural Language Mode — infer intent, auto-route to the right HQ skill,
 when: skill || command || how
 on: [SessionStart]
 enforcement: soft
-version: 1
+version: 2
 created: 2026-05-22
-updated: 2026-05-22
+updated: 2026-12-04
 source: user-request
 tags: [routing, intent, ux, delight, skills, orchestration]
 public: true
@@ -32,7 +32,7 @@ The goal is delight without losing power: everything just works, and the full de
 
 **Before executing any company / project / repo-scoped work, the session MUST be anchored on that company.** This is non-negotiable — it is the "core power" that delight must not erase: company-scoped policy enforcement and credential isolation.
 
-Why this needs explicit handling: the SessionStart trigger hook (`inject-policy-on-trigger.sh`) injects global on:[SessionStart] policies, while company-scoped policies, manifest infra, and handoff state come from the session's locked company set or the explicit cwd/override rules. When work spans companies, add each intended company with `core/scripts/hq-session.sh add company <slug>` before reading its context. Work outside that set remains forbidden, and data or credentials must not be transferred between locked companies without the user's request.
+Why this needs explicit handling: the SessionStart trigger hook (`inject-policy-on-trigger.sh`) injects global on:[SessionStart] policies, while company-scoped policies, manifest infra, and handoff state come from the session's locked company set or the explicit cwd/override rules. When work spans companies, add each intended company with `core/scripts/hq-session.sh add company <slug>` to load its context. Cross-company work by a member operator gets a one-line warning and one confirmation per company pair (`hq-cross-company-warn-and-confirm`), and data or credentials are not transferred between companies without the user's request.
 
 So when intent resolves to company/project/repo work, **silently anchor first** (no menu, no banner — this is `/startwork`'s context-gathering minus the interactive surface):
 

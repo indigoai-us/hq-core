@@ -66,4 +66,19 @@ case "$OUTPUT" in
   *) fail "guard failure did not identify the still-present worktree script: $OUTPUT" ;;
 esac
 
+# A retirement row in core/functions.yaml (matching id + state: "removed") is allowed,
+# while a live entry in core/functions.yaml must still fail.
+rm -f "$FIXTURE/core/scripts/retired-untracked.sh"
+git -C "$FIXTURE" rm -q -f core/scripts/retired-example.sh
+printf '%s\n' 'core/scripts/retired-example.sh' > "$FIXTURE/core/scripts/deleted-script-paths.txt"
+printf '%s\n' 'functions:' '  - {"id": "core/scripts/retired-example.sh", "state": "removed"}' > "$FIXTURE/core/functions.yaml"
+git -C "$FIXTURE" add core/scripts/deleted-script-paths.txt core/functions.yaml
+bash "$CHECKER" --root "$FIXTURE" || fail 'retirement row in core/functions.yaml was rejected'
+
+printf '%s\n' 'functions:' '  - {"id": "core/scripts/retired-example.sh", "state": "live"}' > "$FIXTURE/core/functions.yaml"
+git -C "$FIXTURE" add core/functions.yaml
+if OUTPUT="$(bash "$CHECKER" --root "$FIXTURE" 2>&1)"; then
+  fail 'live entry in core/functions.yaml for a deleted script unexpectedly passed'
+fi
+
 printf 'PASS: deleted-script reference guard catches callers and still-present scripts\n'

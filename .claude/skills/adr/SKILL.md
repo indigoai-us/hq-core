@@ -2,6 +2,9 @@
 name: adr
 description: Capture qualifying architecture decisions as ADRs in the right HQ or repo location.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # ADR

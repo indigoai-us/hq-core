@@ -1,7 +1,11 @@
 ---
 name: update-hq
 description: Upgrade HQ from the latest hq-core release.
-allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(bash core/scripts/restore-hook-settings.sh:*), Bash(bash core/scripts/remove-stray-gate-hooks.sh:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(bash core/scripts/update-hq-install-offer.sh:*), Bash(bash core/scripts/normalize-eol-lf.sh:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), AskUserQuestion
+allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(bash core/scripts/restore-hook-settings.sh:*), Bash(bash core/scripts/remove-stray-gate-hooks.sh:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(bash core/scripts/update-hq-install-offer.sh:*), Bash(bash core/scripts/normalize-eol-lf.sh:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq reindex:*), Bash(hq-hook antigravity-catalog:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /update-hq — HQ Upgrade
@@ -76,9 +80,11 @@ If the metadata file cannot be read from the planned source and ref, stop and
 report that failure; do not apply the release.
 
 If the file declares `requiresHqCli`, compare the installed CLI with that floor
-using `core/scripts/lib/hq-cli-floor.sh`. If the floor is malformed, stop and
+using `core/scripts/hq-cli-floor-check.sh`. If the floor is malformed, stop and
 report its value. The reader accepts an HQ root, so place the fetched file under
-a temporary `core/core.yaml` and call `hq_cli_floor_required` on that root. If
+a temporary `core/core.yaml` and run
+`bash core/scripts/hq-cli-floor-check.sh --required <that root>` as its own
+command (exit 1: no floor declared; exit 2: the key is duplicated). If
 the CLI is older, include the required CLI upgrade in the plan. Do not install
 it before the user confirms the applying run.
 
@@ -96,7 +102,10 @@ confirmation and before rescue:
 npm install -g @indigoai-us/hq-cli@latest
 ```
 
-Then check the installed version again with `hq_cli_floor_check`. If the
+Then check the installed version again by running
+`bash core/scripts/hq-cli-floor-check.sh update-hq '<requiresHqCli value>'`
+as its own command (do not `source` the library into the session shell;
+the credential guard refuses that). If the
 install fails or the CLI still misses the floor, stop without applying the
 scaffold release and show the upgrade command. Do not run rescue until the floor
 check passes.
@@ -119,8 +128,8 @@ HQ_ROOT={hq-root} hq core migrate-policy-triggers
 
 Run this for stable and staging updates before the hook health check. If it fails,
 report the failure and stop; do not claim the update completed. This idempotent
-migration also runs at SessionStart through the hash-gated
-`migrate-policy-triggers-if-changed.sh` hook, which covers policies that arrive by
+migration also runs at SessionStart through the hash-gated native
+`migrate-policy-triggers` hook, which covers policies that arrive by
 `/hq-sync`, a CLI update or a hand edit.
 
 `hq rescue` preserves user drift and replaces release-owned paths. Its settings
@@ -269,9 +278,13 @@ enforcement or terminal Claude Code for work that requires a mechanical block.
 
 Then relay rescue's summary in plain language: what was updated, what kept
 local edits, hook-health status, and anything that needs manual follow-up.
-Refresh the search index so new/renamed content is findable:
+Refresh the search index and the capability-filtered Antigravity skill catalog
+so new/renamed content is findable and `.agents/skills/` stays within budget
+(`hq reindex` runs native Rust `hq-hook antigravity-catalog` automatically):
 
 ```bash
+hq reindex
+# Or directly: hq-hook antigravity-catalog --root {hq-root}
 qmd update 2>/dev/null || true
 ```
 

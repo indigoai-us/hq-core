@@ -27,8 +27,7 @@ const PLACEHOLDER_PATTERN = /\{([A-Za-z][A-Za-z0-9_]*)\}/g;
 // committed template files.
 export const STRUCTURAL_DEFAULTS = Object.freeze({
   'workspace/.gitignore':
-    '# HQ workspace mirror — sessions are gitignored, index.jsonl is committed\nsessions/*\n!sessions/.gitkeep\n',
-  'workspace/index.jsonl': '',
+    '# HQ workspace mirror — sessions are gitignored\nsessions/*\n!sessions/.gitkeep\n',
 });
 
 export function structuralDefault(relativePath) {

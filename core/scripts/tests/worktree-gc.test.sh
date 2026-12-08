@@ -11,6 +11,11 @@ set -euo pipefail
 SRC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # .../core
 GC="$SRC_ROOT/scripts/worktree-gc.sh"
 
+# worktree-gc.sh forwards to `hq core worktree-gc` (hq-cli 5.345.312+).
+floor_rc=0
+bash "$SRC_ROOT/scripts/hq-cli-floor-check.sh" worktree-gc.test.sh 5.345.312 script >/dev/null 2>&1 || floor_rc=$?
+[ "$floor_rc" -ne 127 ] || { echo "SKIP: needs hq-cli 5.345.312 or later on PATH (worktree-gc runs in the CLI)"; exit 0; }
+
 TMP=$(mktemp -d)
 LIVE_PID=""
 trap '[[ -n "$LIVE_PID" ]] && kill "$LIVE_PID" 2>/dev/null; rm -rf "$TMP"' EXIT
@@ -196,10 +201,12 @@ chmod +x "$TMP/crlf-bin/jq"
 CRLF_JQ_READ_MARKER="$TMP/crlf-jq-read"
 crlf_output="$(PATH="$TMP/crlf-bin:$PATH" REAL_JQ="$REAL_JQ" CRLF_JQ_READ_MARKER="$CRLF_JQ_READ_MARKER" HQ_ROOT="$HQ" bash "$GC" --dry-run 2>&1)" \
   || fail "worktree-gc failed with CRLF jq timestamp output: $crlf_output"
-[[ -f "$CRLF_JQ_READ_MARKER" ]] || fail "worktree-gc did not read a stamped epoch under the CRLF jq stub"
+# The stamp is read in hq-cli now, which does not run jq, so the stub's read
+# marker is no longer expected. The classification must still hold with a
+# CRLF-emitting jq first on PATH.
 printf '%s\n' "$crlf_output" | grep >/dev/null -F "[too-recent] $(phys "$WT_H")" \
   || fail "CRLF jq timestamp changed the too-recent classification for $WT_H: $crlf_output"
-echo "PASS: worktree-gc normalizes CRLF jq epoch values before arithmetic"
+echo "PASS: worktree-gc keeps the too-recent classification with a CRLF-emitting jq on PATH"
 
 # ---- apply: only safe ones go ----
 run_gc --apply >/dev/null 2>&1 || fail "apply exited non-zero"

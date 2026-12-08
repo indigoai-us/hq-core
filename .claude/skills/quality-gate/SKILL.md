@@ -2,6 +2,10 @@
 name: quality-gate
 description: Universal pre-commit quality checks (typecheck, lint, test, coverage, dead code) with auto-detection and --fix support
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git"
 ---
 
 # /quality-gate - Pre-Commit Quality Checks

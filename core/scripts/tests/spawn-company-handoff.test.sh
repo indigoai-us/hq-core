@@ -19,14 +19,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  PASS: $*"; }
 
 mkdir -p "$TMP/core/scripts/lib" "$TMP/companies/acme" "$TMP/companies/globex" "$TMP/workspace/sessions" "$TMP/bin" "$TMP/transcripts"
-cp "$ROOT/core/scripts/hq-session.sh" "$TMP/core/scripts/"
+# Use the pinned legacy writer for the handoff's temporary session state.
+cp "$ROOT/core/scripts/tests/fixtures/spawn-company-handoff/hq-session.sh.txt" "$TMP/core/scripts/hq-session.sh"
 cp "$ROOT/core/scripts/spawn-company-handoff.sh" "$TMP/core/scripts/"
 cp "$ROOT"/core/scripts/lib/*.sh "$TMP/core/scripts/lib/"
 if [ -n "${HQ_SPAWN_HANDOFF_STUB:-}" ]; then
   printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/core/scripts/spawn-company-handoff.sh"
 fi
 printf 'companies:\n  acme:\n    name: Acme\n  globex:\n    name: Globex\n' > "$TMP/companies/manifest.yaml"
-# No usable hq CLI in the fixture: hq-session uses its local implementation.
+# Keep the test on the fixture-owned shell writer and out of the host CLI.
 printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/bin/hq"; chmod +x "$TMP/bin/hq"
 export PATH="$TMP/bin:$PATH" HQ_ROOT="$TMP"
 unset HQ_SPAWN_COMPANY HQ_SPAWN_COMPANIES HQ_PARENT_SESSION_ID HQ_SESSION_ID CLAUDE_CODE_SESSION_ID || true

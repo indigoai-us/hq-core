@@ -121,9 +121,55 @@ if grep -q 'changeset' "$HQ_LOG"; then bad "fetched a changeset sidecar"; else o
 out="$(HQ_RESUMEWORK_COMPANY=acme run T-20261001-100000-local-one)"
 [ ! -s "$HQ_LOG" ] && ok "no vault call when found locally" || bad "unneeded vault call: $(cat "$HQ_LOG")"
 out="$(HQ_RESUMEWORK_COMPANY= run nothing-here)"
-[ ! -s "$HQ_LOG" ] && [ "$(jq -r '.vault.searched' <<<"$out")" = false ] && ok "no vault call without a bound company" || bad "unbound vault: $out"
+# Without a bound company no company vault is touched; only the personal
+# cloud copy is asked (step 4), and its failure leaves the result empty.
+if grep -q '^files ' "$HQ_LOG"; then bad "company vault called without a bound company: $(cat "$HQ_LOG")"; else ok "no company vault call without a bound company"; fi
+[ "$(cat "$HQ_LOG")" = "storage threads fetch nothing-here --json" ] && ok "only the personal cloud copy is asked" || bad "unbound calls: $(cat "$HQ_LOG")"
+[ "$(jq -r '.matches | length' <<<"$out")" = 0 ] && [ -n "$(jq -r '.vault.error // empty' <<<"$out")" ] && ok "failed cloud fetch is reported, no match" || bad "unbound result: $out"
+: > "$HQ_LOG"
 out="$(HQ_RESUMEWORK_COMPANY=acme run nothing-here --no-vault)"
 [ ! -s "$HQ_LOG" ] && ok "--no-vault honoured" || bad "--no-vault ignored"
+
+echo "[6b] personal cloud copy: hq storage threads fetch"
+cat > "$TMP/bin/hq" <<'HQ'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HQ_LOG"
+if [ "$1 $2 $3" = "storage threads fetch" ]; then
+  case "$4" in
+    cold-one)
+      rel="workspace/threads/archive/2026-03/T-20260310-090000-cold-one.json"
+      mkdir -p "$HQ_ROOT/$(dirname "$rel")"
+      printf '{"thread_id":"T-20260310-090000-cold-one","created_at":"2026-03-10T09:00:00Z","session_id":"s-cold","metadata":{"title":"Cold one"},"next_steps":[]}' > "$HQ_ROOT/$rel"
+      printf '{"path":"%s/%s","key":".hq-offload/threads/2026-03/T-20260310-090000-cold-one.json","sha256":"x"}\n' "$HQ_ROOT" "$rel"
+      exit 0 ;;
+    escape-one)
+      printf '{"path":"../../etc/T-x.json"}\n'
+      exit 0 ;;
+    dotdot-one)
+      printf '{"path":"workspace/threads/archive/2026-03/../../../T-x.json"}\n'
+      exit 0 ;;
+  esac
+  echo "no thread matches $4" >&2
+  exit 1
+fi
+exit 1
+HQ
+chmod +x "$TMP/bin/hq"
+: > "$HQ_LOG"
+out="$(HQ_RESUMEWORK_COMPANY= run cold-one)"
+[ "$(jq -r '.matches[0].thread_id // empty' <<<"$out")" = T-20260310-090000-cold-one ] && ok "cloud thread fetched and resolved" || bad "cloud: $out"
+[ "$(jq -r '.matches[0].source' <<<"$out")" = cloud ] && ok "source cloud" || bad "cloud source: $out"
+[ "$(jq -r '.vault.fetched[0]' <<<"$out")" = workspace/threads/archive/2026-03/T-20260310-090000-cold-one.json ] && ok "fetched path reported" || bad "cloud fetched: $out"
+: > "$HQ_LOG"
+out="$(HQ_RESUMEWORK_COMPANY= run cold-one)"
+[ ! -s "$HQ_LOG" ] && [ "$(jq -r '.matches[0].source' <<<"$out")" = archive ] && ok "second resolve is local, no cloud call" || bad "re-resolve: $out / $(cat "$HQ_LOG")"
+out="$(HQ_RESUMEWORK_COMPANY= run escape-one)"
+[ "$(jq -r '.matches | length' <<<"$out")" = 0 ] && ok "path outside the archive is refused" || bad "escape: $out"
+out="$(HQ_RESUMEWORK_COMPANY= run dotdot-one)"
+[ "$(jq -r '.matches | length' <<<"$out")" = 0 ] && ok "dot-dot path under the archive is refused" || bad "dotdot: $out"
+: > "$HQ_LOG"
+out="$(HQ_RESUMEWORK_COMPANY= run T-)"
+[ ! -s "$HQ_LOG" ] && ok "bare T- never asks the cloud" || bad "bare T-: $(cat "$HQ_LOG")"
 
 echo "[7] bad input"
 rc=0; run '../../etc/passwd;x' >/dev/null 2>&1 || rc=$?

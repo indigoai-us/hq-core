@@ -2,6 +2,10 @@
 name: hq-heal
 description: Triage and repair HQ session errors such as hook crashes, sync conflicts, or MCP failures.
 allowed-tools: Read, Write, Edit, Bash, Bash(hq core git-pack-extension-check:*), Bash(bash core/scripts/git-icon-file-check.sh:*), Bash(bash core/scripts/hq-root-git-reinit.sh:*), Glob, Grep, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Heal — Session Error Triage
@@ -267,7 +271,7 @@ If the probe is clean but the index still reports a stale cached tree, `git read
 Worth surfacing to the user: git never writes an extensionless `pack-*` file, so if one exists, something outside git renamed it. On macOS that usually means a folder-level sync or backup agent walking the tree — the same class of tool that scatters `Icon\r` files. Ask whether the HQ root sits inside iCloud Drive, Dropbox, or a backup target, since the repair will not hold if the cause is still running.
 
 #### `git-root`
-Read first 30 lines of `.claude/hooks/block-hq-root-git-mutation.sh` to surface the rule. Show the user the correct invocation form: `git -C /abs/path <cmd>` or `( cd /abs/path && git <cmd> )` or `gh ... -R owner/repo`. For sanctioned HQ-internal git work, surface `HQ_ALLOW_HQ_ROOT_GIT=1 git ...`. No file mutations.
+Surface the `block-hq-root-git-mutation` rule (enforced natively by `hq-hook`). Show the user the correct invocation form: `git -C /abs/path <cmd>` or `( cd /abs/path && git <cmd> )` or `gh ... -R owner/repo`. For sanctioned HQ-internal git work, surface `HQ_ALLOW_HQ_ROOT_GIT=1 git ...`. No file mutations.
 
 If the HQ root's `.git` is missing, or the HQ root records nested company or project repos as gitlinks (mode `160000`), never hand-roll `git init && git add -A`: that records every nested repo as a gitlink with no `.gitmodules`. Use the helper instead:
 

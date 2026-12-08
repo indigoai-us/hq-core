@@ -2,6 +2,11 @@
 name: review
 description: "Pre-landing code review of the git diff; critical issues block the PR. Use before a PR or when asked to review changes."
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(bash:*), Bash(bash "$HQ_ROOT/core/scripts/commit-secret-scan.sh:*), Bash(bash "$HQ_ROOT/core/scripts/review-checkout.sh:*), Bash(gh pr checks:*), AskUserQuestion, Task
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI. On Claude Code 2.x and Codex CLI 0.169+, /review collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "git,gh"
+  hq_collisions: "claude:review,codex:review"
 ---
 
 # Pre-Landing Code Review
@@ -33,8 +38,9 @@ per PR head, and do not put review checkouts in `/tmp`. Policy:
 `hq-pr-review-light-local-footprint`.
 
 ```bash
-bash "$HQ_ROOT/core/scripts/review-checkout.sh" prepare --repo OWNER/NAME --pr N
-bash "$HQ_ROOT/core/scripts/review-checkout.sh" affected --repo OWNER/NAME
+# Replace <hq-root> with the literal absolute HQ root path:
+bash <hq-root>/core/scripts/review-checkout.sh prepare --repo OWNER/NAME --pr N
+bash <hq-root>/core/scripts/review-checkout.sh affected --repo OWNER/NAME
 gh pr checks N -R OWNER/NAME
 ```
 
@@ -80,10 +86,11 @@ Scan every file the branch changed for secrets. Run it from any folder inside
 the repo under review:
 
 ```bash
-bash "$HQ_ROOT/core/scripts/commit-secret-scan.sh" pr-check origin/main
+# Replace <hq-root> with the literal absolute HQ root path:
+bash <hq-root>/core/scripts/commit-secret-scan.sh pr-check origin/main
 ```
 
-(`$HQ_ROOT` is the HQ folder; use its absolute path if the variable is unset.)
+(Use the literal absolute path of your HQ root folder for `<hq-root>`.)
 This runs whether or not commit-time scanning is turned on, and catches
 anything committed with the check skipped or from another machine. It is
 offline (`hq scan secrets`, hq CLI 5.345.86+) and prints rule, file and line,

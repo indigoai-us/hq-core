@@ -1,4 +1,4 @@
-# Worktree backend (git or twig)
+# Worktree backend (git, cow or twig)
 
 HQ creates code-repo dev worktrees through one helper,
 `core/scripts/worktree-backend.sh`. These callers use it:
@@ -8,17 +8,19 @@ HQ creates code-repo dev worktrees through one helper,
   and per-story worktrees in `.claude/scripts/run-project.sh`
 - pipeline lanes: `add_worktree` in `core/scripts/pipeline-conductor.sh`
   (plain git on Windows)
+- `/conduct` worker briefs (`.claude/skills/conduct/roles/*.md`) and the
+  `/worktree` skill instructions
+- `hq core worktree` in the hq CLI (and `core/scripts/worktree.sh`, which
+  forwards to it), once the hq-cli release that routes it is installed
 
-`core/scripts/worktree.sh` forwards to `hq core worktree` in the hq CLI, which
-still calls `git worktree add` directly. Routing it through the helper is an
-hq-cli change.
+Agents and scripts should not call `git worktree add` directly for code repos.
 
 ## The setting
 
 ```yaml
 # core/settings/worktrees.yaml (ships with backend: git)
 worktrees:
-  backend: git   # git | twig
+  backend: git   # git | cow | twig
 ```
 
 Resolution order, first match wins:
@@ -45,6 +47,29 @@ Check what is in effect:
 ```bash
 bash core/scripts/worktree-backend.sh backend
 ```
+
+## The cow backend (`hq-hook worktree new`)
+
+`backend: cow` uses HQ's own copy-on-write worktree command, `hq-hook worktree
+new`, built into the hq-hook binary that ships with the hq CLI. It is a fork of
+git-twig 0.3.0 (MIT). No separate install is needed. `backend: twig` means the
+same thing; it only falls through to `git twig` when the installed hq-hook has
+no `worktree` command.
+
+Differences from stock twig:
+
+- Line-ending attributes no longer make a whole repo ineligible. Paths whose
+  checkout bytes equal the blob (`text`, `text=auto`, `eol=lf`, `-text` on
+  macOS and Linux) are cloned. Paths that would change bytes on checkout
+  (`eol=crlf`, filters, `ident`, `working-tree-encoding`) are written by Git
+  after the clone. Stock twig 0.3.0 refused CoW for every main HQ repo for
+  this reason (`twig-ineligible-attributes` in the soak log).
+- A base other than the source HEAD is handled inside the command: it clones
+  HEAD and lets Git write only the files that differ, instead of a separate
+  `git switch` in this script.
+
+The soak log records `backend` as `hq-cow` or `hq-cow+checkout` for CoW
+worktrees, and `fallback` as `cow-<reason>` when the command chose stock Git.
 
 ## What twig does
 

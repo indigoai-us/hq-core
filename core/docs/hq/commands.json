@@ -13,12 +13,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/accept/SKILL.md",
-      "hash": "sha256:94472ae9a1afb37ec31ac60bb496e0fe2bddfc04c76b67049c0140b61f532974",
+      "hash": "sha256:317ccf5999d76c29454f7d4b011c06c98a5ea6e157214707482be98987a5e56a",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "adr",
@@ -30,12 +41,21 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/adr/SKILL.md",
-      "hash": "sha256:fbfe48b809445627569bebbad0c097d01292054b89e1d9c9b6b61eaa662b9a0e",
+      "hash": "sha256:aed70047ec7e82d4feaea9bd709965cdc4650ade551241451ed915a4a47a17a3",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "architect",
@@ -47,16 +67,25 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/architect/SKILL.md",
-      "hash": "sha256:ba2522fdb9937df0bd415b3097177c780441b9f5e76efb5b375d001150b033c9",
+      "hash": "sha256:2e7c63c207d201cd76b236f62435f842dbcb7bc352ac119bf3a034e299b4aded",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "archive-finished",
-      "description": "Hand off and archive every finished child session of this session. Checks each child the session started (report done, every PR merged or closed, no open ask, idle, owner not active), sends the finished ones /handoff-and-archive, logs one line per closed session, and reports the skipped ones with reasons. Use from a conductor or parent session. Triggers: \\\"archive finished sessions\\\", \\\"close the done children\\\", \\\"hand off and archive finished one-offs\\\".",
+      "description": "Hand off and archive finished child sessions of this session, logging closures and skipped reasons. Triggers: \\\"archive finished sessions\\\", \\\"close the done children\\\".",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -64,12 +93,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/archive-finished/SKILL.md",
-      "hash": "sha256:98f0fb5c61664fa5421705e01ca710675451ad83bdb6152f543978ac1cadc003",
+      "hash": "sha256:2478928821d0a962113d6d889d140b720eaa6bc8a5449d1ebff512d366cde6bb",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and gh CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt",
+        "gh-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "ascii-graphic",
@@ -81,12 +119,47 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/ascii-graphic/SKILL.md",
-      "hash": "sha256:0067380d72e08c5b5934bb2d1be2ce8239fcde77cbb41cbcc32b84b993c16387",
+      "hash": "sha256:06f057f5527317b06bf3b15e691ac2032dd4254a9ada1548eeef1872211b0c70",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
+    },
+    {
+      "name": "be-delusional",
+      "description": "Push any goal, workflow, or prompt 10x across GTM, growth, ops, product, research, or code with a hard invariant and objective proof bar.",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/be-delusional",
+      "skillUid": null,
+      "group": "other",
+      "source": ".claude/skills/be-delusional/SKILL.md",
+      "hash": "sha256:bb5c25e6d111918e148452af3f0a2c642aa7e5852921939c0614d5ce27138ae4",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "brainstorm",
@@ -98,12 +171,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/brainstorm/SKILL.md",
-      "hash": "sha256:63cb725cc0c3a1120a8232eba1d8d3f33a461530aa915601c8f62b6548512da0",
+      "hash": "sha256:175182abb3f543564ba17b84a9cc6df6dcd6c876702790829c8ce0a6c5436d1e",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "calibration-report",
@@ -115,12 +197,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/calibration-report/SKILL.md",
-      "hash": "sha256:0361b127d23557fbb562b5590d1b8078355e5c39ff610db7836630258fbc5884",
+      "hash": "sha256:c48a2795a96d02e183057476e0c430ac4b994ad1a63c66cee0697f58367a37d3",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "capacity",
@@ -132,12 +223,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/capacity/SKILL.md",
-      "hash": "sha256:964cb83ee3e030c0a096adfad76716933288e8adb4b4ff09687191b831ef69bc",
+      "hash": "sha256:56128ebf2c2d94d7c3303b7c195477f90425d9537d1c66ab19b5c2c0cf92ba01",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "checkpoint",
@@ -149,12 +251,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/checkpoint/SKILL.md",
-      "hash": "sha256:20bf96ac9c0f797bcd6b80e22a306e9e71ff6957b9b7eba295d0a2071d739cbe",
+      "hash": "sha256:9b1486d41ce41538a294f32a34b74ab3d8bab9b3eb0e13f693b87a604ce101ea",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "clean-worktree",
@@ -166,12 +277,23 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/clean-worktree/SKILL.md",
-      "hash": "sha256:175bbc555c9ab7367610c9900746a1166da46efafcaa9f6212da528bf18a3f6f",
+      "hash": "sha256:f064f9676531540eb7eb8c98f3474aca5c1ee7bf30de946dce4ce76774cf3596",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git"
+      ],
+      "collisions": []
     },
     {
       "name": "cleanup",
@@ -183,12 +305,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/cleanup/SKILL.md",
-      "hash": "sha256:efa66650b6a45114890f3f9e6aa658c543cdabf77dc42bdf2b4e43a3ec081da2",
+      "hash": "sha256:57898e8d2bc86f2102b84542e0f9d71e2eff22eb38a3a04cfa47bc1e564a8480",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "codebase-design",
@@ -200,12 +331,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/codebase-design/SKILL.md",
-      "hash": "sha256:b33c55013f6fc7da22c914fb56b6e019a9d25c17b51f8a1bd99d2a95a25977e7",
+      "hash": "sha256:e6ae8536bcee34f2f1a4f8336f35f06afb09bf5e3fe1066df1600158c35ee84b",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "commit-main",
@@ -217,12 +357,23 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/commit-main/SKILL.md",
-      "hash": "sha256:04083305b59536031cadfa032d62fcf89ee9ad919424133d77c81ac441524993",
+      "hash": "sha256:f6700d04c7cd55fc06bace2cb906270cec103edd8951e3013387a7b06205025f",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git"
+      ],
+      "collisions": []
     },
     {
       "name": "conduct",
@@ -234,16 +385,27 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/conduct/SKILL.md",
-      "hash": "sha256:0637382838223307ec5acf2adb5106c886de1e5357eb169b96c2b5b683de697c",
+      "hash": "sha256:bafe2c50ca61aeb216517bb5bac0db0ca55b584a9f76badddf20bae465aede4c",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "conduct-join",
-      "description": "Join this already-running session to a /conduct session as one of its children, so the conductor can send it instructions and receive its reports. Use when the user says \"/conduct-join <link>\", \"join the conductor\", \"report to the conduct session\", or pastes a link id that starts with \"cl-\". Also handles \"leave\" to detach.",
+      "description": "Join this session to a /conduct session as a child worker so the conductor can send instructions and receive reports. Triggers: '/conduct-join <link>', 'join the conductor', 'cl-...', or 'leave'.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -251,16 +413,27 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/conduct-join/SKILL.md",
-      "hash": "sha256:de5abeefa7774ab96d01c678877998797cd373bfcb2daad39fe1eeaf3e98dcd6",
+      "hash": "sha256:8ce5ead12585f5caa2f7deb717c9e9fb2698a7886b0773104ec6b6ebda5b65e1",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "conduct-runners",
-      "description": "Advanced mode of /conduct: lanes run as runners (detached hq runners CLI processes) with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner, overnight lanes.",
+      "description": "Advanced mode of /conduct: detached hq runners CLI processes with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -268,12 +441,23 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/conduct-runners/SKILL.md",
-      "hash": "sha256:c50cc5466221f89cdad1661c59fd0219119dbc598a3de44ec8f49d8abd57db8b",
+      "hash": "sha256:505104690275eab28fdabbdd9ad95f252df7eafefe4843c9efa49d9390fab9b3",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "convert-codex",
@@ -285,12 +469,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/convert-codex/SKILL.md",
-      "hash": "sha256:8cb89b074672a2bbe0b843c64b92c97967eaafc124db1b06286f842a0e6a7c6d",
+      "hash": "sha256:bf3db0c2d7e6a44a8a33d5670b1ff840110b87d652a86f844ea129158f6195ff",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "create-skill",
@@ -302,16 +495,27 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/create-skill/SKILL.md",
-      "hash": "sha256:83cdd42f746e4e691a8b141639acdb78a13f949add1d7a642c090061b3f5b1e7",
+      "hash": "sha256:e6556d977cc9fcba6776c70dfeedec8f20c2e871f604a5e7e5346223ed918507",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "daily-brief",
-      "description": "Build the user's Daily Brief across personal work and every permitted company. Reads the last brief and the user's brief preferences, sweeps sessions, PRs, CI and DMs (plus synced signals, meeting signals and fleet when a company is bound), writes brief-data.json and brief.json with a launch prompt for every action, and reports status so the desktop app can notify the user. The person's first ready brief adds a welcome edition. Run by the main local bot when the user presses Create brief, or on a schedule.",
+      "description": "Build the Daily Brief across personal work and permitted companies by sweeping sessions, PRs, CI, DMs, signals, and fleet into brief.json. Triggers: 'daily brief', 'create brief', scheduled brief.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -319,16 +523,27 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/daily-brief/SKILL.md",
-      "hash": "sha256:06cfdf6e0ee43be049bdd76dede980c1ca027335ec80fd70dfb1de5d00058417",
+      "hash": "sha256:c1a4affe58b3cef4460fd7ff739f808f2b7597d3d19fbc25c637bb3b2652f993",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "decision-desk",
-      "description": "The owner's decision desk for one /super-conductor link. It opens one picker per queued decision, writes the answer back to the link's decision queue, and does nothing else. Use when the user says \"/decision-desk <link>\", \"open the decision desk\", or \"ask me the conductor's decisions here\".",
+      "description": "Owner decision desk for a /super-conductor link: opens one picker per queued decision and writes answers back. Triggers: '/decision-desk <link>', 'open the decision desk'.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -336,12 +551,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/decision-desk/SKILL.md",
-      "hash": "sha256:3f3f00b34ce3c438185d7c76cc958af89bc14cb0f2e5dcd92b5373ba42441af5",
+      "hash": "sha256:065b712dd52e236c0f17fcd0377d65eefd9ed2af06832e890442542e5cfb2203",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt",
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "decision-queue",
@@ -353,12 +577,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/decision-queue/SKILL.md",
-      "hash": "sha256:a8ab3b142c7282055aab3e0f1002dee18fa1ff804bf7ce1a6e627abd02b33825",
+      "hash": "sha256:1b521d505d84e13fa4013c0b86d987d7d011f12879026d222a6c56359db62bd7",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "deep-plan",
@@ -370,12 +605,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/deep-plan/SKILL.md",
-      "hash": "sha256:3c9cdf7870ba6cda2ba89cdf09be41868a059d35cfd3a06b88234e9e837d35da",
+      "hash": "sha256:0e3574b3a173d9450c26698452fb5bc6075623d2475b99b6a6ef00a6e8740f97",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "delegate",
@@ -387,12 +631,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/delegate/SKILL.md",
-      "hash": "sha256:385b7a2109e244dbf63b10bc3d43db5c9f5cc1fbf0f12d5906fa72a80152d04d",
+      "hash": "sha256:bcbc3e6c0dd588c769f27911cb2bdb9a5482417f6516e76c7fb76e133de5e338",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "deploy",
@@ -404,12 +659,23 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/deploy/SKILL.md",
-      "hash": "sha256:394607ee1aafc265810b996d1a219e5cb54e03290a9357fcb194c3362c953859",
+      "hash": "sha256:0aa05f6baad57af2b7b5dd6d466842151abc0462ca822555c690160811f8a45c",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "designate-team",
@@ -421,12 +687,23 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/designate-team/SKILL.md",
-      "hash": "sha256:58af56f6ac8af766e9396745e486f64022b80ff466b990a9128bf36f3e1c0964",
+      "hash": "sha256:d07b920a34831a30108638dbb342ce2b6047d8bb8a8287b14ce87c9516a153c0",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "diagnose",
@@ -438,12 +715,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/diagnose/SKILL.md",
-      "hash": "sha256:01e69c9cf8eba11e21340cfc0539bbfc88362f75cb8ccfbb194c0a5c63515c28",
+      "hash": "sha256:672a15c8347b96ef033ed4d066493f97ca2c316b5c48206be57225a28970f107",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "discover",
@@ -455,12 +741,21 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/discover/SKILL.md",
-      "hash": "sha256:c977d8887aeaa3d6f8fe37904a6f78fda4c0c6f2edeb61021a72af8a866cd77b",
+      "hash": "sha256:eb54f6f413f15c99b96fc6a3f6d15831390fa7060f0d0b7ba15143539050ac29",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "dm",
@@ -472,12 +767,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/dm/SKILL.md",
-      "hash": "sha256:d67de3f7e5285af4a7180c51d9f9994fd339957f95a67cf7f96de7482a22c564",
+      "hash": "sha256:40ea243a37fbdc03ba3da4321fa91cce84cb8758b60f67283edbb48385a10486",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "dm-bind",
@@ -489,12 +795,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/dm-bind/SKILL.md",
-      "hash": "sha256:092bbbdf1a86c99332289a4e6a87f0dccd42c88a2169c7c810d69237734ab772",
+      "hash": "sha256:10d8a9ee9669b152b0a288793208be14e9602be285522cb059f3e9a2d7a8a154",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "document-release",
@@ -506,12 +823,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/document-release/SKILL.md",
-      "hash": "sha256:48b6b96e8d500692c4039749d00dda8b6882f2ce816d5a46c332bed8a8072fae",
+      "hash": "sha256:58da829585d85e795c781699bcf264090f7fb9657ec8eb22b44ce550aae1405d",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "domain-modeling",
@@ -523,12 +849,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/domain-modeling/SKILL.md",
-      "hash": "sha256:b5a04ca3afbb0fc99087d4e05f6e5e70a7773e7e8c86fbe2b2d67700d4790990",
+      "hash": "sha256:6ba68a665f8a34b71d32d228c0d09c13314c82351c9fd081523c7cb8de0b5891",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "execute-task",
@@ -540,12 +875,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/execute-task/SKILL.md",
-      "hash": "sha256:905d221865e180dd00ea6bf49799a483c614f49abe7c00c6f7663f3fec74efdb",
+      "hash": "sha256:052b55e9458e14b91f869c4dd335d67aaa0e6ea3eabf70340e788ee82c91e490",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "finish-estimate",
@@ -557,16 +901,25 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/finish-estimate/SKILL.md",
-      "hash": "sha256:aa823f9ff7df6f21d986ca90ebf80aa355151075b3c542e676ad5c41e787714b",
+      "hash": "sha256:96a3754679a52477132632d15fc8900fef27e84e25389cc7b3932ea18ee8892b",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "free-disk-space",
-      "description": "Reclaim disk from stale linked worktrees, build dirs, allowlisted dev caches, unreachable HQ git objects, and disabled HQ sync mirrors. Dry-run unless --apply; never deletes full clones, .env, or unpushed work.",
+      "description": "Reclaim disk from stale worktrees, build dirs, allowlisted caches, unreachable HQ git objects, and disabled sync mirrors. Dry-run unless --apply; preserves full clones, .env, and unpushed work.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -574,12 +927,23 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/free-disk-space/SKILL.md",
-      "hash": "sha256:2f489cdbb362316ecb6de5bfff5b23399b98a23afec7a8a1b5d6fa886a71d60f",
+      "hash": "sha256:84dabe56d5675b1731b4a97323547f40a719f99e1cb1aabd02ac378285fa4cd6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "garden",
@@ -591,12 +955,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/garden/SKILL.md",
-      "hash": "sha256:695555f345f335bfb9fea8dbf6211ab83bf1b6d4918b8f57b061b410a1a8f0ee",
+      "hash": "sha256:d08b51c1619fd5aacdb0625bc79138e4fd79faf87424f5b2b23437b4799374df",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "goals",
@@ -608,16 +981,25 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/goals/SKILL.md",
-      "hash": "sha256:45b928a4129c5ac1091edda0468fd7ed1cc9e1b50a88a4bc9fcf2bbb44676185",
+      "hash": "sha256:94fed2c1d067fea3c9443aabd0ede4126d6f50f032e1e3e1524f11a1bad81c67",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "grill-me",
-      "description": "Interview the user about any topic one question at a time, using the grilling engine with a question set generated from the prompt. Use for \"grill me on X\" outside of planning. Pass --rounds for batched rounds.",
+      "description": "Interview the user on any topic one question at a time using the grilling engine. Use for 'grill me on X' outside planning; pass --rounds for batched rounds.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -625,16 +1007,32 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/grill-me/SKILL.md",
-      "hash": "sha256:3a2ee75fbafa9ffd418ab08d857fd2cbe1ccef970612eb25f85a7bd249607fbe",
+      "hash": "sha256:e67c98a5e65dc757ca6695ce49fe438030da8e47597d1f08e1672e0f39cee72e",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Antigravity 2.34+, /grill-me collides with the built-in slash command.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": [
+        {
+          "runtime": "antigravity",
+          "version": "2.34",
+          "command": "/grill-me",
+          "declared": true
+        }
+      ]
     },
     {
       "name": "grilling",
-      "description": "Shared interview engine for /brainstorm, /prd, and grill-me. Asks only the open frontier of a question set, looks up facts instead of asking them, and returns a question count. Engine only; not invoked on its own.",
+      "description": "Shared interview engine for /brainstorm, /prd, and /grill-me. Asks only open frontier questions, looks up facts first, and returns question count. Engine only; not invoked directly.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -642,12 +1040,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/grilling/SKILL.md",
-      "hash": "sha256:2dc559ca5072d279203bd7fd5092bb29517c7cf8edadbf2920f91e6becfc6a88",
+      "hash": "sha256:778656ffe334ac7e7263fda7d8b071105a9c266e10be32639c3b082ef90f8fc0",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "handoff",
@@ -659,12 +1066,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/handoff/SKILL.md",
-      "hash": "sha256:e15f6203603f0cc77183a80eae9ea06edee04051907d20bbb980e4a9472fa934",
+      "hash": "sha256:bfa635b7e36307c3cb400a1e97e5cf934cfbd327853edd7d6d63f97cae2310eb",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "handoff-all",
@@ -676,12 +1092,20 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/handoff-all/SKILL.md",
-      "hash": "sha256:e195edbbc999d6f415f12d5b9d487115da6291fa150877b09946e9060abaac2b",
+      "hash": "sha256:5505a9e9078c3436ae85fc3c5705cdcf134b0a4144ddb5ec5546530165c7ff70",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt). Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt"
+      ],
+      "collisions": []
     },
     {
       "name": "handoff-and-archive",
@@ -693,12 +1117,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/handoff-and-archive/SKILL.md",
-      "hash": "sha256:ea47b6bb0284b1fb801986c94ff7d704cef30734d11f87c02bc1f6f5e43455c1",
+      "hash": "sha256:c10e3b36e692328a0b470c343a67ba082ccf1212eeef9ce1f1ec6da7b829b488",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt",
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "harness-audit",
@@ -710,12 +1143,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/harness-audit/SKILL.md",
-      "hash": "sha256:22ec53e98d93fe54215bf6a8a2a0d55b75d7be059abfeb50e143f6ab36d90f98",
+      "hash": "sha256:ec89ec5bf2acc10ffa22595c234f0d1100ff4f724033f9a8d041f789b33ecad9",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-access",
@@ -727,12 +1171,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-access/SKILL.md",
-      "hash": "sha256:4266f2dab1456d7f1d5e64fd8f9918be3e5b33b5d074089f7d4e2453a680dcc0",
+      "hash": "sha256:b50e03cfa97b26d098785010f0ac8806b5fe73dab1b3c48a42d07643e659445c",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-bug",
@@ -744,12 +1199,23 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-bug/SKILL.md",
-      "hash": "sha256:a7d331bde088ec9e8a52863e958ffbeec8034975e235a4560db448c5bdaa58e5",
+      "hash": "sha256:43bf0b7e1a93c8d939e8039da48df8dec16662cdf95a106cad72e5ad2c69922f",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-checkup",
@@ -761,12 +1227,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/hq-checkup/SKILL.md",
-      "hash": "sha256:f767bc4860ec3add4f1a32756881845c58ec5d15ef63652961f8d2d916a01a86",
+      "hash": "sha256:cf5370dfff8149fd84feca8fb030bb67862e568172136469efc54ad527c0fd15",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-cost",
@@ -778,12 +1255,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/hq-cost/SKILL.md",
-      "hash": "sha256:13aae6b415767a1048efd787ec28f28ec0d7d57120d9cf9fd54d715ef0fd977f",
+      "hash": "sha256:61cf2d7d47216216b58246f50cc1d8731e9c72a535af73c504f6d8a01d702213",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-files",
@@ -795,12 +1283,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-files/SKILL.md",
-      "hash": "sha256:16c72bfe7f2d7f0138d02aeac592e298f0b0d8152d2112b48ae7569d685b2f1e",
+      "hash": "sha256:4953d2008d5dd2b39c09da4e80218e441ad4044a8dd097c882f127bf0f9d7e35",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-heal",
@@ -812,33 +1311,55 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-heal/SKILL.md",
-      "hash": "sha256:fc1e8301db48b3dc5d3c84fb9e6b1165e152169b9578f1a3b2f12300ddadff81",
+      "hash": "sha256:bd2c0499002569b141d452bdb82ab9c34e00105d063357a316a25ee835656a63",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-integrations",
-      "description": "Use the company's connected external apps (Linear, Notion, Jira, GitHub, Slack, Sentry, Gmail, Google Drive, Asana, ClickUp, Figma, HubSpot, Salesforce, and anything else wired through `hq integrations`) BEFORE reaching for a separate MCP, a web search, or asking the user. Trigger on any request to look up, read, create, update, or search in an external app, including natural phrasings like 'check my Linear tickets', 'open issues assigned to me', 'find the Notion doc about X', 'any new Sentry errors', 'my Jira issues', 'search Slack for', 'create a GitHub issue', 'add a task in Asana'. Check the SessionStart note 'HQ Integrations you can use in company <slug>' or run `hq integrations list --usable` first; only fall back to another path when no usable app covers it. Also covers connecting, sharing, policy, approval, and disconnect flows.",
+      "description": "Use connected company apps via hq integrations (Linear, Notion, Jira, GitHub, Slack, Sentry, Gmail, Drive, Asana, etc.) before fallback MCPs or web search. Covers lookup, actions, and auth.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
       "invoke": "/hq-integrations",
       "skillUid": null,
-      "group": "sync",
+      "group": "share",
       "source": ".claude/skills/hq-integrations/SKILL.md",
-      "hash": "sha256:581bb0d30a33ec999c6577d63f6e91b4c0b7f7ec7a603647ab5aa714ea3a4dc0",
+      "hash": "sha256:dbb7548efc2d0bacbfb40ff1728bbb2dc275953acddda424dad43fd2c7c66cac",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-library",
-      "description": "Find, add, tag, link, fetch or remove images, videos and other media in the company's HQ Asset Library (`hq library`). Use for \"find the photo of…\", \"what assets do we have for…\", \"add these images to the library\", \"tag this video\", \"get a link to the video\", \"send me the logo file\", \"remove this from the library\", and for Claude using the library through the hosted HQ connector (`hq_library_*` tools) or a bot using a library API key. Not for documents, folder ACLs or sharing vault paths with people (use /hq-files or /hq-share).",
+      "description": "Find, add, tag, link, fetch, or remove media in the company HQ Asset Library (hq library). Use for images, videos, and logos; not for docs or vault ACLs (/hq-files, /hq-share).",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -846,12 +1367,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-library/SKILL.md",
-      "hash": "sha256:55abcbfb71b61ac4b8a07f5dca83e94f516bb766d1432ca53f64d8ead7efbdeb",
+      "hash": "sha256:70f58ebcb22a164a40f7678b7fb910dceea2c9c5e306603086227bf7b7fa4046",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-login",
@@ -863,12 +1395,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/hq-login/SKILL.md",
-      "hash": "sha256:d6fab0a358a87d3d46a122b43c60c0bae7ba8ddbccc46e6499e58aeef5dcd78f",
+      "hash": "sha256:ba223346aa1f7ca2bc48dcf117b82e991a088b86ab5830d8f482e72773feb888",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-logout",
@@ -880,12 +1423,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/hq-logout/SKILL.md",
-      "hash": "sha256:882fde8597250cf987ad860966a07381a1cbc321251991020c1a10a3de533d17",
+      "hash": "sha256:3aeb3be6c6130261118a9f93d3390d2c1443adc85a564f2f87cd43bf403c8eb6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-secrets",
@@ -897,12 +1451,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/hq-secrets/SKILL.md",
-      "hash": "sha256:93c6e94e348a981883db18bac751970be4ec75ba806314b471f41a494f43c340",
+      "hash": "sha256:be3b85c874adc073e123c55e966deb4f15ee6437b1ce1ae06909783cbc7d50c5",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-share",
@@ -914,7 +1479,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-share/SKILL.md",
-      "hash": "sha256:59cb63302cb83108938c2bf5148b4d44e10c42e91912e4e050eab86e8f836cee",
+      "hash": "sha256:a922bebcca43d9ea1d881ee1af4089a93c2fa188883ee55e947f6927d8926ed7",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -924,7 +1489,18 @@
             "score": 0.667
           }
         ]
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-ship",
@@ -936,12 +1512,24 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/hq-ship/SKILL.md",
-      "hash": "sha256:cca8ecfa16d279a116b20e7747c9bc84b29df896fea20886a2b35fdd21e37db3",
+      "hash": "sha256:7e5e8a40fba36839749923be0743b479fdd7ef00ccb4f04c2e6d781dd83c3b48",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git",
+        "gh"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-sync",
@@ -953,12 +1541,23 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/hq-sync/SKILL.md",
-      "hash": "sha256:3d6d461889a0735b03f5742e6301844b2e901ab7ad08bde6b626c6d9f8effc90",
+      "hash": "sha256:6abda14f75d74e32424a07a0259900db16bd15b1c91da0fa16190b5502ecacfd",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "hq-whoami",
@@ -970,12 +1569,23 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-whoami/SKILL.md",
-      "hash": "sha256:e1f6003060f061689cc5d8690c70d61f409b0d547386009acd779befd987e1d5",
+      "hash": "sha256:83ce139f93937bf534bdc73a8299d64f7718405bb6c63d10a16a9a0c73918cda",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "humanize",
@@ -987,12 +1597,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/humanize/SKILL.md",
-      "hash": "sha256:a495eb7f36c5593889d4201db6236740462fee46ced34300e9044ff47b6ea931",
+      "hash": "sha256:50204a3915b076b0f3f6dca76efd369380a32ae1ae953b826c736a16b6765bf9",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "idea",
@@ -1004,12 +1623,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/idea/SKILL.md",
-      "hash": "sha256:feb9bd9a7decd57f9b2a5832aeac8273c584130af52d9fc39c5f60e45bbdce22",
+      "hash": "sha256:d3c3d3e5bcb7bebce26fdb3c5efb1802d62de6555684a9840153406891748452",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "import-claude",
@@ -1021,7 +1649,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/import-claude/SKILL.md",
-      "hash": "sha256:4937abc9ca5ca9b01146c57e3a871460e5785d6e1e26ccc20345b8f61933a276",
+      "hash": "sha256:e0d09339b76b4b3675a31be00a26f69b3899ab939736c7dbf12eb95434bfde26",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1031,7 +1659,23 @@
             "score": 0.625
           }
         ]
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Grok Build 1.0.77+, /import-claude collides with the built-in slash command.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": [
+        {
+          "runtime": "grok",
+          "version": "1.0.77",
+          "command": "/import-claude",
+          "declared": true
+        }
+      ]
     },
     {
       "name": "import-context",
@@ -1043,7 +1687,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/import-context/SKILL.md",
-      "hash": "sha256:694810365b2d1b51c01310f538499cf34d6f674aba220190b6af191984856e47",
+      "hash": "sha256:93f8d498d4db8926f9b031724488d5083c2b078ab48875fce91b6bd27c41ef83",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1053,7 +1697,16 @@
             "score": 0.625
           }
         ]
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "investigate",
@@ -1065,16 +1718,25 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/investigate/SKILL.md",
-      "hash": "sha256:d5ffa441ca3f646d6461302c2690345c38d3b461865d99bd1c450f657b225882",
+      "hash": "sha256:4e1d1e5e116470db831b9853483430e9db5bd2a15907975b4303b45ccd1fea56",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "job",
-      "description": "Deprecated alias for /schedule — Outpost recurring agent jobs. Prefer /schedule.",
+      "description": "Deprecated alias for /schedule — recurring agent jobs on a personal or company Outpost. Prefer /schedule.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -1082,12 +1744,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/job/SKILL.md",
-      "hash": "sha256:ae70449d4002dfaac5ad6eb7c469a63d503e1ff1c43ace11f8b55e528c98647c",
+      "hash": "sha256:ee5aed10bc58297e45c318ec8f4805d43892c2cf49ad0e6f15a39300408cd8f2",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "join-meeting",
@@ -1099,12 +1772,23 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/join-meeting/SKILL.md",
-      "hash": "sha256:0d65bcdb8ab82b3133498aa93029e5f170ba5c9d24cc502ce866b0336d276990",
+      "hash": "sha256:8936482bba48e18b26504e271e6b959b42fa123f2e09d767f9a3ada59a806940",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "journal",
@@ -1116,12 +1800,23 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/journal/SKILL.md",
-      "hash": "sha256:7b1e6d4822069b98fa381f68d62a793f5bc7b2f339042db969820b4e10ed0661",
+      "hash": "sha256:1656a5067e8e20d760a153423ff6ff75b70c868e1118e98f9be9747e00d980f5",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "knowledge-pulse",
@@ -1133,12 +1828,23 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/knowledge-pulse/SKILL.md",
-      "hash": "sha256:b23e9840627eb8a6a51832cb53940d4c450133801d68a2b8ad42407c8db4c3a7",
+      "hash": "sha256:a17cd79bcf306a7baf5034d39ddd4eb1c37ca35b156021abac650e6cdb5b0575",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "land",
@@ -1150,12 +1856,24 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/land/SKILL.md",
-      "hash": "sha256:30547068893db85fae691493e2df3226bc7311741a80de004a959d113a256435",
+      "hash": "sha256:f706eec3d38f895a59cf77cbe22b0680b69afbbc66c0a73ef9237b1954253ffa",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git",
+        "gh"
+      ],
+      "collisions": []
     },
     {
       "name": "land-batch",
@@ -1167,12 +1885,24 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/land-batch/SKILL.md",
-      "hash": "sha256:c1567f536f7cf151b4ef2681bbb7a1d5e25ce7bef8427a8a8778d0318db36f68",
+      "hash": "sha256:0fcc79e278adddbf6c3392655398b8e71ec543431a21bfede0250c8e91f73150",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git",
+        "gh"
+      ],
+      "collisions": []
     },
     {
       "name": "learn",
@@ -1184,12 +1914,28 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/learn/SKILL.md",
-      "hash": "sha256:6e6ae6c99dc431d985788af6911da7872999304b6fe9337a3fa2f85e0e3eb3f9",
+      "hash": "sha256:f9ff1a1b69634f2b45b664cce129fe9be08e5225b9e53dd8b921b79f863bf2d4",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Antigravity 2.34+, /learn collides with the built-in slash command.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": [
+        {
+          "runtime": "antigravity",
+          "version": "2.34",
+          "command": "/learn",
+          "declared": true
+        }
+      ]
     },
     {
       "name": "meeting-notes",
@@ -1201,12 +1947,23 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/meeting-notes/SKILL.md",
-      "hash": "sha256:5876b9bbb3e43d9dbb08a1b7605f736b07e280dbf42b31ddd81796fdb4f8640e",
+      "hash": "sha256:f3662181acf839974b38dcf01e4ca02b44be55b2d11af5dd963e26a21f13dfb4",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "new-agent",
@@ -1218,12 +1975,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/new-agent/SKILL.md",
-      "hash": "sha256:0a98c4516c325b2c661aa914c2bd87e44e9ddb1b2d323bfbd7f2bc5386a0ae53",
+      "hash": "sha256:05ddd9c013151a89e3f24bd7a23fba962e7197961e9aadf185a6ab9625a3ef2c",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "new-hire",
@@ -1235,12 +2003,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/new-hire/SKILL.md",
-      "hash": "sha256:9ae4c25a8891bbff43984b933ea8dacfee2b4260c92da3a2e0d707b5c065317c",
+      "hash": "sha256:059510bc59e7d74e35eca2b1dde1cf428e34cef68d5b82e0537ab3108d163ddf",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "newcompany",
@@ -1252,12 +2031,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/newcompany/SKILL.md",
-      "hash": "sha256:f0fd1e4c911ae25fa6f5c2de2f1354cddb57495c1bff887dc16625cf28bc79df",
+      "hash": "sha256:bb3ca241d31ce5cf6117b4312b34e3c2501d96be9eefad9a32c621dd5d8bb626",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "newworker",
@@ -1269,12 +2059,21 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/newworker/SKILL.md",
-      "hash": "sha256:f0e0791c79e93a0880e1e85e9ffc55d51d817ece78f58112914a0e239247fa30",
+      "hash": "sha256:4381b52babf9acbf3ee9f8256b768dbe49afb747be8e039869a1ec8bd9888437",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "onboard",
@@ -1286,12 +2085,23 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/onboard/SKILL.md",
-      "hash": "sha256:3aaea1ffce4983bb43d3f094cb6109dc2d318b7fc312ef05de5bd8cc3fcb836c",
+      "hash": "sha256:1a7072d9deb9abfab974c983d3133328c53e7468fffa6cfed8c62d2e59b0f2f6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "ontology",
@@ -1303,12 +2113,21 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/ontology/SKILL.md",
-      "hash": "sha256:0add1e3805356ca216de4afa44bc93f33d3ec5aacd0a0122dc82a442808df0b9",
+      "hash": "sha256:94720538531ce0445dc07c542a488b38562cb5853cfebb4c7198f4ab9d995908",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "orchestrate",
@@ -1320,12 +2139,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/orchestrate/SKILL.md",
-      "hash": "sha256:46a5fc7f4989c4847ff7565c926f3d4957abcf764040b73ba54a3bb56dc72a84",
+      "hash": "sha256:041baff4b6a48d3370122370926c90786ed6556b40fde6eeaaa506a164bfb1ca",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "out-of-scope",
@@ -1337,12 +2165,21 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/out-of-scope/SKILL.md",
-      "hash": "sha256:58baec6e4a96fe48723a686e6bf5cb5d7235dc1675b7bc852d388bc61276273e",
+      "hash": "sha256:b9d778aa8916f54dd6d1e99104e0056099d540431f2b64fee720cdfb6b0b0b07",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "outpost-host",
@@ -1354,29 +2191,49 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/outpost-host/SKILL.md",
-      "hash": "sha256:d98cc9e21c4778dcec64578cfaec946b03ae13080cca9c1484ef2147de29a4c4",
+      "hash": "sha256:8fe00fd5cb8f7f90435eb39b413f20332c6314f4329f8c37d5909bb4409be9b5",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity on an AWS EC2 Outpost host.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "aws-ec2"
+      ],
+      "collisions": []
     },
     {
       "name": "overnight",
-      "description": "Overnight team-comms mode inside a running /super-conductor session. On the conductor's heartbeat (at the away interval) it reads the HQ DM inbox and the active company's DM channels, answers information requests from HQ knowledge, routes work requests to the conducted child that owns them, queues anything only the owner can decide, checks that every teammate who asked for something got an answer or a route, and logs it all to the link's overnight report. Use when the user says \"/overnight\", \"watch the team overnight\", \"handle team DMs while I sleep\", \"overnight mode\", or \"triage the inbox until morning\".",
+      "description": "Overnight team-comms triage inside a running /super-conductor: answers HQ DMs from knowledge, routes work to children, and queues owner decisions. Triggers: '/overnight', 'overnight mode'.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
       "invoke": "/overnight",
       "skillUid": null,
-      "group": "session state",
+      "group": "capture",
       "source": ".claude/skills/overnight/SKILL.md",
-      "hash": "sha256:401708d5a3130ed4b77b381964a36d7826ea2cc3b9c8746b40b1b1d823e510c2",
+      "hash": "sha256:a0776975490c0f1383211a0b7414411de47974db787eaf282329281e61fcc182",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt, active /super-conductor) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt",
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "personal-interview",
@@ -1388,12 +2245,21 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/personal-interview/SKILL.md",
-      "hash": "sha256:112064a74b03c382c8792adbddcf7b9fd0c843f7f393f8b04126be45b0fabc36",
+      "hash": "sha256:ac1912ee4c3c897c1bf9b6f616b31b82690d06e5ca979759637814f54e1b4905",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "pin",
@@ -1405,12 +2271,23 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/pin/SKILL.md",
-      "hash": "sha256:ce7160b17d3ebcffbf0219afd62b8d55d1b147d9556700d1f5fd85e078ba2985",
+      "hash": "sha256:79d30294a6a2ff4e2e1216753b54459730e9bf186ead3f983897ff0ae3eeaf07",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "prd",
@@ -1422,12 +2299,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/prd/SKILL.md",
-      "hash": "sha256:11bb145bf5853895b49804ccda50d50ea31cbbd6401439c67b222219d723679c",
+      "hash": "sha256:52bbea516e770baedfca44b914da2cd266065b3ec8f21baeddad1d574bbeffff",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "project-summary",
@@ -1439,12 +2325,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/project-summary/SKILL.md",
-      "hash": "sha256:de1b5bd03ba3fe07ba12ca7ce87037cf1797b6d69763c465189c6ce3e3b773f6",
+      "hash": "sha256:fbce79e6583898306f949b22e5685385d2e7cf4a4f52a2e2cae49b2bb497acd0",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "promote",
@@ -1456,12 +2351,23 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/promote/SKILL.md",
-      "hash": "sha256:65d83855d1a23a75fbfd53e310d93738c8d0ee89bf61bf9e884fde45d1934f37",
+      "hash": "sha256:e95774c52a60c104a24849573f4987cd5ba46d3018361ff5286e5cb58278b6ff",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "publish-docs",
@@ -1473,12 +2379,21 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/publish-docs/SKILL.md",
-      "hash": "sha256:49005f3513989f1a451f61cee56a5a5db277a0d505fd2c8fcb4ed8b481e52873",
+      "hash": "sha256:e19e5310e9f5f3a8c4496b68ac7e417b29f54752052f6b2e0c8ebb79150fedf0",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "quality-gate",
@@ -1490,12 +2405,23 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/quality-gate/SKILL.md",
-      "hash": "sha256:dd4756be373ddf04a693c292f3d71c8bd8435e41fc1aea2c39c7ba17dac9d3f3",
+      "hash": "sha256:7ccbe1bbc73201fa4cae2952395614ea68dbe39d16baf4ce951f430d9983b828",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git"
+      ],
+      "collisions": []
     },
     {
       "name": "recover-session",
@@ -1507,12 +2433,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/recover-session/SKILL.md",
-      "hash": "sha256:b4849f290d6359cfe86137ba0ff4e21d6a61f12c836f6b182eacd90738c6c701",
+      "hash": "sha256:b6c51b7a0011175f9315ba77727e71370312fb81380f06c6c31a6a7f301c7e9e",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "registry",
@@ -1524,12 +2459,21 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/registry/SKILL.md",
-      "hash": "sha256:3951d9a4d764aaead238e2f4e32d2214d6f2bec45f4a523e10a7930fa5b70721",
+      "hash": "sha256:f332e1b825affe62813d10887bbb22c9ea33a54c84d5ee5c1a66ab53e48b8c97",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "resolve-conflicts",
@@ -1541,16 +2485,27 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/resolve-conflicts/SKILL.md",
-      "hash": "sha256:a2ae59675a29d7dbc847535b2822f321bcf8d5e1b86618441b03f92c383cb830",
+      "hash": "sha256:c33198017d9501a29c685c96a7b10faf75de78b140575cb83715d892a0f76a81",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "restart-sessions",
-      "description": "Bring Claude desktop sessions over from another Claude account on the same Mac, with groups, presets and connectors. Triggers: \\\"my sessions are gone after switching accounts\\\", \\\"bring my sessions over\\\", \\\"get my sessions from the other account\\\", \\\"restart my sessions on this account\\\".",
+      "description": "Copy Claude Desktop sessions, groups, presets, and connectors from another Claude account on the same Mac. Triggers: 'bring my sessions over', 'restart my sessions', 'sessions gone after switching'.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -1558,12 +2513,20 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/restart-sessions/SKILL.md",
-      "hash": "sha256:1b2315bb147c29ffbc6d921728d9a877995446c50e3314ad88f22c945872891b",
+      "hash": "sha256:b997cb5874258aa2678aa41bd3124c1c79594fd8a27930c6604c649f9d58c505",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires macOS and Claude Desktop (mcp__ccd_session_mgmt). Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt"
+      ],
+      "collisions": []
     },
     {
       "name": "resume-all",
@@ -1575,12 +2538,20 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/resume-all/SKILL.md",
-      "hash": "sha256:8f7058cbc0c125b0e42ddc9a13d7a3ec11b1d1b3164b0e49294b4258570e6639",
+      "hash": "sha256:d093d6d296ee0699c201360a5011f8e3329ec723f7cd0a4fc331115ffa062d7c",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt). Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt"
+      ],
+      "collisions": []
     },
     {
       "name": "resumework",
@@ -1592,12 +2563,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/resumework/SKILL.md",
-      "hash": "sha256:2703365e47f5bf3a559820ad1734a1e01746e36c817ca6c717c3234ab087d61e",
+      "hash": "sha256:5d700d857d5892699f6e6cb4063ae3079468d870b599421261d1bf1bd11c8aa4",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "retro",
@@ -1609,12 +2589,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/retro/SKILL.md",
-      "hash": "sha256:704cc8ca74c0bb9f5e832dee95f9e828dc342ad4fb0bdf95889820a0565b7ef6",
+      "hash": "sha256:b21bcf2b9ea3c375804535ff12b3931cdba48e81fcba0053a26dab7ff8ed1da7",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "review",
@@ -1626,12 +2615,37 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/review/SKILL.md",
-      "hash": "sha256:70018b448383725d8c43dbdb3e1bcfb2eea0919543d160ab79427480190feaf0",
+      "hash": "sha256:dfa915a1d250e4b87f77642b741ef337e8cd18725a2d7ad69868c1ba8e220110",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI. On Claude Code 2.x and Codex CLI 0.169+, /review collides with the built-in slash command.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git",
+        "gh"
+      ],
+      "collisions": [
+        {
+          "runtime": "claude",
+          "version": "2.x",
+          "command": "/review",
+          "declared": true
+        },
+        {
+          "runtime": "codex",
+          "version": "0.169",
+          "command": "/review",
+          "declared": true
+        }
+      ]
     },
     {
       "name": "review-plan",
@@ -1643,12 +2657,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/review-plan/SKILL.md",
-      "hash": "sha256:ecc7a8bc033e29c178f0f7dda3f034638bf576e406f1f760d17dd33703e4158c",
+      "hash": "sha256:a64ea65b950da8d85f22f69dd0bbe5dc9f55f4809ba00f024fda07091d0badf8",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "run",
@@ -1660,12 +2683,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/run/SKILL.md",
-      "hash": "sha256:430573ac92510c460ab9e7eebd458433c4f3cc7b632c2a3a08b62d433942a830",
+      "hash": "sha256:22345b87d3d53455fd9741068b8c8c3ce6e99763a7c148a5ab7bccfa49588a71",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "run-pipeline",
@@ -1677,12 +2709,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/run-pipeline/SKILL.md",
-      "hash": "sha256:debd0794d366ce1f3455111876f416bb19893b6a03edb3421b76d9b0c1ddffd1",
+      "hash": "sha256:6bf4bdcb5d81cacefd443d893006260ca920e6c0f49aef6fdff0efdf813b9df6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "run-project",
@@ -1694,16 +2735,25 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/run-project/SKILL.md",
-      "hash": "sha256:9c3019a9e6e67e0b9581406f58bd009bdf31ca1533de26b5d5255118aa0ec379",
+      "hash": "sha256:9083e8533792c8d920a910ff461a6b383e5799f0b344548c5d955dacd64c7d73",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "schedule",
-      "description": "Schedule recurring Claude/Codex agent jobs on the user's Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated).",
+      "description": "Schedule recurring Claude/Codex agent jobs on a personal or company Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated).",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -1711,12 +2761,30 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/schedule/SKILL.md",
-      "hash": "sha256:05eb8c4d3a28e4d12e9c5dda7789bb61e4e2242e03b3914471feb869037b1245",
+      "hash": "sha256:b8aa9edf2c73b942a00e95d97dc5e9536ec307d73b34b70c1a2687650be183bd",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI. On Antigravity 2.34+, /schedule collides with the built-in slash command.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": [
+        {
+          "runtime": "antigravity",
+          "version": "2.34",
+          "command": "/schedule",
+          "declared": true
+        }
+      ]
     },
     {
       "name": "search",
@@ -1728,12 +2796,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/search/SKILL.md",
-      "hash": "sha256:429a02eae5843d42852d71ae2eb6e2afc59f6572ab92efebe278019fe11504f5",
+      "hash": "sha256:90ce816b8da2381e716dcc0f777a6c014e7fcfd17cda97ebb16573e447364e1e",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "settings-override",
@@ -1745,12 +2822,21 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/settings-override/SKILL.md",
-      "hash": "sha256:0f9125e82da7d0a4b81005ce0b1a29318dd0e091265789a48f50668ddb290ff7",
+      "hash": "sha256:ffd935f47f32d842bce3d8b0a1e156cf7ce97288a186580d4be17bd3499ca8b6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity; Claude Code reads .claude/settings.local.json natively while other harnesses use their own settings files.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "setup",
@@ -1762,12 +2848,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/setup/SKILL.md",
-      "hash": "sha256:2c65992f6e7d04686f255e3b4e91b79a46f8a8af403a9c5d976444e26b0227c9",
+      "hash": "sha256:6ef6a0a62754ca3af3d84fd7644bf9faa76b3d6942082edc44c1d303d72f048d",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "signals",
@@ -1779,12 +2874,23 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/signals/SKILL.md",
-      "hash": "sha256:ed9d3ce71311c5b873162c421489392c56c9eb2f8519e93affe72fa3a33c425c",
+      "hash": "sha256:3cf1ee3dee6143868312e7910471e86bdb8238695761a3b6c372915e5a612b61",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "startwork",
@@ -1796,12 +2902,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/startwork/SKILL.md",
-      "hash": "sha256:ea0418ccde940b27b99624d14db3170d5ba84aba4dc1e3dcb48055fde9bd70c3",
+      "hash": "sha256:e7689d13584b04f478ee183b8644f09b39fcb191c4634c90982197beeadb7a10",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "storyboard",
@@ -1813,12 +2928,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/storyboard/SKILL.md",
-      "hash": "sha256:131fa1e7eb172d3f33f030137c37fcff92fe99ae3ffca1116900160e397dc1ac",
+      "hash": "sha256:18d99ef2799e080225f840d4690a920e44c1ea6071a1bae8d08c1b6bd76f9a40",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "strategize",
@@ -1830,16 +2954,25 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/strategize/SKILL.md",
-      "hash": "sha256:79408a8207a1837bdf9d27da48a700b324f1f481e2177526a1483fa69e22c645",
+      "hash": "sha256:e7d74b05525cc20074a8b4fd7b0c932cbe33537d8e8f3efde3307123883f5a57",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "super-conductor",
-      "description": "Run one of several named super-conductors. Each conductor has its own profile (scope, when it may start sessions, which running sessions it adopts, check cadence, channels and stats to sweep, decision desk or its own window, where child sessions ask, and areas it must not watch), its own conduct link, heartbeat, save file and decision queue, so several can run side by side without overlap. Startup reuses a saved conductor by name or sets one up through a short questionnaire. It adopts the open Claude Code desktop sessions in its scope, watches team comms for requests, resolves collisions, and keeps a persistent heartbeat until told to stop. Use when the user says \"/super-conductor\", \"/super-conductor <name>\", \"/conduct-all\" (deprecated alias), \"start a new conductor\", \"manage all my sessions\", \"watch everything while I'm away\", \"going to bed, manage open sessions and the team\", or \"conduct everything\".",
+      "description": "Run a named super-conductor that adopts open Claude Desktop sessions, watches team comms, resolves collisions, and queues owner decisions. Triggers: '/super-conductor', 'manage all my sessions'.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -1847,12 +2980,21 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/super-conductor/SKILL.md",
-      "hash": "sha256:71c00e60eb70de3bb4af0f63a7b5f079a2011bec15fe1f22824643ffa5d97e4e",
+      "hash": "sha256:b767e4ce1408f0d3eee380baa166d099a04e538217e8e7ccd67ba2487c004f25",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "runtimes": [
+        "claude-desktop"
+      ],
+      "requires": [
+        "mcp__ccd_session_mgmt",
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "sync-registry",
@@ -1864,12 +3006,21 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/sync-registry/SKILL.md",
-      "hash": "sha256:1a7648a7c0059470797b9f6e29350ab3e7811f19527e31f5cf87ca48c4046b27",
+      "hash": "sha256:1ccf51f1b40a3e832aadef59655e59d5c4240ad489b5d7af2d9d2799597f2159",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "tdd",
@@ -1881,12 +3032,21 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/tdd/SKILL.md",
-      "hash": "sha256:f84d3cd89c1a5eb00d7cf7e1c1453913376e09044b8b73abe19d048a32ad6a0d",
+      "hash": "sha256:91541c610876b9828596a3453921cb31c47c03225f7f8b8e2a4a7b518f67b959",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "team-access",
@@ -1898,12 +3058,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/team-access/SKILL.md",
-      "hash": "sha256:5642511cb290de5354ff759065caf31010ae15cc56498d8f6e9cb4a512d9c036",
+      "hash": "sha256:fc10d47ad6a8fe29b332b57307481bddabe4b969017c7605145c085ea7a0dfd6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "to-tickets",
@@ -1915,12 +3086,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/to-tickets/SKILL.md",
-      "hash": "sha256:34d91495d724bc1e024c7fbe72719a519b6c41482e636ea8759950b6218d7402",
+      "hash": "sha256:21eed5ed254d3b585a26d43974cd1ceca2fa0ae88711b43566244131ebecf3d6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "track-estimate",
@@ -1932,12 +3112,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/track-estimate/SKILL.md",
-      "hash": "sha256:14d5b261c659caa2cd10338923bf7eeefc686cec93416d5444d8a4f0369351fb",
+      "hash": "sha256:6542d4b8ef031c34aa6fc23f6620c967a08122cd21587264f2b8d5d8ac62210b",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "tui-monitor",
@@ -1949,12 +3138,21 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/tui-monitor/SKILL.md",
-      "hash": "sha256:fb9e5f11b9fd1cbbffec6eb7a0ea30c6b26970f5eb9a0c2d6d603044905df21b",
+      "hash": "sha256:3ab8f7ef91c970bc57e44bd3142d3c5c329aee6a5c07511d06b74cd598fb9c04",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "tutorial",
@@ -1966,12 +3164,28 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/tutorial/SKILL.md",
-      "hash": "sha256:e29daead523a7158348ab2308a0041bbe0ce9344e3c343511b1f4eec63798456",
+      "hash": "sha256:c693ea06e75a864ab36cd1e9ba19b4d9523cc3ab0b87d2bb4c9d34efbd324e28",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. On Grok Build 1.0.77+, /tutorial collides with the built-in slash command.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": [
+        {
+          "runtime": "grok",
+          "version": "1.0.77",
+          "command": "/tutorial",
+          "declared": true
+        }
+      ]
     },
     {
       "name": "update-hq",
@@ -1983,12 +3197,23 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/update-hq/SKILL.md",
-      "hash": "sha256:79e766bdf357563a6ea2b1b9546de5a147aafc64eba298d900439fab0f6a2e62",
+      "hash": "sha256:94e89a726cce4c0084c269f8ac36df3f1d6348d4d31a71053395d0f738fd62a1",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "wayfinder",
@@ -2000,12 +3225,21 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/wayfinder/SKILL.md",
-      "hash": "sha256:d83849d7c19737b0d5883bb23c761749e0594da3be2919d502974c993be416de",
+      "hash": "sha256:64eb002af20cb84636853f199f7c6fd8b6ddad00795576013708ce16ba54c4b1",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "work-broadcast",
@@ -2017,12 +3251,23 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/work-broadcast/SKILL.md",
-      "hash": "sha256:5d8de616be6aeaec2d11a380b828033ff70c70deaa301ce3fe66803da6296e3f",
+      "hash": "sha256:3b68449e8a52447089e3208e59ed58b85ae81cd55f4ed76d74eba2a5f57be91e",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "hq-cli"
+      ],
+      "collisions": []
     },
     {
       "name": "worktree",
@@ -2034,12 +3279,23 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/worktree/SKILL.md",
-      "hash": "sha256:41493caba6fc5ca5a5cd97df3157b51ce01d1ffd386313e41dcc9cc2919d9afe",
+      "hash": "sha256:a0e01f75a69ecbf8ab9afa4553cfab7fb6b33a7cd1c2d0aa94ba5eb96fae7723",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [
+        "git"
+      ],
+      "collisions": []
     },
     {
       "name": "work-mesh",
@@ -2056,7 +3312,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork",
@@ -2073,7 +3338,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-cli",
@@ -2090,7 +3364,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-dm",
@@ -2107,7 +3390,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-files",
@@ -2124,7 +3416,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-install",
@@ -2141,7 +3442,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-meetings",
@@ -2158,7 +3468,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-search",
@@ -2175,7 +3494,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-secrets",
@@ -2192,7 +3520,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-share",
@@ -2214,7 +3551,16 @@
             "score": 0.667
           }
         ]
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     },
     {
       "name": "hq-cowork-sync",
@@ -2231,7 +3577,16 @@
         "exact": [],
         "drifted": [],
         "near": []
-      }
+      },
+      "compatibility": null,
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
     }
   ],
   "commands": [],

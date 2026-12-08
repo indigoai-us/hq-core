@@ -20,6 +20,9 @@
 #      in that company's vault, then `hq files get` for each matching
 #      workspace/sessions thread (at most 5), which materializes it in place.
 #      Skipped with --no-vault, HQ_RESUMEWORK_VAULT=0, or when hq is missing.
+#   4. Only when nothing matched: `hq storage threads fetch <id>` downloads the
+#      thread from the personal vault cold path (.hq-offload/threads/) into
+#      workspace/threads/archive/<YYYY-MM>/. Same skip switches as step 3.
 # Other companies are never searched.
 #
 # Output (stdout, one JSON object):
@@ -44,7 +47,7 @@ ARG=""; USE_VAULT=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-vault) USE_VAULT=0; shift ;;
-    -h|--help) sed -n '3,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '3,37p' "$0"; exit 0 ;;
     *) [ -z "$ARG" ] && ARG="$1"; shift ;;
   esac
 done
@@ -132,6 +135,38 @@ if [ ! -s "$LIST" ] && [ "$USE_VAULT" = 1 ] && [ -n "$CO" ] && [ -n "$KEY_NEEDLE
   fi
 fi
 
+# 4. Personal cloud copy: `hq storage threads push` keeps every handoff thread
+# in the personal vault under .hq-offload/threads/, keyed by thread id. When
+# nothing above matched, fetch it into workspace/threads/archive/<YYYY-MM>/.
+# Fail-soft: an hq CLI without `storage threads`, offline or logged out leaves
+# the result empty and records the reason in vault.error.
+if [ ! -s "$LIST" ] && [ "$USE_VAULT" = 1 ] && [ -n "$NAME_PATTERN" ]; then
+  if command -v "$HQ_BIN" >/dev/null 2>&1; then
+    VAULT_SEARCHED=true
+    if out="$(cd "$ROOT" && "$HQ_BIN" storage threads fetch "$id" --json 2>&1)"; then
+      got="$(printf '%s\n' "$out" | jq -r '.path // empty' 2>/dev/null | tail -1 || true)"
+      # hq-cli prints an absolute path; make it HQ-relative (either spelling of
+      # the root). Anything outside the root stays absolute and is refused.
+      real_root="$(cd "$ROOT" && pwd -P)"
+      case "$got" in
+        "$ROOT"/*) got="${got#"$ROOT"/}" ;;
+        "$real_root"/*) got="${got#"$real_root"/}" ;;
+      esac
+      case "$got" in
+        *..*|*//*) [ -z "$VAULT_ERROR" ] && VAULT_ERROR="hq storage threads fetch returned an unsafe path" ;;
+        workspace/threads/archive/[0-9][0-9][0-9][0-9]-[0-9][0-9]/T-*.json)
+          if [ -f "$ROOT/$got" ]; then
+            FETCHED+=("$got")
+            printf '%s\t%s\n' cloud "$ROOT/$got" >> "$LIST"
+          fi ;;
+        *) [ -z "$VAULT_ERROR" ] && VAULT_ERROR="hq storage threads fetch returned no thread path" ;;
+      esac
+    else
+      [ -z "$VAULT_ERROR" ] && VAULT_ERROR="hq storage threads fetch failed: $(printf '%s' "$out" | tail -1 | cut -c1-200)"
+    fi
+  fi
+fi
+
 FETCHED_JSON="$(printf '%s\n' ${FETCHED[@]+"${FETCHED[@]}"} | jq -R . | jq -sc 'map(select(length > 0))')"
 
 # One record per file, then de-duplicate by thread_id (workspace/threads wins).
@@ -157,7 +192,7 @@ records="$(
 printf '%s\n' "$records" | jq -sc \
   --arg query "$id" --arg company "$CO" \
   --argjson searched "$VAULT_SEARCHED" --arg verr "$VAULT_ERROR" --argjson fetched "$FETCHED_JSON" '
-  def rank: {"local":0,"archive":1,"company":2,"vault":3}[.source] // 9;
+  def rank: {"local":0,"archive":1,"company":2,"vault":3,"cloud":4}[.source] // 9;
   def stamp: (.created_at // "") + "|" + .thread_id;
   map(select(type == "object"))
   | group_by(.thread_id) | map(sort_by(rank) | .[0])

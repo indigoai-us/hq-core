@@ -27,9 +27,10 @@ block_after() {  # block_after <heading prefix>: first bash block under the head
 HELPER_CODE="$(awk '/^command -v hq >\/dev\/null 2>&1/ {on = 1} on {print} on && /^if \[ "\$DEPLOY_SCOPE" = "personal" \]; then HQ_SCOPE_ARGS=/ {exit}' "$SKILL")"
 FIND_CODE="$(block_after '#### Find or create the app')"
 GATE_CODE="$(block_after '#### C.3 — Wire access mode BEFORE upload')"
+PW_CODE="$(block_after '#### C.3a — Password mode')"
 STATIC_CODE="$(block_after '#### Static upload')"
 VERIFY_CODE="$(block_after '#### Auth-gate verify')"
-for v in FIND_CODE GATE_CODE STATIC_CODE VERIFY_CODE; do
+for v in FIND_CODE GATE_CODE PW_CODE STATIC_CODE VERIFY_CODE; do
   [ -n "${!v}" ] || { echo "FAIL: could not extract $v from SKILL.md" >&2; exit 1; }
 done
 [ -n "$HELPER_CODE" ] || fail "SKILL.md defines no hq_deploy helper with a scope array"
@@ -63,6 +64,7 @@ while [ $# -gt 0 ]; do
     --remove-user) edits=$(jq -c --arg v "$2" '.removeUser += [$v]' <<<"$edits"); shift ;;
     --add-group) edits=$(jq -c --arg v "$2" '.addGroup += [$v]' <<<"$edits"); shift ;;
     --remove-group) edits=$(jq -c --arg v "$2" '.removeGroup += [$v]' <<<"$edits"); shift ;;
+    --slug) slug="$2"; shift ;;
   esac
   shift
 done
@@ -88,10 +90,8 @@ if [ "$sub" = access-get ] && [ -n "${ACCESS_STATE:-}" ]; then
 fi
 case "$sub" in
   create) printf '{"id":"app-new","subdomain":"%s","url":"https://%s.example.test"}\n' "$app" "$app" ;;
-  password-gate)
-    cp "$pwfile" "$LOG/pw-content"; printf '%s' "$pwfile" >"$LOG/pw-path"
-    ls -l "$pwfile" | cut -c1-10 >"$LOG/pw-perms"
-    printf '{"app":"%s","mode":"password"}\n' "$app" ;;
+  password)
+    printf 'Password for %s: amber-cedar-42\n' "${slug:-${app:-app-1}}" ;;
   private-gate) printf '{"app":"%s","mode":"private"}\n' "$app" ;;
   access) printf '{"company":"acme","app":"%s","policy":{"mode":"%s","companyUid":"cmp_1","users":[],"groups":[]}}\n' "$app" "$mode" ;;
   access-get) printf '{"company":"acme","app":"%s","policy":{"mode":"%s","companyUid":"%s"}}\n' "$app" "${POLICY_MODE:-company}" "${POLICY_UID:-cmp_1}" ;;
@@ -166,23 +166,24 @@ rc=$?
 [ "$rc" != 0 ] && [ -z "$(var APP_ID)" ] && pass "create failure exits $rc with no APP_ID" || fail "create failure rc=$rc APP_ID=$(var APP_ID)"
 no_direct find-fail && pass "no direct retry"
 
-echo "[4] C.3 password: hq deploy password-gate reads the password from a private file"
-ORG_SLUG=acme APP_ID=app-1 SENSITIVE=true ACCESS_MODE=password PW=foxtrot-river-92 run_block gate-password "$GATE_CODE"
+echo "[4] C.3a password: standalone single-command hq deploy password set prints once"
+pw_lines="$(printf '%s\n' "$PW_CODE" | grep -c '[^[:space:]]')"
+[ "$pw_lines" -eq 1 ] && printf '%s' "$PW_CODE" | grep -qE '^hq deploy password set ' && ! printf '%s' "$PW_CODE" | grep -qE '&&|\|\||[;|<>]' \
+  && pass "C.3a is a single standalone hq deploy password set command (required by redact-credential-output exception)" \
+  || fail "C.3a must be a single plain hq deploy password set command: $PW_CODE"
+ORG_SLUG=acme APP_ID=app-1 APP_SUBDOMAIN=my-deck SENSITIVITY_TRIGGER=private-repo SENSITIVE=true ACCESS_MODE=password run_block gate-password "$PW_CODE"
 rc=$?
-[ "$rc" = 0 ] || fail "password gate exited $rc: $(cat "$LOG/err")"
-hq_called '[password-gate] [app-1] [--company] [acme] [--password-file]' && pass "password-gate app-1 --company acme --password-file" \
-  || fail "password-gate argv: $(cat "$LOG/hq" 2>/dev/null)"
-grep -Fq foxtrot-river-92 "$LOG/hq" && fail "the password is on the hq command line" || pass "the password is not in argv"
-[ "$(cat "$LOG/pw-content" 2>/dev/null)" = foxtrot-river-92 ] && pass "the file holds the password" || fail "password file content wrong"
-[ "$(cat "$LOG/pw-perms" 2>/dev/null)" = "-rw-------" ] && pass "the file is owner-only" || fail "password file perms: $(cat "$LOG/pw-perms" 2>/dev/null)"
-[ ! -e "$(cat "$LOG/pw-path" 2>/dev/null)" ] && pass "the file is removed" || fail "password file left behind"
+[ "$rc" = 0 ] || fail "password set exited $rc: $(cat "$LOG/err")"
+hq_called '[password] [set] [app-1] [--company] [acme] [--slug] [my-deck] [--trigger] [private-repo]' && pass "password set app-1 --company acme --slug my-deck --trigger private-repo" \
+  || fail "password set argv: $(cat "$LOG/hq" 2>/dev/null)"
+pw_count="$(grep -c '^Password for my-deck: ' "$LOG/out" 2>/dev/null || true)"
+[ "$pw_count" -eq 1 ] && pass "Password for my-deck: <pw> printed exactly once on stdout" || fail "expected 1 Password line on stdout, got $pw_count: $(cat "$LOG/out" 2>/dev/null)"
 no_direct gate-password && pass "no direct POST /access-mode"
 
-echo "[5] C.3 password: a failed password-gate stops"
-ORG_SLUG=acme APP_ID=app-1 SENSITIVE=true ACCESS_MODE=password PW=pw-1 HQ_FAIL=password-gate run_block gate-password-fail "$GATE_CODE"
+echo "[5] C.3a password: a failed password set stops"
+ORG_SLUG=acme APP_ID=app-1 APP_SUBDOMAIN=my-deck SENSITIVITY_TRIGGER=private-repo SENSITIVE=true ACCESS_MODE=password HQ_FAIL=password run_block gate-password-fail "$PW_CODE"
 rc=$?
-[ "$rc" != 0 ] && pass "exits $rc" || fail "password-gate failure did not stop"
-[ -z "$(ls -A "$LOG/tmp")" ] && pass "no password file left" || fail "password file left: $(ls "$LOG/tmp")"
+[ "$rc" != 0 ] && pass "exits $rc" || fail "password set failure did not stop"
 
 echo "[6] C.3 company: hq deploy access --mode company; no vault or policy curl"
 ORG_SLUG=acme APP_ID=app-1 SENSITIVE=true ACCESS_MODE=company run_block gate-company "$GATE_CODE"
@@ -197,7 +198,7 @@ echo "[7] C.3 company: a failed access call stops and never sets a password"
 ORG_SLUG=acme APP_ID=app-1 SENSITIVE=true ACCESS_MODE=company HQ_FAIL=access run_block gate-company-fail "$GATE_CODE"
 rc=$?
 [ "$rc" != 0 ] && pass "exits $rc" || fail "company gate failure did not stop"
-hq_called '[password-gate]' && fail "fell back to a password gate" || pass "no password-gate call"
+hq_called '[password]' && fail "fell back to a password gate" || pass "no password call"
 grep -Fq 'NOT uploaded' "$LOG/err" && pass "reports that nothing new was uploaded" || fail "no exposure report: $(cat "$LOG/err")"
 
 echo "[8] C.3 selected: members become --add-user / --add-group"

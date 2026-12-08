@@ -5,15 +5,15 @@ when: company
 on: [SessionStart]
 enforcement: hard
 public: true
-version: 1
+version: 2
 created: 2026-05-29
-updated: 2026-05-29
+updated: 2026-12-04
 source: user-correction
 ---
 
 ## Rule
 
-Before writing any company-scoped file under `companies/{co}/` (a policy, knowledge entry, worker, or project artifact), you MUST resolve and confirm the target company explicitly. It must belong to the session's locked company set; for intentional multi-company work, add it with `core/scripts/hq-session.sh add company <slug>` first:
+Before writing any company-scoped file under `companies/{co}/` (a policy, knowledge entry, worker, or project artifact), you MUST resolve and confirm the target company explicitly. If the target is another of the operator's companies, give the one-line cross-company warning and confirm once per company pair (`hq-cross-company-warn-and-confirm`); load its context with `core/scripts/hq-session.sh add company <slug>`. Writing into the wrong company's folder is the error this rule prevents, not cross-company work itself:
 
 1. **Resolve the company** from the strongest available signal — current working directory (the **leaf** `companies/<slug>/` segment, not the first one in a nested path), project `prd.json` metadata, repo ownership via `companies/manifest.yaml`, worker path, or explicit user instruction.
 2. **Verify the resolved slug exists** in `companies/manifest.yaml`.
@@ -24,7 +24,7 @@ This applies to `/learn` and any skill or agent that authors company-scoped cont
 
 ## Rationale
 
-For cloud-backed HQ-Pro companies, `hq-sync` uploads `companies/{co}/` **wholesale** to that tenant's vault (keyed by the company's `cloud_uid` / `bucket_name` in `companies/manifest.yaml`). There is no schema-level or sync-side guard that checks a file's declared `scope: company` against the directory it actually sits in. So a company policy written into the wrong `companies/{co}/` directory — or one that silently fell back to global `core/` — propagates the mistake straight into a tenant vault on the next sync. That is a category-1 cross-company contamination, and the only practical place to prevent it is at authoring time.
+For cloud-backed HQ-Pro companies, `hq-sync` uploads `companies/{co}/` **wholesale** to that tenant's vault (keyed by the company's `cloud_uid` / `bucket_name` in `companies/manifest.yaml`). There is no schema-level or sync-side guard that checks a file's declared `scope: company` against the directory it actually sits in. So a company policy written into the wrong `companies/{co}/` directory — or one that silently fell back to global `core/` — propagates the mistake straight into a tenant vault on the next sync. That is a misrouted write into the wrong tenant's vault, and the only practical place to prevent it is at authoring time.
 
 This generalizes the company-isolation principle in `credential-access-protocol` (which today covers credentials only) to policy, knowledge, and worker writes.
 

@@ -3,7 +3,10 @@
 # Verify .grok/hooks/hq-grok-user-bridge.sh fail-closed posture (aligned with hq-cli#4672):
 # - Outside HQ tree -> exit 0
 # - Live adapter present -> dispatches to it
-# - Missing adapter + missing hq-hook -> exit 2 on guard/unknown/garbled/spoofed, exit 0 on lifecycle
+# - Missing adapter + missing hq-hook -> exit 2 on guard/spoofed payloads and on unreadable
+#   payloads whose raw text names a tool ("tool", a string starting "pre, or a \u escape);
+#   exit 0 on lifecycle, on unreadable payloads without those markers, and on any unreadable
+#   payload when GROK_HOOK_EVENT declares a lifecycle event
 # - Missing adapter + hq-hook present -> dispatches with --in-hq-tree, preserves lifecycle exit 2,
 #   maps crashes/timeouts (124/139/142) to 0 on lifecycle and 2 on guard.
 set -euo pipefail
@@ -74,13 +77,10 @@ for case_spec in \
   'tool_name only||{"tool_name":"Bash"}' \
   'tool_name cannot be downgraded by GROK_HOOK_EVENT=stop|stop|{"tool_name":"Bash"}' \
   'top-level .event=SessionStart ignored||{"event":"SessionStart","tool_name":"Bash"}' \
-  'top-level .event=SessionStart alone fails closed||{"event":"SessionStart"}' \
   'nested event spoof||{"tool_name":"Bash","tool_input":{"event":"SessionStart"}}' \
-  'PostToolUse||{"hookEventName":"PostToolUse","tool_name":"Bash"}' \
-  'UserPromptSubmit||{"hook_event_name":"user_prompt_submit"}' \
-  'PreCompact||{"hook_event_name":"pre_compact"}' \
-  'empty object||{}' \
-  'garbled non-JSON||not-json{{{'; do
+  'unquoted PreToolUse with no declared event||{"hookEventName":PreToolUse}' \
+  'concatenated documents hiding an escaped tool key||{"hookEventName":"Stop"}{"\u0074ool_name":"Bash"}' \
+  'unreadable payload with a string starting "pre||{"hookEventName":"prefix"'; do
   label="${case_spec%%|*}"
   rest="${case_spec#*|}"
   ev="${rest%%|*}"
@@ -104,6 +104,14 @@ if [ "$HAS_JQ" -eq 1 ]; then
     'PostToolUseFailure||{"hookEventName":"PostToolUseFailure","tool_name":"Bash"}' \
     'PermissionDenied||{"hookEventName":"PermissionDenied","tool_name":"Bash"}' \
     'PostCompact||{"hookEventName":"PostCompact"}' \
+    'PostToolUse||{"hookEventName":"PostToolUse","tool_name":"Bash"}' \
+    'UserPromptSubmit||{"hook_event_name":"user_prompt_submit"}' \
+    'PreCompact||{"hook_event_name":"pre_compact"}' \
+    'top-level .event=SessionStart alone carries no event||{"event":"SessionStart"}' \
+    'empty object||{}' \
+    'garbled non-JSON without tool markers||not-json{{{' \
+    'unreadable compress is not a pre marker||{"hookEventName":"compress"' \
+    'declared stop keeps an unreadable tool-like payload open|stop|{"hookEventName":PreToolUse}' \
     'GROK_HOOK_EVENT=stop on empty object|stop|{}'; do
     label="${case_spec%%|*}"
     rest="${case_spec#*|}"
@@ -131,7 +139,28 @@ run_bridge "$NO_ADAPTER_HQ" "$EMPTY_HOME" "" '{"tool_name":"Bash"}' "$NOJQ_BIN"
 [ "$LAST_RC" -eq 2 ] && ok "missing jq fails closed on tool payload (exit 2)" || bad "missing jq tool payload" "expected 2, got $LAST_RC"
 
 run_bridge "$NO_ADAPTER_HQ" "$EMPTY_HOME" "stop" '{"unknown":1}' "$NOJQ_BIN"
-[ "$LAST_RC" -eq 2 ] && ok "missing jq fails closed on non-empty unknown payload (exit 2)" || bad "missing jq unknown payload" "expected 2, got $LAST_RC"
+[ "$LAST_RC" -eq 0 ] && ok "missing jq keeps a declared lifecycle event open on an unknown payload (exit 0)" || bad "missing jq unknown payload" "expected 0, got $LAST_RC"
+
+# 5b. No jq and no node: the raw-text rule applies unless a lifecycle event is declared.
+for case_spec in \
+  'escaped tool key, no declared event|2||{"\u0074ool_name":"Bash"}' \
+  'unquoted PreToolUse, no declared event|2||{"hookEventName":PreToolUse}' \
+  'string starting "pre, no declared event|2||{"hookEventName":"prefix"}' \
+  'compress is not a pre marker|0||{"hookEventName":"compress"}' \
+  'escaped tool key, declared stop|0|stop|{"\u0074ool_name":"Bash"}'; do
+  label="${case_spec%%|*}"
+  rest="${case_spec#*|}"
+  want="${rest%%|*}"
+  rest="${rest#*|}"
+  ev="${rest%%|*}"
+  payload="${rest#*|}"
+  run_bridge "$NO_ADAPTER_HQ" "$EMPTY_HOME" "$ev" "$payload" "$NOJQ_BIN"
+  if [ "$LAST_RC" -eq "$want" ]; then
+    ok "missing jq and node: $label (exit $want)"
+  else
+    bad "missing jq and node ($label)" "expected $want, got $LAST_RC"
+  fi
+done
 
 # 6. Missing adapter + hq-hook fallback present (runs under env -i; requires host jq for Stop JSON inference)
 if [ "$HAS_JQ" -eq 1 ]; then

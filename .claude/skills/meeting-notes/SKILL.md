@@ -2,6 +2,10 @@
 name: meeting-notes
 description: Read HQ-native meeting notes, transcripts, recaps, and sources for a company.
 allowed-tools: Bash, Read, Grep, Glob
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /meeting-notes — Read HQ-native meeting notes

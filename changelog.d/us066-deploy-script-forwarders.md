@@ -1,0 +1,1 @@
+Changed: `.claude/skills/deploy/scripts/{sensitivity-check,guardrails-check,deploy-reuse-check,route-host}.sh` now forward to their native `hq core deploy-*` commands in hq-cli 5.345.312 or later, keeping the same arguments, output and exit codes. Removed the unused `deploy-reuse-check.py` helper.

@@ -2,6 +2,10 @@
 name: dm
 description: Send or read HQ Sync direct messages — inbox, 1:1 threads, channel history; also prompts, details, or scheduled notes to teammates.
 allowed-tools: Bash(hq:*), Read, Glob, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /dm — Send or read an HQ direct message
@@ -28,8 +32,8 @@ hq dm <recipient> <message> [options]
 - `<recipient>` — one of:
   - a teammate's **email** (e.g. `stefan@example.com`),
   - a **personUid** (`prs_…`) or **agentUid** (`agt_…`),
-  - a bare **name** (e.g. `stefan` or `Stefan Walsh`) — resolved to the exact
-    email before sending (see **Resolve recipients** below),
+  - a bare **name** or **team alias** (e.g. `stefan`, `Stefan Walsh`, `gtm`) —
+    resolved with `hq who` before sending (see step 2 below),
   - a **comma-separated list** of any of the above — this opens a **group DM**
     (every token is resolved independently). Your own email = a note-to-self, or
   - a **named channel** — bare (`vyg-dev`), hash form (`#vyg-dev`), or
@@ -108,8 +112,8 @@ hq dm inbox --json
 hq dm thread stefan@example.com --json
 ```
 
-For a bare name on `thread`/`read`, resolve with `hq people resolve` first (same
-rules as send) — the read path only accepts email / personUid / agentUid.
+For a bare name on `thread`/`read`, resolve it with `hq who <name>` first (same
+rules as send). The read path only accepts email / personUid / agentUid.
 
 ## Steps (send)
 
@@ -119,57 +123,40 @@ rules as send) — the read path only accepts email / personUid / agentUid.
    If they want a longer writeup, use `--details`. If they want to **read**
    messages instead, skip to the Read commands above.
 
-2. **Resolve & confirm recipient emails — never send blind.** `hq dm` only
-   accepts an **email** or a **personUid** — it does NOT look up names. So before
-   sending, turn every recipient token into a **confirmed** email. First split
-   the recipient on commas (a comma means a group DM); then resolve **each token
-   independently**:
+2. **Resolve recipients with one `hq who` call — never search.** Do not read
+   manifests, people folders, policies or qmd to guess an email or a channel
+   slug. One command resolves every name and team in the request (hq-cli with
+   `hq who`):
 
-   - **Fast path — already an email or personUid → use it verbatim.** If the
-     token contains `@` (an email) or starts with `prs_` (a personUid), pass it
-     through unchanged. Do NOT look it up. This keeps every existing
-     email/personUid invocation working exactly as before.
+   ```bash
+   hq who "Jacob and the GTM team"          # session company
+   hq who caitlin marketing --company <slug>
+   hq who "Jacob and the GTM team" --json   # machine-readable
+   ```
 
-   - **Name → resolve with `hq people resolve` (confirm before sending).**
-     Otherwise treat the token as a name and resolve it through the built-in
-     people lookup (hq-cli ≥ 5.47.16) instead of sending to an unconfirmed
-     recipient:
+   It matches first names, nicknames, email names and full names against live
+   company membership, prefers the account a local people record names when a
+   person has two logins, ranks people above bots, and resolves team aliases
+   from `companies/<co>/settings/dm-directory.yaml` (for example `gtm`,
+   `marketing`, `liveops`, `dev`) to a `#channel` or a group DM list. Answers
+   are cached for 10 minutes, so repeat lookups are instant. Read each line:
 
-     ```bash
-     hq people resolve "<token>" --json            # active company
-     hq people resolve "<token>" --json --company <slug>   # when scoping explicitly
-     ```
+   - **`Name  ->  <recipient>`** → use that recipient verbatim (an email, a
+     `#channel`, or a comma-separated group list).
+   - **`ambiguous, pick one`** → STOP. Present the listed candidates as one
+     structured-picker question (`AskUserQuestion` / Codex
+     `request_user_input`), then use the chosen email.
+   - **`no match`** → STOP. Say plainly no one by that name was found in the
+     company and ask for the exact email. Do not send a guess.
 
-     This is **single-company and tenancy-safe**: it reads the active company's
-     member roster (`companies/<co>/people/*/meta.yaml`) and never looks across
-     company boundaries — HQ tenancy rules forbid cross-company member lookups.
-     The active company is the sole non-archived company in
-     `companies/manifest.yaml`; pass `--company <slug>` to scope explicitly. Read
-     the JSON `status` field:
+   An email, `prs_…` or `agt_…` token needs no lookup. `hq dm <first-name>`
+   and `hq dm <team-alias>` also resolve through the same matcher and refuse
+   with the candidate list when a name is ambiguous; add `--dry-run` to see
+   where a message would go without sending it. A team that a session should
+   be able to name goes in the company's `dm-directory.yaml`, not in a policy.
 
-     - **`status: "found"` → use the returned `email`.** Resolution is confirmed;
-       continue. (`hq people resolve "<token>"` without `--json` prints the bare
-       email if you just want the address.)
-     - **`status: "ambiguous"` → STOP and disambiguate.** Never guess. The result
-       carries a `matches[]` array (the same set `hq people search "<token>"`
-       returns); present those candidates (name · email · role) as a single
-       decision and let the user pick — use the runtime structured picker
-       (`AskUserQuestion` / Codex `request_user_input`), one question, plain-text
-       numbered fallback if no picker is available (the decision-queue pattern).
-       Use the chosen person's email.
-     - **`status: "no_email"` → STOP.** The person was found but has no email on
-       record. Tell the user plainly and ask for the exact email/personUid; do
-       not send.
-     - **`status: "not_found"` → STOP.** Say plainly that no teammate named
-       "<token>" was found in the company, and that they can pass the exact email
-       or personUid instead (or the person may not be in this company / not yet
-       synced to this machine). Do not send a guessed recipient.
-     - **"Multiple companies" error (no `--company` given) → ask which company,**
-       then re-run `hq people resolve "<token>" --company <slug>`. Stay
-       single-company; never fan the lookup across every company.
-
-   After this step you hold a fully-resolved list of **confirmed**
-   emails/personUids — one for a 1:1 DM, two or more for a group DM.
+   After this step you hold confirmed recipients: one for a 1:1 DM, a group
+   list, or a channel.
 
 3. **Humanize, then send.** Before sending, run the channel-aware humanize pass
    on the message body (and any `--prompt` / `--details` text) per
@@ -185,8 +172,9 @@ rules as send) — the read path only accepts email / personUid / agentUid.
    # Plain DM (email — fast path, unchanged)
    hq dm stefan@example.com "Heads up — prod deploy going out at 3pm"
 
-   # By name — confirmed to the teammate's email via `hq people resolve` first, then sent
+   # By name or team alias, after `hq who` confirmed it
    hq dm stefan "Heads up — prod deploy going out at 3pm"
+   hq dm gtm "Launch copy is ready for review"
 
    # Group DM — comma-separated recipients (each token resolved independently)
    hq dm "stefan@example.com,corey,prs_abc123" "Sync on the launch at 4?"
@@ -215,13 +203,13 @@ rules as send) — the read path only accepts email / personUid / agentUid.
 
 ## Notes
 
-- Name resolution is **read-only, local, and single-company** — `hq people
-  resolve` only reads the active company's `companies/<co>/people/*/meta.yaml`
-  roster, never mutates anything, and never looks across companies (tenancy-safe
-  by construction). If a teammate isn't in that roster yet (not synced, or never
-  recorded), pass their exact email/personUid; the name lookup is a confirm layer
-  over the same `hq dm`. Use `hq people search "<token>"` to browse candidates,
-  and `--company <slug>` to scope when you belong to more than one company.
+- Name resolution is **read-only and single-company** — `hq who` matches
+  against one company's live membership and its
+  `companies/<co>/settings/dm-directory.yaml` (the session company, or
+  `--company <slug>` when you belong to more than one), never mutates anything,
+  and never looks across companies (tenancy-safe). If no one matches, pass the
+  exact email/personUid; the name lookup is a confirm layer over the same
+  `hq dm`.
 - Requires a signed-in HQ session (`/hq-login`). The CLI resolves the caller
   identity from the Cognito token — a sent DM is always **from** the signed-in
   user; read commands show **your** inbox / threads.

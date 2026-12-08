@@ -2,6 +2,9 @@
 name: idea
 description: Capture a lightweight project idea on the board.
 allowed-tools: Read, Write, Bash, Bash(hq:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /idea - Capture Project Idea

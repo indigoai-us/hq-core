@@ -1,7 +1,10 @@
 ---
 name: execute-task
 description: "Execute one PRD story through coordinated worker phases with test, lint, and typecheck gates."
-allowed-tools: Task, Agent, SendMessage, spawn_agent, wait_agent, Read, Write, Glob, Grep, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core verify-story-deliverables:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(bash core/scripts/hq-session.sh:*), Bash(sh core/scripts/conduct-runner-resolve.sh:*), Bash, Bash(hq core audit-log:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/worker-codex-model.sh:*)
+allowed-tools: Task, Agent, SendMessage, spawn_agent, wait_agent, Read, Write, Glob, Grep, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core verify-story-deliverables:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Bash, Bash(hq core audit-log:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/worker-codex-model.sh:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Execute Task - Worker-Coordinated Story Execution
@@ -81,7 +84,7 @@ All normal execute-task behavior still runs (task classification, worker sequenc
 
 ## Runtime Adapter: Phase Runner
 
-Step 5 resolves the runner once with `sh core/scripts/conduct-runner-resolve.sh`
+Step 5 resolves the runner once with `hq core conduct-runner-resolve`
 and records it in the execution state. It prints `subagent` (the default) or
 `runner` (advanced mode, set with `/conduct-runners`).
 
@@ -455,7 +458,7 @@ Resolve the phase runner once with the shared resolver. Take the session id
 from `bash core/scripts/hq-session.sh current`:
 
 ```bash
-sh core/scripts/conduct-runner-resolve.sh --session-id {session-id}
+hq core conduct-runner-resolve --session-id {session-id}
 ```
 
 It prints `subagent` (default, step 6c-default) or `runner` (advanced mode,

@@ -1,11 +1,17 @@
 version: 1
-hqVersion: "16.0.58"
+hqVersion: "17.0.0-beta.1"
 agentSessionContractVersion: 1
 # See core/scripts/lib/hq-cli-floor.sh for the checks that enforce this floor.
-requiresHqCli: ">=5.345.293"
+requiresHqCli: ">=5.345.331"
 # Provider adapter contract version (US-500). Must match
 # HQ_ADAPTER_CONTRACT_VERSION in core/scripts/lib/provider-adapter-version.sh.
 adapterContractVersion: "1.0.0"
+# Hook dispatcher contract version (US-027). Version 2 marks a native-only core
+# root: hq-hook answers every event, and master-hook.sh and the bash host
+# adapters remain only as compatibility launchers that forward to hq-hook;
+# hq-cli and hq-hook key native-only detection on this version rather than on
+# the absence of legacy files on disk (which `hq rescue` may leave behind).
+hookDispatcherVersion: 2
 # Machine-check collect-only (Q47). With HQ_MACHINE_CHECK=1 and
 # HQ_MACHINE_CHECK_COLLECT_ONLY=1 in the environment, every machine-check
 # script that has a show-once record (setup-completeness-nag, welcome-brief-ready,
@@ -13,7 +19,7 @@ adapterContractVersion: "1.0.0"
 # delivery stamp; operational caches and throttles are unchanged. hq-cli's
 # daemon batch sets the second variable only when this key is 1.
 machineCheckCollectOnly: 1
-updatedAt: "2026-12-03T18:42:03Z"
+updatedAt: "2026-12-08T04:38:17Z"
 # hq-core is the minimal scaffold seed. Rich add-ons ship as `@indigoai-us/hq-pack-*`
 # npm packages installed into `core/packages/` via `hq install`. See `core/packages/README.md`.
 rules:
@@ -22,6 +28,7 @@ rules:
     - .claude/
     - .codex/
     - .cursor/
+    - .grok/
     - .obsidian/
     - AGENTS.md
     - core/
@@ -83,6 +90,7 @@ replace_from_staging:
     - .codex
     - .cursor
     - .claude
+    - .grok
     - core
     - .obsidian
     - AGENTS.md

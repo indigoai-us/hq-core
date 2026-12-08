@@ -2,6 +2,9 @@
 name: registry
 description: Inspect or update a company resource registry around resource changes.
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash(qmd:*), Bash(ls:*), Bash(yq:*), Bash(cat:*), Bash(date:*), Bash(bash:*), Bash(gh:*), Bash(grep:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Company Resource Registry
@@ -203,7 +206,7 @@ No separate git repo, no pre-commit hook, no branch protection — the registry 
 
 ## Step 7 — Auto-capture awareness
 
-Some events trigger automatic resource capture via `.claude/hooks/auto-capture-registry.sh`:
+Some events trigger automatic resource capture via the native `auto-capture-registry` hook:
 
 | Event | Hook action |
 |---|---|

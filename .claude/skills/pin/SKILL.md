@@ -2,6 +2,10 @@
 name: pin
 description: Anchor this session to one goal — the message, target, or outcome it keeps working toward across loops, wakeups, compactions, and hand-offs — and check progress against it.
 allowed-tools: Bash(hq core pin:*), Bash(hq core pin:*), Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /pin — the goal this session is anchored to

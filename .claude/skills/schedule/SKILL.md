@@ -1,12 +1,17 @@
 ---
 name: schedule
-description: "Schedule recurring Claude/Codex agent jobs on the user's Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated)."
+description: "Schedule recurring Claude/Codex agent jobs on a personal or company Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated)."
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Bash(hq core jobs schedule-parse:*), Bash(bash core/scripts/jobs-schedule-parse.sh:*), Bash(hq core jobs validate:*), Bash(hq:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI. On Antigravity 2.34+, /schedule collides with the built-in slash command."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
+  hq_collisions: "antigravity:schedule"
 ---
 
 # /schedule — Outpost recurring agent jobs
 
-Define a job here; hq-sync carries the registry to the user's Outpost; systemd
+Define a job here; hq-sync carries the registry to the personal or company Outpost that runs it; systemd
 timers (reconciler) and headless Claude/Codex run there. **Never** install
 cron/launchd/systemd on the calling laptop.
 
@@ -42,10 +47,15 @@ Args arrive in `$ARGUMENTS`.
    abort the write if it fails.
 4. **No Outpost → no file.** Check the Outpost that will run the job: for a
    company job, `hq outposts list --company <co>`; for a personal job,
-   `hq outposts list`. If there is none (or auth fails), explain in plain
-   language and offer to create one (quote first, then
-   `hq outposts provision --company <co> --yes` after the user agrees; a
-   personal one only when the user asks for it). **Do not write** a job YAML.
+   `hq outposts list --json`. If there is none (or auth fails), explain in
+   plain language and offer to create the matching kind: a company Outpost
+   for a company job, a personal Outpost for a personal job. Quote first for
+   either kind: run `hq outposts provision --company <co>` (company) or
+   `hq outposts provision --personal` (personal) without `--yes`, which
+   prints the price and creates nothing. Show the price, and create it with
+   the same command plus `--yes` only after the user says yes.
+   **Do not write** a job YAML. A personal job never falls back to a company
+   Outpost.
 5. **Structured checklist is primary.** Requirements come from AskUserQuestion
    (or equivalent one-question prompts), not free-form LLM inference. An
    optional "suggest from prompt" assist may pre-fill options but **never**
@@ -65,6 +75,10 @@ Args arrive in `$ARGUMENTS`.
    file alone schedules nothing. Confirm the job id and next run in
    `hq outposts status --company <co>`. See
    `core/knowledge/public/hq-core/company-outposts.md`.
+9. **Company Outposts run scheduled jobs only.** This skill is the place a
+   company Outpost is offered. Do not suggest a company Outpost for sessions,
+   lanes or Remote Control work; that placement follows
+   `core/policies/hq-lane-outpost-choice.md`.
 
 ## Resolve HQ root + scripts
 
@@ -133,8 +147,8 @@ updated_at: "2026-08-23T18:00:00Z"   # now UTC ISO-8601
 ### 0. Preconditions
 
 - Auth: `hq whoami` works (else `/hq-login`).
-- Outpost: `hq outposts list --company <co>` (company job) or `hq outposts list`
-  (personal job) has ≥1 row. Else CTA + stop (no file).
+- Outpost: `hq outposts list --company <co>` (company job) or
+  `hq outposts list --json` (personal job) has ≥1 row. Else CTA + stop (no file).
 - Owner email: from `hq whoami`.
 
 ### 1. Parse schedule from `$ARGUMENTS`

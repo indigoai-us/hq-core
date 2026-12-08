@@ -113,29 +113,6 @@ set_age() { # file seconds
   perl -e 'my $t = time - $ARGV[1]; utime $t, $t, $ARGV[0] or exit 1' "$1" "$2"
 }
 
-# --- worktree guard: an allow verdict holds for a day, not ten minutes ------
-# A full check that allows rewrites the cache with a new ts; a cache hit
-# leaves the file as it was.
-GUARD="$ROOT/.claude/hooks/block-hq-worktree-session.sh"
-GUARD_CACHE="$GATE_ROOT/workspace/orchestrator/hook-state/worktree-guard/guard-1"
-mkdir -p "${GUARD_CACHE%/*}"
-guard_payload="{\"session_id\":\"guard-1\",\"cwd\":\"$GATE_ROOT\",\"hook_event_name\":\"UserPromptSubmit\"}"
-guard_ts() { sed -n 's/^ts=//p' "$GUARD_CACHE"; }
-write_guard_cache() { # age-seconds
-  local age="$1" now
-  now="$(date +%s)"
-  printf 'root=%s\ncwd=%s\nts=%s\n' "$GATE_ROOT" "$GATE_ROOT" "$((now - age))" > "$GUARD_CACHE"
-}
-write_guard_cache 3600
-before="$(guard_ts)"
-printf '%s' "$guard_payload" | bash "$GUARD" UserPromptSubmit >/dev/null 2>&1 || fail 'guard did not allow a 1h-old allow verdict'
-[ "$(guard_ts)" = "$before" ] || fail 'guard re-checked a 1h-old allow verdict'
-write_guard_cache 90000
-before="$(guard_ts)"
-printf '%s' "$guard_payload" | bash "$GUARD" UserPromptSubmit >/dev/null 2>&1 || fail 'guard blocked a plain HQ root'
-[ "$(guard_ts)" -gt "$before" ] || fail 'guard trusted a 25h-old allow verdict'
-pass 'worktree allow verdict is reused for a day and rechecked after'
-
 # --- ensure-hq-cli: a usable probe is reused for a day, not 15 minutes ------
 ENSURE="$ROOT/core/hooks/UserPromptSubmit/30-ensure-hq-cli.sh"
 if command -v jq >/dev/null 2>&1; then

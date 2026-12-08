@@ -1,0 +1,1 @@
+- Retired 16 `PINNED, MISS_OK` hook scripts (and 12 paired legacy shell tests) now enforced natively in `hq-hook` (`hq-cli >=5.345.315`).

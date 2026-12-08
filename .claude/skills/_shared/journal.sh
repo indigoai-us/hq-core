@@ -58,7 +58,7 @@ normalize_project_dir() {
 
 resolve_session_id() {
   local var value
-  for var in HQ_JOURNAL_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID; do
+  for var in HQ_JOURNAL_SESSION HQ_SESSION_ID CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID ANTIGRAVITY_CONVERSATION_ID HQ_FLEET_SESSION_ID; do
     value="${!var:-}"
     case "$value" in
       ''|null) ;;

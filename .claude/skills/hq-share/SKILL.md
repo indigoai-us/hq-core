@@ -2,6 +2,10 @@
 name: hq-share
 description: Share HQ vault paths through single-use links or direct ACL grants.
 allowed-tools: Bash(hq:*), Bash(test:*), Bash(jq:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Share — Share vault paths (link or direct grant)

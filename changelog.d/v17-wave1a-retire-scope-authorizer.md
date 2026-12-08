@@ -1,0 +1,1 @@
+- Retired `.claude/hooks/mandatory-scope-authorizer.sh` and `.claude/hooks/bash-arith-subst-guard-lib.sh` (plus their legacy shell tests); scope authorization and bash arithmetic/substitution guards run natively in `hq-hook` (`hq-cli >=5.345.315`).

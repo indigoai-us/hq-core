@@ -1,10 +1,20 @@
 ---
 name: restart-sessions
-description: "Bring Claude desktop sessions over from another Claude account on the same Mac, with groups, presets and connectors. Triggers: \"my sessions are gone after switching accounts\", \"bring my sessions over\", \"get my sessions from the other account\", \"restart my sessions on this account\"."
+description: "Copy Claude Desktop sessions, groups, presets, and connectors from another Claude account on the same Mac. Triggers: 'bring my sessions over', 'restart my sessions', 'sessions gone after switching'."
 allowed-tools: Bash, Read, AskUserQuestion, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_sidebar__list_groups, mcp__ccd_sidebar__create_group, mcp__ccd_sidebar__move_sessions, mcp__ccd_connectors__session_connectors_status, mcp__mcp-registry__search_mcp_registry, mcp__mcp-registry__suggest_connectors
+compatibility: "Requires macOS and Claude Desktop (mcp__ccd_session_mgmt). Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt"
 ---
 
 # Restart Sessions
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires macOS and Claude Desktop (`mcp__ccd_session_mgmt`, `mcp__ccd_sidebar`, `mcp__ccd_connectors`, and local Claude Desktop session storage). It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/restart-sessions` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 The Claude desktop app keeps a separate session list for each Claude account
 that has signed in on a Mac. After an account switch, the sidebar of the new

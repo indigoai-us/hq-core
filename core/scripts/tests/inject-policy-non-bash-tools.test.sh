@@ -173,7 +173,7 @@ done
 MH="$TMP/mh"
 mkdir -p "$MH/.claude/hooks" "$MH/core/scripts/lib" "$MH/core/policies" "$MH/workspace/orchestrator/policy-trigger-state"
 cp "$ROOT/core/scripts/tests/fixtures/us027-retired/.claude/hooks/master-hook.sh" "$ROOT/.claude/hooks/hook-timeout-probe.sh" \
-  "$ROOT/.claude/hooks/hook-timeout-watchdog.sh" "$ROOT/.claude/hooks/hook-gate.sh" "$MH/.claude/hooks/"
+  "$ROOT/.claude/hooks/hook-gate.sh" "$MH/.claude/hooks/"
 cp "$ROOT/core/scripts/lib/hook-adapter-core.sh" "$ROOT/core/scripts/lib/trigger-fact-text.awk" "$MH/core/scripts/lib/"
 printf 'hqVersion: "15.0.131"\n' > "$MH/core/core.yaml"
 printf -- '---\nid: mh-word\non: [PostToolUse]\nenforcement: soft\nwhen: manatee\n---\n## Rule\nFixture.\n' > "$MH/core/policies/mh-word.md"

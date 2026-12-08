@@ -86,8 +86,23 @@ function readTsv(path) {
 const root = argument("--root");
 const rows = readTsv(argument("--rows"));
 const scanner = argument("--scanner");
-const catalog = JSON.parse(readFileSync(argument("--catalog"), "utf8"));
-if (!Array.isArray(catalog)) throw new Error("hq core commands --json must return an array");
+function failCatalog(message) {
+  console.error(`core/scripts/cli-hosted.yaml: ${message}`);
+  process.exit(1);
+}
+const catalogText = readFileSync(argument("--catalog"), "utf8");
+if (catalogText.trim() === "") {
+  failCatalog("hq core commands --json printed no output; catalog parity cannot be checked");
+}
+let catalog;
+try {
+  catalog = JSON.parse(catalogText);
+} catch (error) {
+  failCatalog(
+    `hq core commands --json printed invalid JSON (${error.message}); output starts: ${JSON.stringify(catalogText.slice(0, 200))}`,
+  );
+}
+if (!Array.isArray(catalog)) failCatalog("hq core commands --json must return an array");
 
 const byName = new Map();
 for (const entry of catalog) {

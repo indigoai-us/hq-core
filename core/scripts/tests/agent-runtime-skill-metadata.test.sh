@@ -278,7 +278,7 @@ pass "blocked convert generation is atomic and diagnostic"
 echo "[10] convert-codex generates bounded valid openai.yaml for complex descriptions"
 GEN_ROOT="$SUITE_DIR/generated-openai"
 write_hq_root "$GEN_ROOT"
-write_skill "$GEN_ROOT" "complex-skill" $'name: complex-skill\ndescription: "Use `hq integrations` to inspect host tools: preserve quoted strings, keep colon-bearing text valid, and make this first sentence long enough to prove the generated short description stays bounded without breaking YAML parsing for Codex."\nallowed-tools:\n  - Bash\n  - Read'
+write_skill "$GEN_ROOT" "complex-skill" $'name: complex-skill\ndescription: "Use `hq integrations` to inspect host tools: keep colon-bearing text valid and make this sentence long enough to prove short descriptions stay bounded for Codex."\nallowed-tools:\n  - Bash\n  - Read'
 run_convert --apply --root="$GEN_ROOT" >"$SUITE_DIR/convert.out" 2>"$SUITE_DIR/convert.err" || fail "convert-codex generation failed"
 OPENAI_YAML="$GEN_ROOT/.claude/skills/complex-skill/agents/openai.yaml"
 [ -f "$OPENAI_YAML" ] || fail "missing generated openai.yaml"

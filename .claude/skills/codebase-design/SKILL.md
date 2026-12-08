@@ -2,6 +2,9 @@
 name: codebase-design
 description: "Vocabulary for designing deep modules and clean interfaces. Triggers: \"deep module\", \"interface design\", \"design it twice\"."
 allowed-tools: Read
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Codebase Design

@@ -6,8 +6,8 @@ set -euo pipefail
 CORE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HQ_ROOT="$(cd "$CORE_ROOT/.." && pwd)"
 HELPER="$HQ_ROOT/.claude/skills/_shared/journal.sh"
-AUTOCAPTURE="$HQ_ROOT/.claude/hooks/journal-autocapture.sh"
-TMP_ROOT="$(mktemp -d)"
+# Resolve symlinks (macOS /var -> /private/var) so path-prefix checks compare like with like.
+TMP_ROOT="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 fail() {
@@ -30,7 +30,6 @@ assert_file_not_contains() {
 }
 
 [ -x "$HELPER" ] || fail "journal helper is not executable"
-[ -x "$AUTOCAPTURE" ] || fail "autocapture hook is not executable"
 
 mkdir -p "$TMP_ROOT/.claude/state" \
   "$TMP_ROOT/.claude/skills/_shared" \
@@ -66,13 +65,6 @@ assert_file_not_contains "$alpha_journal" "wrong company" "project mismatch appe
 printf 'wrong attachment' | CLAUDE_PROJECT_DIR="$TMP_ROOT" HQ_JOURNAL_SESSION='alpha/session' "$HELPER" attach "$BETA" attachment - --ext txt >/dev/null
 [ ! -d "$ALPHA/journal/attachments" ] || fail "project mismatch attach wrote an attachment"
 
-auto_payload='{"session_id":"alpha/session","tool_name":"Agent","tool_input":{"description":"alpha worker"},"tool_response":"alpha capture"}'
-CLAUDE_PROJECT_DIR="$TMP_ROOT" bash "$AUTOCAPTURE" <<<"$auto_payload"
-auto_payload='{"session_id":"beta/session","tool_name":"Agent","tool_input":{"description":"beta worker"},"tool_response":"beta capture"}'
-CLAUDE_PROJECT_DIR="$TMP_ROOT" bash "$AUTOCAPTURE" <<<"$auto_payload"
-assert_file_contains "$alpha_journal" "alpha capture" "alpha autocapture"
-assert_file_not_contains "$alpha_journal" "beta capture" "autocapture session isolation"
-assert_file_contains "$beta_journal" "beta capture" "beta autocapture"
 
 attachment=$(printf 'owned attachment' | CLAUDE_PROJECT_DIR="$TMP_ROOT" HQ_JOURNAL_SESSION='beta/session' "$HELPER" attach "$BETA" attachment - --ext txt)
 [ -f "$attachment" ] || fail "owned attach did not write attachment"
@@ -90,13 +82,16 @@ sed -i 's/^status: closed$/status: abandoned/' "$alpha_journal"
 CLAUDE_PROJECT_DIR="$TMP_ROOT" HQ_JOURNAL_SESSION='alpha/session' "$HELPER" append "$ALPHA" decisions "abandoned mutation" >/dev/null
 assert_file_not_contains "$alpha_journal" "abandoned mutation" "abandoned journal append rejection"
 
-legacy_journal=$(env -u HQ_JOURNAL_SESSION -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID CLAUDE_PROJECT_DIR="$TMP_ROOT" "$HELPER" open legacy "$LEGACY" legacy-thread)
-assert_eq "$(env -u HQ_JOURNAL_SESSION -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID CLAUDE_PROJECT_DIR="$TMP_ROOT" "$HELPER" path)" "$legacy_journal" "legacy fallback"
+legacy_journal=$(env -u HQ_JOURNAL_SESSION -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u HQ_FLEET_SESSION_ID CLAUDE_PROJECT_DIR="$TMP_ROOT" "$HELPER" open legacy "$LEGACY" legacy-thread)
+assert_eq "$(env -u HQ_JOURNAL_SESSION -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u HQ_FLEET_SESSION_ID CLAUDE_PROJECT_DIR="$TMP_ROOT" "$HELPER" path)" "$legacy_journal" "legacy fallback"
+
+ag_journal=$(env -u HQ_JOURNAL_SESSION -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID -u HQ_FLEET_SESSION_ID ANTIGRAVITY_CONVERSATION_ID='ag-conv-journal-1' CLAUDE_PROJECT_DIR="$TMP_ROOT" "$HELPER" open brainstorm "$ALPHA" ag-conversation)
+assert_eq "$(env -u HQ_JOURNAL_SESSION -u HQ_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CODEX_SESSION_ID -u CODEX_THREAD_ID -u GROK_SESSION_ID -u HQ_FLEET_SESSION_ID ANTIGRAVITY_CONVERSATION_ID='ag-conv-journal-1' CLAUDE_PROJECT_DIR="$TMP_ROOT" "$HELPER" path)" "$ag_journal" "ANTIGRAVITY_CONVERSATION_ID scoped pointer lookup"
+ag_pointer=$(grep -rlF "$ag_journal" "$TMP_ROOT/.claude/state/active-journal.d" | head -1)
+[ -n "$ag_pointer" ] || fail "ANTIGRAVITY_CONVERSATION_ID scoped pointer was not created"
+case "$(basename "$ag_pointer")" in ag-conv-journal-1-*) ;; *) fail "ANTIGRAVITY_CONVERSATION_ID pointer not keyed by conversation id: $ag_pointer" ;; esac
 scoped_missing=$(CLAUDE_PROJECT_DIR="$TMP_ROOT" HQ_JOURNAL_SESSION='no-fallback' "$HELPER" path 2>/dev/null || true)
 [ -z "$scoped_missing" ] || fail "scoped caller fell back to the legacy pointer"
-legacy_payload='{"tool_name":"Agent","tool_input":{"description":"legacy worker"},"tool_response":"legacy capture"}'
-CLAUDE_PROJECT_DIR="$TMP_ROOT" bash "$AUTOCAPTURE" <<<"$legacy_payload"
-assert_file_not_contains "$legacy_journal" "legacy capture" "autocapture without a session ID"
 
 stale_journal=$(CLAUDE_PROJECT_DIR="$TMP_ROOT" HQ_JOURNAL_SESSION='stale/session' "$HELPER" open stale "$ALPHA" stale-thread)
 stale_pointer=$(grep -rlF "$stale_journal" "$TMP_ROOT/.claude/state/active-journal.d" | head -1)

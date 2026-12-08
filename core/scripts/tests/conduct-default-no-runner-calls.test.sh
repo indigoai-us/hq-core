@@ -201,6 +201,13 @@ floor="$(sed -n 's/^requiresHqCli: *">=\([0-9][0-9.]*\)".*/\1/p' "$ROOT/core/cor
 [ "$(printf '%s\n%s\n' 5.345.210 "$floor" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = 5.345.210 ] \
   || fail "requiresHqCli $floor is below 5.345.210, the first hq-cli with hq runners"
 
+# Runner lookups go through `hq core conduct-runner-resolve` (hq-cli 5.345.312+).
+HQ_TEST_REAL_HQ="$(command -v hq 2>/dev/null || true)"; export HQ_TEST_REAL_HQ
+floor_rc=0
+bash "$ROOT/core/scripts/hq-cli-floor-check.sh" conduct-default-no-runner-calls.test.sh 5.345.312 script >/dev/null 2>&1 || floor_rc=$?
+[ "$floor_rc" -ne 127 ] || { echo "SKIP: needs hq-cli 5.345.312 or later on PATH (hq core conduct-runner-resolve)"; exit 0; }
+# The runner lookup (hq core conduct-runner-resolve) reads settings only and
+# is the one other hq call the default path makes.
 echo "default helper scripts make no hq call other than runners link"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
@@ -223,6 +230,8 @@ printf 'Add the /health endpoint.\n' > "$T/brief.md"
 # also answers the three close-of-existing calls.
 cat > "$T/bin/hq" <<'STUB'
 #!/usr/bin/env bash
+# The runner lookup goes to the real hq.
+case "$*" in *" conduct-runner-resolve"*) exec "$HQ_TEST_REAL_HQ" "$@" ;; esac
 printf '%s\n' "$*" >> "$STUB_LOG"
 case "${1:-}" in lanes|runners) group=1 ;; *) group=0 ;; esac
 if [ "$group" = 1 ] && [ "${2:-}" = link ]; then echo '{"ok":true}'; exit 0; fi

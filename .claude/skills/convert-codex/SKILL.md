@@ -2,6 +2,9 @@
 name: convert-codex
 description: Add Codex support to older Claude-first HQ roots without breaking Claude setup.
 allowed-tools: Read, Write, Bash, Glob, Grep
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # /convert-codex — Repair Codex Parity for an HQ Root

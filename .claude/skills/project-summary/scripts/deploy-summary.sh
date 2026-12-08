@@ -23,8 +23,9 @@
 #
 # Prints (stdout, KEY=VALUE lines) on success:
 #   LIVE=<url>
-#   MODE=company|password
-#   GATE=<http_code>          # 302 when a gate is active
+#   MODE=company|password|public  # public only when the owner already made
+#                                 # an existing app public (kept on redeploy)
+#   GATE=<http_code>          # 302 when a gate is active; empty when public
 #   PASSWORD=<pw>             # only when MODE=password
 # Exits non-zero with "ERR: <reason>" on stderr+stdout when it cannot deploy.
 # The caller treats any failure as NON-FATAL (PRD creation must not be blocked).
@@ -34,37 +35,131 @@ BUILD_DIR="${1:?usage: deploy-summary.sh <build-dir> <app-name> [company-slug]}"
 APP_NAME="${2:?usage: deploy-summary.sh <build-dir> <app-name> [company-slug]}"
 CO_SLUG="${3:-}"
 
-# Resolve HQ root: explicit HQ_ROOT env var, then this script's location
-# (.claude/skills/project-summary/scripts/ -> 4 up) when it holds the deploy
-# scripts, else the git toplevel of the cwd (an installed copy outside the HQ
-# tree, e.g. under the user skills dir).
-if [ -z "${HQ_ROOT:-}" ]; then
-  HQ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-  if [ ! -d "$HQ_ROOT/.claude/skills/deploy/scripts" ]; then
-    GIT_TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-    [ -n "$GIT_TOP" ] && [ -d "$GIT_TOP/.claude/skills/deploy/scripts" ] && HQ_ROOT="$GIT_TOP"
-  fi
-fi
-DEPLOY="$HQ_ROOT/.claude/skills/deploy/scripts"
-
 fail() { echo "ERR: $1"; exit 1; }
 
-cd "$HQ_ROOT"
+# An HQ checkout holds .claude/CLAUDE.md and core/ (a manifest is not required).
+hq_marked() { [ -f "$1/.claude/CLAUDE.md" ] && [ -d "$1/core" ]; }
+
+# effective_endpoint <dir>: the folder's services.hq-deploy.endpoint, or the
+# public default when it has none, without a trailing slash. Fails when the
+# manifest cannot be read or the value is not https://host[:port].
+effective_endpoint() {
+  local v
+  v="$(root_manifest_endpoint "$1")" || return 1
+  v="${v:-https://api.hq.work}"
+  deploy_api_shape_ok "$v" || return 1
+  printf '%s\n' "${v%/}"
+}
+
+# resolve_hq_root <real dir of this script>: sets HQ_DIR, or sets HQ_ROOT_ERR
+# and returns 1. HQ_ROOT, trimmed, is used as given and must be an absolute
+# path that holds the markers.
+# Otherwise the root is the innermost HQ checkout that contains this script,
+# so a folder above HQ can never take over and the working directory never
+# steers it. A copy installed outside HQ (e.g. under the user skills folder)
+# needs HQ_ROOT. A marked folder above the root that also has
+# companies/manifest.yaml makes the root ambiguous (stop) unless its effective
+# hq-deploy endpoint equals the root's, as in a git worktree of HQ inside HQ.
+# A manifest that cannot be read counts as different.
+resolve_hq_root() {
+  local v="${HQ_ROOT:-}" d root_ep ep
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  HQ_DIR=""
+  if [ -n "$v" ]; then
+    case "$v" in *$'\n'*) HQ_ROOT_ERR="hq_root_invalid (HQ_ROOT contains a newline)"; return 1 ;; esac
+    case "$v" in /*) ;; *) HQ_ROOT_ERR="hq_root_invalid (HQ_ROOT must be an absolute path)"; return 1 ;; esac
+    hq_marked "$v" || { HQ_ROOT_ERR="hq_root_invalid (HQ_ROOT does not hold .claude/CLAUDE.md and core/)"; return 1; }
+    HQ_DIR="$(cd "$v" && pwd -P)" || { HQ_ROOT_ERR="hq_root_invalid (cannot enter HQ_ROOT)"; return 1; }
+  else
+    d="$1"
+    while [ -n "$d" ]; do
+      if hq_marked "$d"; then HQ_DIR="$d"; break; fi
+      [ "$d" = "/" ] && break
+      d="$(dirname "$d")"
+    done
+    [ -n "$HQ_DIR" ] || { HQ_ROOT_ERR="hq_root_not_found (no folder containing this script holds .claude/CLAUDE.md and core/; set HQ_ROOT to the HQ root)"; return 1; }
+  fi
+  root_ep="$(effective_endpoint "$HQ_DIR")" || root_ep=""
+  d="$HQ_DIR"
+  while [ "$d" != "/" ]; do
+    d="$(dirname "$d")"
+    if hq_marked "$d" && [ -f "$d/companies/manifest.yaml" ]; then
+      ep="$(effective_endpoint "$d")" || ep=""
+      [ -n "$ep" ] && [ "$ep" = "$root_ep" ] && continue
+      HQ_ROOT_ERR="ambiguous_hq_root ($d, above the HQ root $HQ_DIR, also holds .claude/CLAUDE.md, core/ and a companies/manifest.yaml with another hq-deploy endpoint)"
+      return 1
+    fi
+  done
+}
+
+# Real folder of this script (links followed).
+_real="${BASH_SOURCE[0]}"
+while [ -L "$_real" ]; do
+  _lnk="$(readlink "$_real")"
+  case "$_lnk" in /*) _real="$_lnk" ;; *) _real="$(dirname "$_real")/$_lnk" ;; esac
+done
+SCRIPT_REAL_DIR="$(cd "$(dirname "$_real")" && pwd -P)"
+# services.hq-deploy.endpoint from the HQ root's companies/manifest.yaml, read
+# by key (or from the folder given): comment lines and other services' keys
+# never match. Prints nothing when the manifest has no such key.
+root_manifest_endpoint() {
+  [ -f "${1:-.}/companies/manifest.yaml" ] || return 0
+  awk '
+    { sub(/\r$/, "") }
+    /^[ \t]*(#|$)/ { next }
+    { line = $0; sub(/[ \t]+#.*$/, "", line); ind = match(line, /[^ ]/) - 1 }
+    ind == 0 { svc = (line ~ /^services:[ \t]*$/); dep = 0; ci = -1; next }
+    !svc { next }
+    ci < 0 { ci = ind }
+    ind == ci { dep = (line ~ /^ *hq-deploy:[ \t]*$/); gi = -1; next }
+    !dep || ind < ci { next }
+    gi < 0 { gi = ind }
+    ind == gi && line ~ /^ *endpoint:/ {
+      v = line; sub(/^ *endpoint:[ \t]*/, "", v); sub(/[ \t]+$/, "", v)
+      q = substr(v, 1, 1)
+      if (length(v) > 1 && (q == "\"" || q == sprintf("%c", 39)) && substr(v, length(v), 1) == q) v = substr(v, 2, length(v) - 2)
+      print v; exit
+    }' "${1:-.}/companies/manifest.yaml"
+}
+
+# https://host[:port] with an optional trailing slash: no user info, path,
+# query or fragment.
+deploy_api_shape_ok() {
+  local LC_ALL=C re='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?$'
+  [[ "$1" =~ $re ]] && [[ "$1" != *..* ]]
+}
+
+resolve_hq_root "$SCRIPT_REAL_DIR" || fail "$HQ_ROOT_ERR; nothing deployed"
+HQ_ROOT="$HQ_DIR"
+DEPLOY="$HQ_ROOT/.claude/skills/deploy/scripts"
+
+cd "$HQ_ROOT" || fail "hq_root_not_found:$HQ_ROOT (nothing deployed)"
 
 # Resolve the hq-deploy API base with the same chain + public default as the
 # canonical resolver .claude/skills/deploy/scripts/resolve-deploy-api.sh:
-#   $HQ_DEPLOY_API -> manifest services.hq-deploy.endpoint -> https://api.hq.work.
+#   $HQ_DEPLOY_API -> manifest services.hq-deploy.endpoint -> https://api.hq.work,
+# except that only the HQ root's manifest is read (the resolver takes the
+# nearest one above the cwd).
 # Kept inline here (rather than calling the resolver) so this script stays
 # self-contained, but the public default is intentionally identical so the two
 # stay reconciled. Never hardcode a tenant-specific host inline.
 # HQ_DEPLOY_API is an OPTIONAL override — default it to empty so an unset var
 # under `set -u` (nounset) doesn't abort here; the manifest + public-default
 # fallback below then resolves the base (feedback_3cdd3064).
+# Only the HQ root's manifest counts, and the base must be https://host[:port];
+# anything else stops here, before the hq CLI reads a token.
 API="${HQ_DEPLOY_API:-}"
-if [ -z "$API" ] && [ -f companies/manifest.yaml ]; then
-  API="$(awk -F'endpoint:[ \t]*' '/hq-deploy/{f=1} f&&/endpoint:/{gsub(/[ \t\r]+$/,"",$2); print $2; exit}' companies/manifest.yaml 2>/dev/null)"
+if [ -n "$API" ]; then
+  # (Messages name the override in words: deploy-summary-nounset.test.sh
+  # allows the variable only in its guarded ${..:-} form.)
+  deploy_api_shape_ok "$API" || fail "deploy_api_invalid (the deploy API override in the environment must be https://host[:port]; nothing deployed)"
+  [ "${API%/}" = "https://api.hq.work" ] || echo "deploy-summary.sh: the deploy API override sends this deploy to ${API%/}, not https://api.hq.work" >&2
+else
+  API="$(root_manifest_endpoint)"
+  API="${API:-https://api.hq.work}"
+  deploy_api_shape_ok "$API" \
+    || fail "deploy_api_invalid (services.hq-deploy.endpoint in $HQ_ROOT/companies/manifest.yaml must be https://host[:port]; nothing deployed)"
 fi
-API="${API:-https://api.hq.work}"
 [ -d "$BUILD_DIR" ] || fail "build_dir_missing:$BUILD_DIR"
 [ -f "$BUILD_DIR/index.html" ] || fail "no_index_html:$BUILD_DIR"
 
@@ -72,6 +167,8 @@ API="${API:-https://api.hq.work}"
 # `hq login` when it reports that the sign-in failed). It reads its API base
 # from HQ_DEPLOY_API_URL; point it at the base resolved above.
 command -v hq >/dev/null 2>&1 || fail "hq_cli_missing (install @indigoai-us/hq-cli; nothing deployed)"
+# og-inject.sh runs `hq deploy og-inject`, which ships in hq-cli 5.345.311.
+bash "$HQ_ROOT/core/scripts/hq-cli-floor-check.sh" deploy-summary.sh 5.345.311 || fail "hq_cli_too_old (upgrade to 5.345.311; nothing deployed)"
 hq_deploy() { HQ_DEPLOY_API_URL="$API" hq deploy "$@"; }
 
 # 2. Guardrails + tarball.
@@ -138,6 +235,27 @@ SUB="$(printf '%s' "$APP_JSON" | jq -r '.subdomain // empty' 2>/dev/null || true
 APP_URL="$(printf '%s' "$APP_JSON" | jq -r '.url // empty' 2>/dev/null || true)"
 [ -n "$APP_ID" ] || fail "app_id_unresolved"
 [ -n "$SUB" ] || fail "app_create_failed"
+
+# 4a. Link-preview tags. Slack, iMessage and X build a link card from the
+# page's og:/twitter: tags. The full /deploy flow injects them before the
+# upload; this fast path did not, so its pages unfurled with a title and a
+# blank image box. og-inject.sh points og:image at hq-deploy's generated card
+# (<api>/api/public/apps/<slug>/card.jpg) and never touches a page that
+# declares its own og:title. A gated app's preview bot only sees the access
+# page, so these tags show once the owner makes the app public. When the
+# build changed, rebuild the tarball so the upload carries the tagged pages.
+if [ -n "$APP_URL" ]; then
+  OG_JSON="$("$DEPLOY/og-inject.sh" "$BUILD_DIR" "$APP_URL" "$APP_NAME" "$API" 2>/dev/null || true)"
+  [ -n "$OG_JSON" ] || echo "WARN: og_tags_skipped (og-inject did not run; it needs hq-cli 5.345.311 or later)" >&2
+  if [ "$(printf '%s' "$OG_JSON" | jq -r '.changed // false' 2>/dev/null)" = "true" ]; then
+    rm -f "$TB"
+    GR="$("$DEPLOY/guardrails-check.sh" "$BUILD_DIR" 2>/dev/null)"
+    [ "$(echo "$GR" | jq -r '.pass')" = "true" ] || fail "guardrails_after_og:$(echo "$GR" | jq -r '.reason')"
+    TB="$(echo "$GR" | jq -r '.tarball_path')"
+  fi
+else
+  echo "WARN: og_tags_skipped (no app url returned for $APP_NAME)" >&2
+fi
 
 # `hq deploy inspect --json` prints {id, accessMode, passwordProtected}.
 read_app_state() {
@@ -233,7 +351,18 @@ take_down() {
 MODE=""
 PW=""
 GATE=""
-if [ -n "$CO_UID" ]; then
+# An owner who opened an existing app with `hq deploy access --mode public`
+# made that choice on purpose. Redeploying used to force the company (or
+# password) gate back on, so a shared public link started sending viewers to
+# a sign-in page. Keep public apps public
+# on redeploy. HQ_DEPLOY_SUMMARY_REGATE=1 restores the old behavior and puts
+# the gate back. New apps are always gated.
+if [ "$APP_EXISTED" = true ] && [ "${HQ_DEPLOY_SUMMARY_REGATE:-0}" != "1" ] && read_app_state \
+  && [ "$(printf '%s' "$APP_STATE" | jq -r '.accessMode // empty')" = "public" ]; then
+  MODE=public
+  echo "NOTE: $APP_NAME is public (owner choice); redeploying without changing its access mode" >&2
+fi
+if [ -z "$MODE" ] && [ -n "$CO_UID" ]; then
   # Company-gated: restrict to active members of the project's company.
   if set_company_gate && verify_gate company "$CO_UID"; then
     MODE=company
@@ -255,7 +384,7 @@ fi
 # An existing app may already be serving content, and the edge caches its old
 # access state for up to 60s. Wait until the anonymous edge redirects before
 # new content goes up.
-if [ "$APP_EXISTED" = true ] && [ -n "$APP_URL" ]; then
+if [ "$MODE" != public ] && [ "$APP_EXISTED" = true ] && [ -n "$APP_URL" ]; then
   if ! verify_gate "$MODE" "$CO_UID" "$APP_URL"; then
     rm -f "$TB"
     fail "access_gate_not_at_edge (nothing uploaded)"
@@ -275,7 +404,7 @@ LIVE="$(printf '%s' "$UP" | jq -r '.url // empty' 2>/dev/null || true)"
 
 # 7. Prove the gate on the live URL. If it cannot be proven, take the app
 # down instead of leaving it reachable.
-if ! verify_gate "$MODE" "$CO_UID" "$LIVE"; then
+if [ "$MODE" != public ] && ! verify_gate "$MODE" "$CO_UID" "$LIVE"; then
   if take_down; then
     fail "access_gate_unverified_after_upload; app taken down (inactive): $LIVE"
   fi

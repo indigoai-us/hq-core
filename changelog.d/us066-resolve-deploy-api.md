@@ -1,0 +1,1 @@
+Changed: `.claude/skills/deploy/scripts/resolve-deploy-api.sh` now forwards to `hq core deploy-resolve-api` in hq-cli 5.345.312 or later, enforcing the HQ-root manifest lookup and host allowlist (`api.hq.work`, the legacy deploy host, or the HQ-root manifest endpoint).

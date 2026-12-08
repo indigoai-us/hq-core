@@ -74,8 +74,10 @@ included, into the worker, and the brief already carries the context.
    pass/fail and sidecar log paths, and open questions in `report.md`, and
    reference log files from `artifacts`.
 2. When the brief changes a repo, create a dedicated worktree on a feature
-   branch before dispatch (`git -C <repo> worktree add -b <branch>
-   workspace/worktrees/<name> origin/<base>`) and name it in the brief. Two
+   branch before dispatch (`bash <hq_root>/core/scripts/worktree-backend.sh add
+   --repo <repo> --path <hq_root>/workspace/worktrees/<name> --new-branch
+   <branch> --base origin/<base>`, with absolute paths; it uses copy-on-write
+   when it can) and name it in the brief. Two
    running subagents never write the same files; overlapping work waits for
    the first subagent to finish.
 3. Generate a unique `round_id` and capture `since` (UTC seconds), then call the

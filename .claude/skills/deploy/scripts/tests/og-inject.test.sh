@@ -10,6 +10,11 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OG="$SCRIPT_DIR/og-inject.sh"
+# og-inject.sh forwards to `hq deploy og-inject` (hq-cli 5.345.311 or later).
+bash "$SCRIPT_DIR/../../../../core/scripts/hq-cli-floor-check.sh" og-inject.test.sh 5.345.311 >/dev/null 2>&1
+floor_rc=$?
+[ "$floor_rc" -ne 127 ] || { echo "SKIP: needs hq-cli 5.345.311 or later on PATH (og-inject runs in the CLI)"; exit 0; }
+[ "$floor_rc" -eq 0 ] || { echo "FAIL: hq-cli version check failed (exit $floor_rc)"; exit 1; }
 FAIL=0
 pass() { printf '  ok   %s\n' "$1"; }
 fail() { printf '  FAIL %s\n' "$1"; FAIL=1; }

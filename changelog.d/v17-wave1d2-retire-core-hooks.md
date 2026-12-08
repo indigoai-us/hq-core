@@ -1,0 +1,1 @@
+- Retired all 21 remaining `core/hooks/**/*.sh` directory hooks, `.claude/hooks/merged-write-guard-shadow.cjs`, and 17 paired legacy shell tests, now enforced natively in `hq-hook` (`hq-cli >=5.345.331`).

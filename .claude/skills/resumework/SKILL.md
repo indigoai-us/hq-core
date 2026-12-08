@@ -1,7 +1,10 @@
 ---
 name: resumework
 description: "Resume a specific handoff thread by id. For the latest handoff use /startwork."
-allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(find:*), Bash(jq:*), Bash(cat:*), Bash(core/scripts/hq-session.sh:*), Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(hq_cli_floor_check:*), Bash(bash core/scripts/resume-thread-lock.sh:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/resumework-resolve.sh:*), Bash(session_id="$(bash core/scripts/hq-session.sh:*), Bash(lock_json="$(bash core/scripts/resume-thread-lock.sh:*), Bash(if bash core/scripts/resume-thread-lock.sh:*), Bash(hq core handoff open-steps:*), Bash, AskUserQuestion
+allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(find:*), Bash(jq:*), Bash(cat:*), Bash(core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(bash core/scripts/resume-thread-lock.sh:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/resumework-resolve.sh:*), Bash(session_id="$(bash core/scripts/hq-session.sh:*), Bash(lock_json="$(bash core/scripts/resume-thread-lock.sh:*), Bash(if bash core/scripts/resume-thread-lock.sh:*), Bash(hq core handoff open-steps:*), Bash, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Resume Work From a Thread
@@ -19,7 +22,7 @@ Targeted resume. Unlike `/startwork` (which peeks at `handoff.json` for the *lat
 Requires hq-cli 5.345.263 or newer so native `hq core handoff-sync-prefetch` keeps a newer local `handoff.json` pointer when a vault pull lands an older or invalid copy. Check the installed version before prefetching or resolving a thread:
 
 ```bash
-source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check resumework 5.345.263
+bash core/scripts/hq-cli-floor-check.sh resumework 5.345.263
 ```
 
 If the check fails, stop. Upgrade hq-cli to 5.345.263 or newer with `npm install -g @indigoai-us/hq-cli@latest`, then retry.
@@ -35,8 +38,9 @@ The argument is a thread id, with or without the `.json` suffix, and may be a pa
 1. `workspace/threads/` and `workspace/threads/archive/**`.
 2. The session's **bound company** sessions folder, `companies/{co}/workspace/sessions/`. This is where a handoff written on another device lands when it reaches this machine through the company vault rather than the personal continuity pointer.
 3. If nothing matched, the bound company's vault through `hq files search` + `hq files get`. This step is slower; it materializes the thread in place.
+4. If still nothing matched, your personal cloud copy of past threads through `hq storage threads fetch <id>`. It downloads the thread into `workspace/threads/archive/<YYYY-MM>/`. Old threads reach the cloud through `hq storage threads push`.
 
-It never searches another company. With no company bound, only step 1 runs. If the vault step reports an error (logged out, offline), say so and suggest `/hq-login` or `/hq-sync`.
+It never searches another company. With no company bound, steps 1 and 4 run. If the vault step reports an error (logged out, offline), say so and suggest `/hq-login` or `/hq-sync`.
 
 ```bash
 hq core handoff-sync-prefetch || true

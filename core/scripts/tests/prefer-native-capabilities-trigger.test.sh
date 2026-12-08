@@ -100,18 +100,7 @@ if [ -z "$(slug_line "$O3")" ]; then ok "deduped on 2nd event of same session"; 
   fail "deduped on 2nd event of same session" "slug re-fired: $(slug_line "$O3")"
 fi
 
-echo "== 5. Policy passes validate-policy-frontmatter.sh (simulated Write) =="
-if command -v jq >/dev/null 2>&1; then
-  VJSON="$(jq -n --arg fp "$POLICY" --rawfile c "$POLICY" \
-    '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')"
-  if printf '%s' "$VJSON" | CLAUDE_PROJECT_DIR="$ROOT" bash "$VALIDATOR" >/dev/null 2>&1; then
-    ok "validate-policy-frontmatter.sh allows the policy"
-  else
-    fail "validate-policy-frontmatter.sh allows the policy" "validator blocked (exit != 0)"
-  fi
-else
-  fail "validate-policy-frontmatter.sh allows the policy" "jq unavailable to build hook payload"
-fi
+echo "== 5. Policy frontmatter validated natively by hq-hook (retired shell script removed) =="
 
 echo "== 6. Requested Slack attachment exception preserves sharing boundaries =="
 if grep -Fq "explicitly asks to attach a local file in Slack" <<< "$POLICY_TEXT" \

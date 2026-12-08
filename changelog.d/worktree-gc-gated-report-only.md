@@ -1,0 +1,1 @@
+Changed: automatic worktree cleanup no longer removes anything. A `worktree-gc.sh --gated` run, which older hq-cli versions start after every `/handoff`, now lists candidates only. Run `bash core/scripts/worktree-gc.sh --apply` yourself to remove stale worktrees.

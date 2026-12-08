@@ -68,7 +68,9 @@ build_hq() {
   local H="$1"
   rm -rf "$H"
   mkdir -p "$H/companies/bravo/projects/web/deploys" "$H/companies/bravo/projects/web/site-a" \
-           "$H/companies/other/projects/x" "$H/workspace/drafts/promo-deck"
+           "$H/companies/other/projects/x" "$H/workspace/drafts/promo-deck" "$H/.claude" "$H/core"
+  # The HQ-root markers the backfill looks for.
+  : > "$H/.claude/CLAUDE.md"
   printf 'companies:\n  bravo:\n    name: Bravo\n  other:\n    name: Other\n' > "$H/companies/manifest.yaml"
   printf -- '---\nrecord: "hq-deploy"\nrecord_version: 1\nsubdomain: "old-app"\ntags: ["deploy"]\n---\n\n# old-app\n\nAlready recorded.\n' \
     > "$H/companies/bravo/projects/web/deploys/old-app.md"
@@ -94,7 +96,7 @@ cat > "$APPS" <<EOF
 EOF
 H="$T/hq"
 build_hq "$H"
-run() { (cd "$H" && HQ_ROOT="" HQ_DEPLOY_BACKFILL_APPS_FILE="$APPS" HQ_DEPLOY_BACKFILL_OWNER=me "$CMD" "$@"); }
+run() { (cd "$H" && HQ_ROOT="$H" HQ_DEPLOY_BACKFILL_APPS_FILE="$APPS" HQ_DEPLOY_BACKFILL_OWNER=me "$CMD" "$@"); }
 last() { tail -1 <<<"$1"; }
 snapshot() { (cd "$H" && find . -type f | sort | xargs shasum 2>/dev/null); }
 
@@ -196,7 +198,7 @@ OUT="$(run --company bravo --set-caption companies/bravo/projects/web/deploys/ol
 echo "--- an hq CLI without the gate fields fails closed"
 OLD_APPS="$T/apps-old-cli.json"
 printf '%s\n' '{"apps":[{"id":"a1","name":"old-app","subdomain":"old-app","url":"https://old-app.example.test","type":"static","accessMode":"public"}]}' > "$OLD_APPS"
-OUT="$(cd "$H" && HQ_ROOT="" HQ_DEPLOY_BACKFILL_APPS_FILE="$OLD_APPS" HQ_DEPLOY_BACKFILL_OWNER=me "$CMD" --company bravo)"; RC=$?; RES="$(last "$OUT")"
+OUT="$(cd "$H" && HQ_ROOT="$H" HQ_DEPLOY_BACKFILL_APPS_FILE="$OLD_APPS" HQ_DEPLOY_BACKFILL_OWNER=me "$CMD" --company bravo)"; RC=$?; RES="$(last "$OUT")"
 [ "$RC" != 0 ] && [ "$(field "$RES" reason)" = hq_cli_too_old ] && pass "apps without ownerId/passwordProtected stop with hq_cli_too_old" || fail "old cli (rc=$RC): $RES"
 grep -Fq '"hq", "deploy", "list", "--company", company, "--json"' "$ROOT/.claude/skills/deploy/scripts/deploy-record-backfill.py" \
   && ! grep -Fq 'deploy-api-request' "$ROOT/.claude/skills/deploy/scripts/deploy-record-backfill.py" \

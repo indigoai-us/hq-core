@@ -1,91 +1,87 @@
 #!/usr/bin/env bash
-# Regression: /deploy org-resolution must work for AGENT (agt_) callers, not just
-# humans. resolve-deploy-org.sh turns a GET /membership/me body into the deploy
-# org decision, and the /deploy skill (SKILL.md A.5) must call the agent-aware
-# /membership/me endpoint — NOT the old person-only /entity/by-type/person +
-# /membership/person chain, which returned nothing for an agent and silently
-# downgraded agent deploys to personal scope (feedback_1e8d78ed / DEV-1843: Nanit).
+# Regression: /deploy Step A.5 uses native `hq deploy resolve-org` (hq-cli 5.345.319+)
+# for both human (prs_) and agent (agt_) callers, and the deleted
+# .claude/skills/deploy/scripts/resolve-deploy-org.sh script is absent.
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
-SRC="$ROOT/.claude/skills/deploy/scripts/resolve-deploy-org.sh"
 SKILL="$ROOT/.claude/skills/deploy/SKILL.md"
+OLD_SRC="$ROOT/.claude/skills/deploy/scripts/resolve-deploy-org.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
-[ -f "$SRC" ] || fail "resolve-deploy-org.sh not found at $SRC"
-[ -f "$SKILL" ] || fail "deploy SKILL.md not found at $SKILL"
 
-# Eval the script output in a subshell and echo one requested var back.
-run() { # <json> <var>
-  ( eval "$(printf '%s' "$1" | bash "$SRC")"; eval "printf '%s' \"\$$2\"" )
-}
+[ ! -e "$OLD_SRC" ] || fail "retired resolve-deploy-org.sh must be deleted (US-068)"
+pass "retired resolve-deploy-org.sh is absent"
 
-run_machine() { # <json> <var>
-  ( eval "$(printf '%s' "$1" | DEPLOY_IDENTITY=machine bash "$SRC")"; eval "printf '%s' \"\$$2\"" )
-}
+grep -qF 'ORG_JSON=$(hq deploy resolve-org --fetch) || exit 1' "$SKILL" \
+  || fail "SKILL A.5 must run hq deploy resolve-org --fetch"
+! grep -qF 'resolve-deploy-org.sh' "$SKILL" \
+  || fail "SKILL.md must not reference retired resolve-deploy-org.sh"
+grep -qF 'hq deploy password set "$APP_ID"' "$SKILL" \
+  || fail "SKILL C.3a must run standalone hq deploy password set"
+! grep -qF 'password-helper.sh' "$SKILL" \
+  || fail "SKILL.md must not reference password-helper.sh"
+pass "SKILL.md A.5 and C.3a wire native hq deploy resolve-org and hq deploy password set"
 
-echo "[1] AGENT single active membership (companySlug enriched) → resolves ORG_SLUG"
-J='{"memberships":[{"companyUid":"cmp_nanit","companySlug":"nanit","role":"member","status":"active"}]}'
-[ "$(run "$J" ORG_SLUG)" = "nanit" ] || fail "agent single active did not resolve ORG_SLUG=nanit"
-[ -z "$(run "$J" PERSONAL_SCOPE)" ] || fail "agent single active wrongly set PERSONAL_SCOPE"
-pass "agent single active → ORG_SLUG=nanit, not personal"
+# Static security invariants for SKILL.md A.5 (no eval, no curl capture, no Bearer $JWT, jq --arg prefs, CTA handlers)
+A5_SECTION="$(awk '/^### A\.5 —/{on=1} on{print} on && /^### A\.6 —/{exit}' "$SKILL")"
+! printf '%s\n' "$A5_SECTION" | grep -qF 'eval "$(' || fail "SKILL A.5 must not use eval \"\$(\""
+! printf '%s\n' "$A5_SECTION" | grep -qF '=$(curl' || fail "SKILL A.5 must not capture curl output"
+! printf '%s\n' "$A5_SECTION" | grep -qF 'Bearer $JWT' || fail "SKILL A.5 must not pass Bearer \$JWT in shell"
+grep -qF "jq -n --arg slug \"\$ORG_SLUG\" '{defaultOrg:\$slug}' > \"\$PREFS\"" "$SKILL" \
+  || fail "SKILL A.5 must write deploy-prefs.json with jq -n --arg"
+! grep -qF "printf '{\"defaultOrg\"" "$SKILL" \
+  || fail "SKILL A.5 must not write deploy-prefs.json with printf"
+grep -qF 'machine_no_orgs)' "$SKILL" || fail "SKILL.md must handle machine_no_orgs)"
+grep -qF 'missing_dependency)' "$SKILL" || fail "SKILL.md must handle missing_dependency)"
+pass "SKILL.md A.5 security invariants and CTA handlers verified"
 
-echo "[2] human single active membership → resolves ORG_SLUG (no regression)"
-J='{"memberships":[{"companyUid":"cmp_acme","companySlug":"acme","role":"owner","status":"active"}]}'
-[ "$(run "$J" ORG_SLUG)" = "acme" ] || fail "human single active did not resolve ORG_SLUG=acme"
-pass "human single active → ORG_SLUG=acme"
+# Fail closed in CI if installed hq is missing or older than 5.345.319
+# shellcheck source=../lib/hq-cli-floor.sh
+. "$ROOT/core/scripts/lib/hq-cli-floor.sh"
+if ! command -v hq >/dev/null 2>&1 || ! hq_cli_floor_check "resolve-deploy-org.test.sh" "5.345.319" >/dev/null 2>&1; then
+  if [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ]; then
+    fail "CI requires hq-cli >= 5.345.319 for native hq deploy resolve-org tests"
+  fi
+  echo "SKIP: installed hq is older than 5.345.319"
+  exit 0
+fi
 
-echo "[3] no active membership → personal scope"
-J='{"memberships":[{"companyUid":"cmp_x","companySlug":"x","status":"invited"}]}'
-[ "$(run "$J" PERSONAL_SCOPE)" = "true" ] || fail "no-active did not set PERSONAL_SCOPE=true"
-[ "$(run "$J" ORG_RESOLUTION_STATE)" = "no-orgs" ] || fail "no-active state should be no-orgs"
-[ -z "$(run "$J" ORG_SLUG)" ] || fail "no-active wrongly resolved an ORG_SLUG"
-pass "no active membership → personal / no-orgs"
+echo "[1] AGENT single active membership -> resolves orgSlug"
+OUT="$(printf '{"memberships":[{"companyUid":"cmp_1","companySlug":"nanit","status":"active"}]}\n' \
+  | DEPLOY_IDENTITY=machine hq deploy resolve-org --json)"
+[ "$(printf '%s' "$OUT" | jq -r '.orgSlug')" = "nanit" ] || fail "agent single active: $OUT"
+[ "$(printf '%s' "$OUT" | jq -r '.personalScope')" = "" ] || fail "agent must not downgrade to personal: $OUT"
+pass "agent single active -> orgSlug=nanit"
 
-echo "[3b] machine with no active membership → explicit state, never personal"
-J='{"memberships":[]}'
-[ "$(run_machine "$J" ORG_RESOLUTION_STATE)" = "machine_no_orgs" ] \
-  || fail "machine no-membership should set machine_no_orgs"
-[ -z "$(run_machine "$J" PERSONAL_SCOPE)" ] \
-  || fail "machine no-membership must not set PERSONAL_SCOPE=true"
-grep -q 'machine_no_orgs)' "$SKILL" \
-  || fail "SKILL C.5 must give a machine no-membership CTA"
-pass "machine no membership → explicit company-admin CTA, never personal"
+echo "[2] human single active membership -> resolves orgSlug"
+OUT="$(printf '{"memberships":[{"companyUid":"cmp_2","companySlug":"acme","status":"active"}]}\n' \
+  | DEPLOY_IDENTITY=person hq deploy resolve-org --json)"
+[ "$(printf '%s' "$OUT" | jq -r '.orgSlug')" = "acme" ] || fail "human single active: $OUT"
+pass "human single active -> orgSlug=acme"
 
-echo "[4] multi active membership → multi-org CTA with slug list"
-J='{"memberships":[{"companyUid":"c1","companySlug":"alpha","status":"active"},{"companyUid":"c2","companySlug":"beta","status":"active"}]}'
-[ "$(run "$J" ORG_RESOLUTION_STATE)" = "multi-org" ] || fail "multi did not set multi-org state"
-[ "$(run "$J" ACTIVE_SLUGS)" = "alpha, beta" ] || fail "multi ACTIVE_SLUGS wrong: $(run "$J" ACTIVE_SLUGS)"
-[ -z "$(run "$J" ORG_SLUG)" ] || fail "multi wrongly auto-picked an ORG_SLUG"
-pass "multi active → multi-org, slugs listed"
+echo "[3] human no active membership -> personal scope"
+OUT="$(printf '{"memberships":[]}\n' | DEPLOY_IDENTITY=person hq deploy resolve-org --json)"
+[ "$(printf '%s' "$OUT" | jq -r '.personalScope')" = "true" ] || fail "human no-orgs: $OUT"
+[ "$(printf '%s' "$OUT" | jq -r '.state')" = "no-orgs" ] || fail "human no-orgs state: $OUT"
+pass "human no active membership -> personal / no-orgs"
 
-echo "[5] single active but companySlug NOT enriched → expose companyUid for entity fallback"
-J='{"memberships":[{"companyUid":"cmp_z","status":"active"}]}'
-[ -z "$(run "$J" ORG_SLUG)" ] || fail "unenriched single should leave ORG_SLUG empty for fallback"
-[ "$(run "$J" ACTIVE_COMPANY_UID)" = "cmp_z" ] || fail "unenriched single should expose ACTIVE_COMPANY_UID=cmp_z"
-pass "unenriched single → companyUid exposed for fallback"
+echo "[4] machine no active membership -> machine_no_orgs, never personal"
+OUT="$(printf '{"memberships":[]}\n' | DEPLOY_IDENTITY=machine hq deploy resolve-org --json)"
+[ "$(printf '%s' "$OUT" | jq -r '.personalScope')" = "" ] || fail "machine must not get personalScope: $OUT"
+[ "$(printf '%s' "$OUT" | jq -r '.state')" = "machine_no_orgs" ] || fail "machine state: $OUT"
+pass "machine no active membership -> machine_no_orgs"
 
-echo "[6] empty / malformed body → safe personal default, no crash"
-[ "$(run '{}' PERSONAL_SCOPE)" = "true" ] || fail "empty body should default to personal"
-[ "$(printf '' | bash "$SRC" | grep -c "=")" -ge 1 ] || fail "empty stdin should still emit KEY=VALUE lines"
-pass "empty/malformed → safe personal default"
+echo "[5] multi active membership -> multi-org with activeSlugs"
+OUT="$(printf '{"memberships":[{"companyUid":"c1","companySlug":"alpha","status":"active"},{"companyUid":"c2","companySlug":"beta","status":"active"}]}\n' \
+  | DEPLOY_IDENTITY=person hq deploy resolve-org --json)"
+[ "$(printf '%s' "$OUT" | jq -r '.state')" = "multi-org" ] || fail "multi-org state: $OUT"
+[ "$(printf '%s' "$OUT" | jq -r '.activeSlugs')" = "alpha, beta" ] || fail "multi-org slugs: $OUT"
+pass "multi active -> multi-org (alpha, beta)"
 
-echo "[7] source-contract: /deploy A.5 uses the AGENT-AWARE /membership/me + resolver"
-grep -qF '/membership/me' "$SKILL" || fail "SKILL A.5 does not call the agent-aware /membership/me endpoint"
-grep -qF 'resolve-deploy-org.sh' "$SKILL" || fail "SKILL A.5 does not invoke resolve-deploy-org.sh"
-pass "A.5 resolves via /membership/me + resolve-deploy-org.sh"
+echo "[6] invalid VAULT_API_URL with --fetch -> exits 2 before any token is read"
+rc=0
+VAULT_API_URL='http://evil.example/path' hq deploy resolve-org --fetch >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] || fail "bad VAULT_API_URL should exit 2 (got $rc)"
+pass "invalid VAULT_API_URL refused (exit 2)"
 
-echo "[8] missing jq -> unresolved dependency, NEVER personal scope"
-NO_JQ_BIN="$(mktemp -d "${TMPDIR:-/tmp}/resolve-org-no-jq.XXXXXX")"
-trap 'rm -rf "$NO_JQ_BIN"' EXIT
-OUT=$(PATH="$NO_JQ_BIN" /bin/bash "$SRC" <<<'{"memberships":[{"companySlug":"acme","status":"active"}]}' 2>/dev/null)
-eval "$OUT"
-[ "$ORG_RESOLUTION_STATE" = "missing_dependency" ] \
-  || fail "missing jq should set missing_dependency (got: $ORG_RESOLUTION_STATE)"
-[ -z "$PERSONAL_SCOPE" ] \
-  || fail "missing jq must not set PERSONAL_SCOPE=true"
-[ -z "$ORG_SLUG" ] || fail "missing jq must not guess an org"
-grep -q 'missing_dependency)' "$SKILL" \
-  || fail "SKILL C.5 must handle missing_dependency explicitly"
-pass "missing jq -> missing_dependency; personal scope remains unset"
-
-echo "ALL PASS: resolve-deploy-org"
+echo "ALL PASS: resolve-deploy-org (native hq deploy resolve-org)"

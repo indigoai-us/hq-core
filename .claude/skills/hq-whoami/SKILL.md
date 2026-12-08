@@ -2,6 +2,10 @@
 name: hq-whoami
 description: Show current HQ Cognito identity and session expiry.
 allowed-tools: Bash(hq:*), Bash(jq:*), Bash(cat:*), Bash(date:*), Bash(test:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /hq-whoami — HQ Cognito identity

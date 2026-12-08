@@ -5,6 +5,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
+# Runner lookups go through `hq core conduct-runner-resolve` (hq-cli 5.345.312+).
+HQ_TEST_REAL_HQ="$(command -v hq 2>/dev/null || true)"; export HQ_TEST_REAL_HQ
+floor_rc=0
+bash "$ROOT/core/scripts/hq-cli-floor-check.sh" lanes-workers.test.sh 5.345.312 script >/dev/null 2>&1 || floor_rc=$?
+[ "$floor_rc" -ne 127 ] || { echo "SKIP: needs hq-cli 5.345.312 or later on PATH (hq core conduct-runner-resolve)"; exit 0; }
 mkdir -p "$T/core/scripts/lib" "$T/core/scripts" "$T/workspace/sessions/test-session" "$T/.claude/skills/conduct/roles" "$T/bin"
 cp "$ROOT/core/scripts/lanes-workers.sh" "$T/core/scripts/"
 cp "$ROOT/core/scripts/hq-session.sh" "$T/core/scripts/"
@@ -198,6 +203,8 @@ N="$T/core/scripts/lanes-completion-watch.sh"
 cat > "$T/bin/hq" <<'SH'
 #!/bin/sh
 set -eu
+# The runner lookup goes to the real hq.
+case "$*" in *" conduct-runner-resolve"*) exec "$HQ_TEST_REAL_HQ" "$@" ;; esac
 if [ "$1 $2" = "monitor start" ]; then
   shift 2
   n=$(cat "$HQ_MONITOR_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); printf '%s\n' "$n" > "$HQ_MONITOR_COUNT"

@@ -16,7 +16,8 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # Copy the script into a fake HQ root so it resolves HQ_ROOT here (no
 # companies/manifest.yaml → the manifest branch is skipped deterministically)
 # and aborts at the build-dir guard BEFORE any identity/network call.
-mkdir -p "$TMP/.claude/skills/project-summary/scripts"
+mkdir -p "$TMP/.claude/skills/project-summary/scripts" "$TMP/core"
+: > "$TMP/.claude/CLAUDE.md"   # HQ-root markers: .claude/CLAUDE.md and core/
 cp "$SRC" "$TMP/.claude/skills/project-summary/scripts/deploy-summary.sh"
 FS="$TMP/.claude/skills/project-summary/scripts/deploy-summary.sh"
 

@@ -73,8 +73,10 @@ skipped — it never aborts the run.
 
 ### Cadence
 
-`hq core handoff post` (invoked by `hq core handoff run`) runs `worktree-gc.sh --apply --gated` detached on every
-`/handoff`; `--gated` caps real runs to once per 24h and never blocks handoff.
+Automatic collection is report-only. hq-cli 5.345.310 and later pause it in
+`hq core handoff post`. Older hq-cli runs `worktree-gc.sh --apply --gated` detached on
+every `/handoff`; `--gated` makes that run list candidates and remove nothing, and caps
+it to once per 24h. Removal needs a person to run `--apply` (below).
 
 ### Run it manually
 

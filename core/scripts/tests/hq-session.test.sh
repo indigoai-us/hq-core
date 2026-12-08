@@ -25,6 +25,8 @@ bash "$(dirname "${BASH_SOURCE[0]}")/hq-session-outside-root.test.sh"
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/hq-session.sh"
 LIB_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/session-native-prerequisite.sh"
+session_native_available "$LIB_SRC/hq-cli-floor.sh" "hq-session" || exit 0
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -32,13 +34,11 @@ trap 'rm -rf "$TMP"' EXIT
 # whole precedence list so the .current-fallback cases below exercise the
 # fallback rather than the ambient session.
 unset HQ_SESSION_ID CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID \
-      CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID HQ_FLEET_SESSION_ID || true
+      CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID \
+      ANTIGRAVITY_CONVERSATION_ID HQ_FLEET_SESSION_ID || true
 # Pin the root resolution to the fixture's self-relative walk (the depth guard
 # below), independent of any injected root the ambient environment carries.
 unset HQ_ROOT CLAUDE_PROJECT_DIR || true
-# These tests target the in-tree implementation, not the CLI delegation path, so
-# force the fallback body rather than probing the (seconds-slow) installed CLI.
-export HQ_HQ_SESSION_NO_CLI=1
 
 fail() {
   echo "FAIL: $*" >&2
@@ -53,23 +53,15 @@ assert_eq() {
   [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"
 }
 
-wait_for_workmesh_count() {
-  local expected="$1" count=0 attempt
-  for attempt in {1..40}; do
-    : "$attempt"
-    count="$(wc -l <"$TMP/workmesh-register.log" 2>/dev/null | tr -d ' ' || true)"
-    [ "$count" = "$expected" ] && return 0
-    sleep 0.05
-  done
-  fail "Work Mesh registration count: expected '$expected', got '$count'"
-}
-
 # Build a minimal HQ-shaped layout so the script's BASH_SOURCE-relative
 # REPO_ROOT computation has something real to resolve against.
 mkdir -p "$TMP/core/scripts/lib" "$TMP/.codex/hooks" "$TMP/workspace/sessions" "$TMP/companies/Acme" "$TMP/companies/Personal" "$TMP/companies/indigo" "$TMP/companies/beta" "$TMP/companies/gamma"
 mkdir -p "$TMP/home/.hq"
 ln -s Acme "$TMP/companies/acme"
 cp "$SRC" "$TMP/core/scripts/hq-session.sh"
+cp "$LIB_SRC/hq-cli-floor.sh" "$TMP/core/scripts/lib/"
+printf 'version: 1\n' > "$TMP/core/core.yaml"
+printf 'companies:\n  indigo:\n    name: Indigo\n  beta:\n    name: Beta\n  gamma:\n    name: Gamma\n' > "$TMP/companies/manifest.yaml"
 cp "$LIB_SRC/session-scope-capability.sh" "$TMP/core/scripts/lib/"
 cp "$LIB_SRC/session-id.sh" "$TMP/core/scripts/lib/"
 cp "$(dirname "$LIB_SRC")/hqd-hook-flag-cache-lib.sh" "$TMP/core/scripts/"
@@ -144,38 +136,17 @@ grep -q 'multi-company-session-lock is off' "$TMP/add-off.err" || fail "flag-off
 assert_eq "$("$HS" --session-id sess-lock-off get company_slugs)" "indigo" "flag-off lock remains primary only"
 pass "flag off refuses add company and retains singleton lock"
 
-mkdir -p "$TMP/multi-bin"
-cat >"$TMP/multi-bin/node" <<'NODE'
-#!/bin/sh
-printf 'true\n'
-NODE
-cat >"$TMP/multi-bin/nohup" <<'NOHUP'
-#!/bin/sh
-printf '%s\n' "$*" >>"$NOHUP_CALLS"
-NOHUP
-chmod +x "$TMP/multi-bin/node"
-chmod +x "$TMP/multi-bin/nohup"
-rm -f "$HOME/.hq/hook-flag.multi-company-session-lock.indigo"
-export NOHUP_CALLS="$TMP/workmesh-register.log"
-mkdir -p "$TMP/core/hooks/SessionStart"
-cat >"$TMP/core/hooks/SessionStart/35-work-mesh-session-start.sh" <<HOOK
-#!/bin/sh
-cat >>"$TMP/workmesh-register.log"
-HOOK
-chmod +x "$TMP/core/hooks/SessionStart/35-work-mesh-session-start.sh"
 "$HS" --session-id sess-multi set company_slug indigo >/dev/null
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-multi add company beta >/dev/null
+"$HS" --session-id sess-multi add company beta >/dev/null
 assert_eq "$("$HS" --session-id sess-multi get company_slugs)" "indigo,beta" "add appends company"
 assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-multi/scope-capability.json")" '["indigo","beta"]' "add mints ordered capability set"
 sed 's/^company_slugs: indigo,beta$/company_slugs: indigo,ghost/' \
   "$TMP/workspace/sessions/sess-multi/meta.yaml" > "$TMP/sess-multi-stale-meta.yaml"
 mv "$TMP/sess-multi-stale-meta.yaml" "$TMP/workspace/sessions/sess-multi/meta.yaml"
 assert_eq "$("$HS" --session-id sess-multi get company_slugs)" "indigo,beta" "capability remains authoritative over stale metadata"
-wait_for_workmesh_count 1
-: >"$TMP/workmesh-register.log"
 "$HS" --session-id sess-multi set project old-project >/dev/null
 "$HS" --session-id sess-multi set task old-task >/dev/null
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-multi remove company indigo
+"$HS" --session-id sess-multi remove company indigo
 assert_eq "$("$HS" --session-id sess-multi get company_slug)" "beta" "removing primary promotes next company"
 assert_eq "$("$HS" --session-id sess-multi get company_slugs)" "beta" "remove updates lock set"
 assert_eq "$(grep '^company_slug:' "$TMP/workspace/sessions/sess-multi/meta.yaml" | tail -n 1 | awk '{print $2}')" "beta" "remove promotes primary in meta.yaml"
@@ -183,9 +154,8 @@ assert_eq "$(jq -r '.company_slug' "$TMP/workspace/sessions/sess-multi/scope-cap
 assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-multi/scope-capability.json")" '["beta"]' "remove writes promoted lock set to capability"
 assert_eq "$("$HS" --session-id sess-multi get project)" "" "removing primary clears old project"
 assert_eq "$("$HS" --session-id sess-multi get task)" "" "removing primary clears old task"
-wait_for_workmesh_count 1
 rc=0
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-multi remove company beta >"$TMP/remove-last.out" 2>"$TMP/remove-last.err" || rc=$?
+"$HS" --session-id sess-multi remove company beta >"$TMP/remove-last.out" 2>"$TMP/remove-last.err" || rc=$?
 [ "$rc" -ne 0 ] || fail "removing the last company should be refused"
 pass "add and remove maintain ordered lock and protect last entry"
 
@@ -204,11 +174,11 @@ pass "unbind removes the scope capability"
 # well as in meta.yaml. Before, the capability was rewritten only when the
 # primary changed, so it kept enforcing companies added with `add company`.
 "$HS" --session-id sess-reset set company_slug indigo >/dev/null
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-reset add company beta >/dev/null
+"$HS" --session-id sess-reset add company beta >/dev/null
 assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-reset/scope-capability.json")" '["indigo","beta"]' "add widened the capability before reset"
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-reset set company_slug indigo >/dev/null
+"$HS" --session-id sess-reset set company_slug indigo >/dev/null
 assert_eq "$(jq -c '.company_slugs' "$TMP/workspace/sessions/sess-reset/scope-capability.json")" '["indigo"]' "same-company set resets the capability lock set"
-assert_eq "$(PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-reset get company_slugs)" "indigo" "same-company set resets the reported lock set"
+assert_eq "$("$HS" --session-id sess-reset get company_slugs)" "indigo" "same-company set resets the reported lock set"
 pass "same-company set resets a widened capability"
 
 # A capability that drifted from meta.yaml is repaired by setting the same
@@ -228,8 +198,8 @@ pass "same-company set repairs a drifted capability"
   || fail "subagent did not inherit the bound parent"
 pin_cap="$TMP/workspace/sessions/sess-pin/agents/agent-P/scope-capability.json"
 pin_before="$(cat "$pin_cap")"
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-pin add company beta >/dev/null
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-pin set company_slug indigo >/dev/null
+"$HS" --session-id sess-pin add company beta >/dev/null
+"$HS" --session-id sess-pin set company_slug indigo >/dev/null
 assert_eq "$(cat "$pin_cap")" "$pin_before" "same-company re-mint leaves a pinned subagent tuple untouched"
 "$HS" --session-id sess-pin set company_slug "" >/dev/null
 [ ! -e "$TMP/workspace/sessions/sess-pin/scope-capability.json" ] || fail "unbind left the main-thread capability"
@@ -268,15 +238,14 @@ pass "child sessions inherit only a bound parent session's lock set"
 "$HS" --session-id sess-concurrent set company_slug indigo >/dev/null
 mkdir -p "$TMP/workspace/sessions/sess-concurrent/.company-lock-set.lock"
 printf '%s\n' "$$" > "$TMP/workspace/sessions/sess-concurrent/.company-lock-set.lock/pid"
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-concurrent add company beta >/dev/null & blocked_add_pid=$!
-sleep 0.3
-kill -0 "$blocked_add_pid" 2>/dev/null || fail "company lock update did not wait for the per-session lock"
-rm -rf "$TMP/workspace/sessions/sess-concurrent/.company-lock-set.lock"
-wait "$blocked_add_pid"
-assert_eq "$("$HS" --session-id sess-concurrent get company_slugs)" "indigo,beta" "company update waits for existing session lock"
-"$HS" --session-id sess-concurrent remove company beta >/dev/null
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-concurrent add company beta >/dev/null & add_beta_pid=$!
-PATH="$TMP/multi-bin:$PATH" "$HS" --session-id sess-concurrent add company gamma >/dev/null & add_gamma_pid=$!
+if HQ_SESSION_LOCK_TRIES=1 "$HS" --session-id sess-concurrent add company beta >/dev/null 2>&1; then
+  fail "company update ignored an existing session lock"
+fi
+assert_eq "$("$HS" --session-id sess-concurrent get company_slugs)" "indigo" "a held lock prevents mutation"
+rm "$TMP/workspace/sessions/sess-concurrent/.company-lock-set.lock/pid"
+rmdir "$TMP/workspace/sessions/sess-concurrent/.company-lock-set.lock"
+"$HS" --session-id sess-concurrent add company beta >/dev/null & add_beta_pid=$!
+"$HS" --session-id sess-concurrent add company gamma >/dev/null & add_gamma_pid=$!
 wait "$add_beta_pid"
 wait "$add_gamma_pid"
 concurrent_meta="$("$HS" --session-id sess-concurrent get company_slugs | tr ',' '\n' | sort | paste -sd, -)"
@@ -295,55 +264,6 @@ case_alias_out="$("$HS" --session-id sess-case-alias set company_slug acme 2>"$T
   || fail "case-alias company bind minted a scope capability"
 [ -z "$("$HS" --session-id sess-case-alias get company_slug)" ] \
   || fail "case-alias company bind persisted a slug"
-
-# Older installed CLI bundles may advertise hq-session without carrying the
-# exact-directory fix. The wrapper must stay on the in-tree guard unless the
-# CLI help advertises the explicit capability marker.
-mkdir -p "$TMP/old-cli-bin"
-cat > "$TMP/old-cli-bin/hq" <<'CLI'
-#!/usr/bin/env bash
-if [ "${1:-}" = "core" ] && [ "${2:-}" = "--help" ]; then
-  printf '%s\n' "${HQ_CLI_CAPS_TEXT:-hq-session}"
-  exit 0
-fi
-if [ "${1:-}" = "core" ] && [ "${2:-}" = "hq-session" ]; then
-  printf '%s\n' "${HQ_ROOT:-}" > "$HQ_CLI_DELEGATION_MARKER"
-  exit 0
-fi
-exit 91
-CLI
-chmod +x "$TMP/old-cli-bin/hq"
-rc=0
-env -u HQ_HQ_SESSION_NO_CLI \
-  HQ_ROOT="$TMP" PATH="$TMP/old-cli-bin:$PATH" \
-  HQ_CLI_CAPS_CACHE="$TMP/old-cli-caps" \
-  HQ_CLI_DELEGATION_MARKER="$TMP/old-cli-called" \
-  "$HS" --session-id sess-cli-case-alias set company_slug acme \
-  >"$TMP/old-cli.out" 2>"$TMP/old-cli.err" || rc=$?
-[ "$rc" -eq 1 ] || fail "old CLI alias path expected refusal via fallback, got exit $rc"
-[ ! -e "$TMP/old-cli-called" ] || fail "old CLI without exact-directory capability was called"
-pass "wrapper refuses to delegate to an old CLI that lacks the exact-directory capability"
-
-env -u HQ_HQ_SESSION_NO_CLI \
-  HQ_ROOT="$TMP" PATH="$TMP/old-cli-bin:$PATH" \
-  HQ_CLI_CAPS_CACHE="$TMP/new-cli-caps" \
-  HQ_CLI_CAPS_TEXT='exact-company-directory-match-v1 hq-session' \
-  HQ_CLI_DELEGATION_MARKER="$TMP/new-cli-called" \
-  "$HS" --session-id sess-cli-capable get company_slug >/dev/null
-[ -e "$TMP/new-cli-called" ] || fail "CLI with the exact-directory capability was not used"
-pass "wrapper delegates when the installed CLI advertises the exact-directory capability"
-
-mkdir -p "$TMP/scratch-not-hq"
-env -u HQ_HQ_SESSION_NO_CLI -u HQ_ROOT \
-  CLAUDE_PROJECT_DIR="$TMP/scratch-not-hq" \
-  PATH="$TMP/old-cli-bin:$PATH" \
-  HQ_CLI_CAPS_CACHE="$TMP/scratch-cli-caps" \
-  HQ_CLI_CAPS_TEXT='exact-company-directory-match-v1 hq-session' \
-  HQ_CLI_DELEGATION_MARKER="$TMP/scratch-cli-root" \
-  "$HS" --session-id sess-cli-capable get company_slug >/dev/null
-assert_eq "$(cat "$TMP/scratch-cli-root")" "$TMP" \
-  "wrapper pins HQ_ROOT to the in-tree HQ when CLAUDE_PROJECT_DIR is a scratch dir"
-pass "wrapper does not let a scratch CLAUDE_PROJECT_DIR hide companies/"
 
 # 6a. Cloud company IDs may be opaque case-sensitive values rather than slugs.
 #     The binding accepts the safe ASCII identifier and preserves it exactly.
@@ -591,28 +511,12 @@ if [ "$(id -u)" != "0" ]; then
     || fail "unreadable meta.yaml must not look like an absent key (exit 0)"
 fi
 
-# ── Company rebind clears stale context before Work Mesh registration ─────────
-mkdir -p "$TMP/companies/Beta" "$TMP/companies/beta" "$TMP/core/hooks/SessionStart"
-cat > "$TMP/core/hooks/SessionStart/35-work-mesh-session-start.sh" <<'HOOK'
-#!/usr/bin/env bash
-meta="$HQ_ROOT/workspace/sessions/$CLAUDE_CODE_SESSION_ID/meta.yaml"
-cp "$meta" "$HQ_REGISTER_CAPTURE"
-HOOK
-chmod +x "$TMP/core/hooks/SessionStart/35-work-mesh-session-start.sh"
+# The native writer must clear stale context before publishing the new binding.
 mkdir -p "$TMP/workspace/sessions/sess-company-rebind"
-printf 'session_id: sess-company-rebind\ncompany_slug: acme\nproject: old-project\ntask: OLD-1\n' \
+printf 'session_id: sess-company-rebind\ncompany_slug: indigo\nproject: old-project\ntask: OLD-1\n' \
   > "$TMP/workspace/sessions/sess-company-rebind/meta.yaml"
-capture="$TMP/work-mesh-registration-meta.yaml"
-HQ_HQ_SESSION_NO_CLI=1 HQ_REGISTER_CAPTURE="$capture" \
-  "$HS" --session-id sess-company-rebind set company_slug beta >/dev/null
-for _ in {1..50}; do
-  [ -f "$capture" ] && break
-  sleep 0.1
-done
-[ -f "$capture" ] || fail "company rebind did not reach Work Mesh registration hook"
-if grep -qE '^(project|task):' "$capture"; then
-  fail "Work Mesh registration saw stale project/task after company rebind: $(grep -E '^(project|task):' "$capture" | tr '\n' ' ')"
-fi
-pass "company rebind clears stale project/task before Work Mesh registration"
+"$HS" --session-id sess-company-rebind set company_slug beta >/dev/null
+assert_eq "$("$HS" --session-id sess-company-rebind get project)" "" "rebind clears stale project"
+assert_eq "$("$HS" --session-id sess-company-rebind get task)" "" "rebind clears stale task"
 
 echo "PASS: hq-session.sh ($(basename "$HS"))"

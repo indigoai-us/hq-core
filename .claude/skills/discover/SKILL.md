@@ -1,7 +1,10 @@
 ---
 name: discover
 description: "Pull a repo into HQ and turn parallel exploration into company knowledge and policies. Triggers: \"discover this repo\", \"ingest <repo>\"."
-allowed-tools: Read, Write, Edit, Bash, Bash(source core/scripts/lib/hq-cli-floor.sh:*), Bash(hq_cli_floor_check:*), Glob, Grep, AskUserQuestion, Agent
+allowed-tools: Read, Write, Edit, Bash, Bash(bash core/scripts/hq-cli-floor-check.sh:*), Glob, Grep, AskUserQuestion, Agent
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Discover
@@ -49,7 +52,7 @@ Optional flags: `--company <slug>`, `--private`, `--no-policies`.
 Before invoking `hq core handoff pointer-company`, verify hq-cli 5.345.263 or newer is installed:
 
 ```bash
-source core/scripts/lib/hq-cli-floor.sh && hq_cli_floor_check discover 5.345.263
+bash core/scripts/hq-cli-floor-check.sh discover 5.345.263
 ```
 
 If the check fails, stop and upgrade hq-cli to 5.345.263 or newer with `npm install -g @indigoai-us/hq-cli@latest`.

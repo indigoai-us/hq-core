@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# Regression: .claude/skills/deploy/scripts/resolve-deploy-api.sh MUST always
-# print a non-empty hq-deploy API base. The load-bearing case is a FRESH INSTALL
-# (no companies/manifest.yaml, no $HQ_DEPLOY_API) — it must fall back to the
-# public default https://api.hq.work, never the empty string. Without that
-# fallback the /deploy skill stalls at Phase C on an empty upload host
-# (Hassaan directive, task-3517155514).
-# A manifest or $HQ_DEPLOY_API that still names https://api.indigo-hq.com (the
-# same API, still serving) must keep winning.
+# Regression: .claude/skills/deploy/scripts/resolve-deploy-api.sh (forwarder to
+# hq core deploy-resolve-api) MUST always print a non-empty hq-deploy API base
+# for valid installs, enforce the HQ-root manifest & host allowlist, and refuse
+# untrusted HQ_DEPLOY_API overrides.
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 SRC="$ROOT/.claude/skills/deploy/scripts/resolve-deploy-api.sh"
@@ -15,6 +11,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "  ok: $*"; }
 [ -f "$SRC" ] || fail "resolve-deploy-api.sh not found at $SRC"
 
+# Skip live native checks if installed hq is older than 5.345.312
+# shellcheck source=../lib/hq-cli-floor.sh
+. "$ROOT/core/scripts/lib/hq-cli-floor.sh"
+if ! command -v hq >/dev/null 2>&1 || ! hq_cli_floor_check "resolve-deploy-api.test.sh" "5.345.312" >/dev/null 2>&1; then
+  echo "SKIP: installed hq is older than 5.345.312"
+  exit 0
+fi
+
+unset HQ_ROOT
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 echo "[1] fresh install (no manifest, no \$HQ_DEPLOY_API) → public default, never empty"
@@ -23,17 +28,24 @@ out="$(cd "$TMP" && env -u HQ_DEPLOY_API bash "$SRC")"
 [ "$out" = "$DEFAULT" ] || fail "fresh-install fallback was '$out', expected '$DEFAULT'"
 pass "fresh install → $out"
 
-echo "[2] \$HQ_DEPLOY_API set → explicit override wins"
-out="$(cd "$TMP" && HQ_DEPLOY_API='https://override.example.com' bash "$SRC")"
-[ "$out" = "https://override.example.com" ] || fail "env override not honored: got '$out'"
-pass "env override → $out"
+echo "[2] \$HQ_DEPLOY_API allowlist: untrusted host refused, allowlisted host wins"
+if (cd "$TMP" && HQ_DEPLOY_API='https://override.example.com' bash "$SRC" >/dev/null 2>&1); then
+  fail "untrusted HQ_DEPLOY_API override should be refused"
+fi
+out="$(cd "$TMP" && HQ_DEPLOY_API="$DEFAULT" bash "$SRC")"
+[ "$out" = "$DEFAULT" ] || fail "allowlisted env override not honored: got '$out'"
+pass "untrusted host refused; allowlisted env override → $out"
 
-echo "[3] companies/manifest.yaml endpoint → tenant override wins over the default"
-mkdir -p "$TMP/hqtree/companies/sub/proj"
+echo "[3] HQ-root companies/manifest.yaml endpoint → tenant override wins over the default"
+mkdir -p "$TMP/hqtree/core" "$TMP/hqtree/companies/sub/proj"
+printf 'version: 1\n' > "$TMP/hqtree/core/core.yaml"
 printf 'services:\n  hq-deploy:\n    endpoint: https://tenant.example.com\n' > "$TMP/hqtree/companies/manifest.yaml"
-# resolve from a nested cwd to prove the walk-up finds the nearest manifest
+# resolve from a nested cwd inside the HQ root
 out="$(cd "$TMP/hqtree/companies/sub/proj" && env -u HQ_DEPLOY_API bash "$SRC")"
 [ "$out" = "https://tenant.example.com" ] || fail "manifest endpoint not resolved: got '$out'"
+# HQ_DEPLOY_API matching the manifest host is also allowed
+out="$(cd "$TMP/hqtree/companies/sub/proj" && HQ_DEPLOY_API='https://tenant.example.com' bash "$SRC")"
+[ "$out" = "https://tenant.example.com" ] || fail "manifest-matching env override not honored: got '$out'"
 pass "manifest endpoint → $out"
 
 echo "[4] nounset-safe: runs under set -u with \$HQ_DEPLOY_API unset, no unbound abort"
@@ -42,15 +54,15 @@ printf '%s' "$out" | grep >/dev/null -i 'unbound variable' && fail "aborts with 
 [ "$out" = "$DEFAULT" ] || fail "set -u run did not resolve cleanly: got '$out'"
 pass "nounset-safe → $out"
 
-echo "[5] source-contract: the public default is present and is the exact reconciled value"
-grep -qF 'API="${API:-https://api.hq.work}"' "$SRC" \
-  || fail "the always-on public default https://api.hq.work is missing from the resolver"
+echo "[5] forwarder contract: forwards to hq core deploy-resolve-api and checks floor"
+grep -qF 'exec hq core deploy-resolve-api "$@"' "$SRC" \
+  || fail "resolve-deploy-api.sh must forward to hq core deploy-resolve-api"
+grep -qF 'hq_cli_floor_check resolve-deploy-api.sh 5.345.312' "$SRC" \
+  || fail "resolve-deploy-api.sh must check floor 5.345.312"
 SUMMARY="$ROOT/.claude/skills/project-summary/scripts/deploy-summary.sh"
 grep -qF 'API="${API:-https://api.hq.work}"' "$SUMMARY" \
   || fail "deploy-summary.sh public default is not reconciled with the resolver"
-grep -qF 'API="${HQ_DEPLOY_API:-}"' "$SRC" \
-  || fail "\$HQ_DEPLOY_API is not read nounset-safe (\${HQ_DEPLOY_API:-})"
-pass "public default + nounset-safe env read present"
+pass "forwarder contract + deploy-summary.sh default present"
 
 echo "[6] older config: a manifest or env override naming api.indigo-hq.com still wins"
 printf 'services:\n  hq-deploy:\n    endpoint: https://api.indigo-hq.com\n' > "$TMP/hqtree/companies/manifest.yaml"

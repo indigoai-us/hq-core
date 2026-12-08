@@ -3,6 +3,10 @@ name: signals
 description: Read HQ-native company signals such as decisions, actions, risks, commitments, and wins.
 allowed-tools: Bash, Read, Grep, Glob
 argument-hint: "[run]"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /signals — Read HQ-native signals (decisions, action items, wins, risks…)

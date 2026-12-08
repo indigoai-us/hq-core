@@ -2,6 +2,10 @@
 name: capacity
 description: "Show usage, limits and reset times for every signed-in AI account (Claude, Codex, Grok) as a card in chat, or a table in a terminal."
 allowed-tools: "Bash(hq capacity:*), mcp__visualize__read_me, mcp__visualize__show_widget"
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /capacity

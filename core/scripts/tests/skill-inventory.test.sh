@@ -44,6 +44,48 @@ mkdir -p "$ROOT/.claude/skills/folded" "$ROOT/.claude/skills/bare"
 printf '%s\n' '---' 'name: folded' 'description: >-' '  Folded line one' '  line two.' '---' > "$ROOT/.claude/skills/folded/SKILL.md"
 printf '%s\n' '# Bare' '' 'Bare first paragraph.' > "$ROOT/.claude/skills/bare/SKILL.md"
 printf '%s\n' '---' 'description: Legacy command.' '---' 'Body' > "$ROOT/.claude/commands/legacy.md"
+# Cross-runtime agentskills.io metadata and collision fixtures:
+# (4) valid metadata + declared Antigravity collision on `schedule`
+mkdir -p "$ROOT/.claude/skills/schedule"
+printf '%s\n' \
+  '---' \
+  'name: schedule' \
+  'description: Schedule recurring agent jobs on an Outpost.' \
+  'compatibility: Works across all runtimes; /schedule collides with Antigravity built-in.' \
+  'metadata:' \
+  '  hq_runtimes: all' \
+  '  hq_requires: hq-cli' \
+  '  hq_collisions: antigravity:schedule' \
+  '---' \
+  '' \
+  'Schedule body.' > "$ROOT/.claude/skills/schedule/SKILL.md"
+# (5) undeclared collision on `review` (claude + codex) with missing metadata defaults
+skill "$ROOT/.claude/skills/review" review 'Pre-landing code review of the git diff.'
+# (6) Claude-Desktop-only inferred from metadata.hq_requires containing mcp__ccd_session_mgmt
+mkdir -p "$ROOT/.claude/skills/desktop-sessions"
+printf '%s\n' \
+  '---' \
+  'name: desktop-sessions' \
+  'description: Coordinate open Claude Desktop sessions.' \
+  'compatibility: Requires Claude Desktop (mcp__ccd_session_mgmt).' \
+  'metadata:' \
+  '  hq_requires: mcp__ccd_session_mgmt' \
+  '---' \
+  '' \
+  'Desktop sessions body.' > "$ROOT/.claude/skills/desktop-sessions/SKILL.md"
+# (7) explicit subset of runtimes + scoped skill with colliding bare name (must not collide)
+mkdir -p "$ROOT/.claude/skills/subset-rt"
+printf '%s\n' \
+  '---' \
+  'name: subset-rt' \
+  'description: Runs only on Claude and Codex.' \
+  'metadata:' \
+  '  hq_runtimes: claude, codex' \
+  '  hq_requires: git, hq-cli' \
+  '---' \
+  '' \
+  'Subset body.' > "$ROOT/.claude/skills/subset-rt/SKILL.md"
+skill "$ROOT/.claude/skills/acme:schedule" schedule 'Company-scoped schedule helper.'
 
 before="$(cd "$ROOT" && find . | LC_ALL=C sort)"
 bash "$GEN" --root "$ROOT" --json --out "$TMP/all.json"
@@ -57,18 +99,18 @@ const assert = require('node:assert/strict');
 const by = (inv) => d.skills.find((s) => s.invoke === inv);
 assert.equal(d.version, 1);
 assert.equal(d.generatedBy, 'core/scripts/skill-inventory.sh');
-assert.deepEqual(d.findings.counts, { exactDuplicates: 1, driftedCopies: 1, nearDuplicates: 1 });
+assert.deepEqual(d.findings.counts, { exactDuplicates: 1, driftedCopies: 2, nearDuplicates: 1 });
 assert.equal(d.findings.exactDuplicates[0].name, 'dupe');
 assert.deepEqual(d.findings.exactDuplicates[0].entries.map((e) => e.source).sort(),
   ['.claude/skills/dupe/SKILL.md', 'core/packages/hq-pack-demo/skills/dupe/SKILL.md']);
-assert.equal(d.findings.driftedCopies[0].name, 'drift');
+assert.deepEqual(d.findings.driftedCopies.map((x) => x.name), ['drift', 'schedule']);
 assert.deepEqual(d.findings.driftedCopies[0].entries.map((e) => e.invoke).sort(), ['/acme:drift', '/drift']);
 const near = d.findings.nearDuplicates[0];
 assert.deepEqual([near.a, near.b].sort(), ['/send-files', '/share-files']);
 assert.ok(near.score >= 0.5 && near.score < 1);
-// SkillEntry shape (desktop field names) plus inventory extras.
+// SkillEntry shape (desktop field names) plus inventory and cross-runtime extras.
 const keys = ['name', 'description', 'scope', 'tags', 'searchTerms', 'invoke', 'skillUid',
-  'group', 'source', 'hash', 'duplicates'];
+  'group', 'source', 'hash', 'duplicates', 'compatibility', 'runtimes', 'requires', 'collisions'];
 for (const s of [...d.skills, ...d.commands]) assert.deepEqual(Object.keys(s), keys);
 assert.equal(by('/dupe').scope, 'core');
 assert.equal(by('/personal:notes').scope, 'personal');
@@ -86,6 +128,32 @@ assert.equal(by('/folded').description, 'Folded line one line two.');
 assert.equal(by('/bare').description, 'Bare first paragraph.');
 assert.equal(by('/handoff').group, 'session state');
 assert.equal(by('/share-files').group, 'share');
+// Missing metadata defaults.
+assert.equal(by('/handoff').compatibility, null);
+assert.deepEqual(by('/handoff').runtimes, ['claude', 'codex', 'grok', 'antigravity']);
+assert.deepEqual(by('/handoff').requires, []);
+assert.deepEqual(by('/handoff').collisions, []);
+// Valid agentskills.io metadata + declared Antigravity collision on /schedule.
+assert.equal(by('/schedule').compatibility, 'Works across all runtimes; /schedule collides with Antigravity built-in.');
+assert.deepEqual(by('/schedule').runtimes, ['claude', 'codex', 'grok', 'antigravity']);
+assert.deepEqual(by('/schedule').requires, ['hq-cli']);
+assert.deepEqual(by('/schedule').collisions, [
+  { runtime: 'antigravity', version: '2.34', command: '/schedule', declared: true },
+]);
+// Undeclared collisions on /review (claude + codex).
+assert.deepEqual(by('/review').collisions, [
+  { runtime: 'claude', version: '2.x', command: '/review', declared: false },
+  { runtime: 'codex', version: '0.169', command: '/review', declared: false },
+]);
+// Scoped skill /acme:schedule does not collide with bare built-in /schedule.
+assert.deepEqual(by('/acme:schedule').collisions, []);
+// mcp__ccd_session_mgmt infers claude-desktop-only even when hq_runtimes is omitted.
+assert.equal(by('/desktop-sessions').compatibility, 'Requires Claude Desktop (mcp__ccd_session_mgmt).');
+assert.deepEqual(by('/desktop-sessions').runtimes, ['claude-desktop']);
+assert.deepEqual(by('/desktop-sessions').requires, ['mcp__ccd_session_mgmt']);
+// Explicit runtime subset.
+assert.deepEqual(by('/subset-rt').runtimes, ['claude', 'codex']);
+assert.deepEqual(by('/subset-rt').requires, ['git', 'hq-cli']);
 // Mirror pair is listed twice but never flagged.
 assert.equal(d.skills.filter((s) => s.invoke === '/personal:notes').length, 2);
 assert.deepEqual(by('/personal:notes').duplicates, { exact: [], drifted: [], near: [] });
@@ -94,7 +162,7 @@ assert.equal(d.commands[0].invoke, '/legacy');
 assert.equal(d.commands[0].description, 'Legacy command.');
 JS
 grep -Fq 'Exact duplicates: 1' "$TMP/findings.txt" || fail "findings exact count"
-grep -Fq 'Drifted copies: 1' "$TMP/findings.txt" || fail "findings drifted count"
+grep -Fq 'Drifted copies: 2' "$TMP/findings.txt" || fail "findings drifted count"
 grep -Fq 'Near-duplicate descriptions: 1' "$TMP/findings.txt" || fail "findings near count"
 
 # A mirror that drifted from its source is reported.
@@ -119,6 +187,14 @@ bash "$GEN" --root "$ROOT" --markdown --scope shipped --out "$ROOT/core/docs/hq/
 bash "$GEN" --root "$ROOT" --check >/dev/null || fail "--check failed on fresh output"
 # shellcheck disable=SC2016 # literal backticks
 grep -Fq '`/dupe`' "$ROOT/core/docs/hq/COMMANDS.md" || fail "markdown missing /dupe"
+# shellcheck disable=SC2016 # literal backticks
+grep -Fq 'Claude Desktop only (`mcp__ccd_session_mgmt`)' "$ROOT/core/docs/hq/COMMANDS.md" || fail "markdown missing Claude Desktop only compatibility"
+# shellcheck disable=SC2016 # literal backticks
+grep -Fq 'All runtimes (`hq-cli`); collides: antigravity' "$ROOT/core/docs/hq/COMMANDS.md" || fail "markdown missing schedule collision note"
+# shellcheck disable=SC2016 # literal backticks
+grep -Fq -- '- `/schedule`: antigravity 2.34 (`/schedule`, declared)' "$ROOT/core/docs/hq/COMMANDS.md" || fail "markdown missing Built-in slash collisions entry for /schedule"
+# shellcheck disable=SC2016 # literal backticks
+grep -Fq -- '- `/review`: claude 2.x (`/review`, undeclared); codex 0.169 (`/review`, undeclared)' "$ROOT/core/docs/hq/COMMANDS.md" || fail "markdown missing Built-in slash collisions entry for /review"
 skill "$ROOT/.claude/skills/newcomer" newcomer 'A new skill that makes the docs stale.'
 if bash "$GEN" --root "$ROOT" --check 2>/dev/null; then fail "--check passed on stale output"; fi
 

@@ -2,6 +2,9 @@
 name: tui-monitor
 description: Build a live read-only terminal monitor (TUI) for machines or services. Stdlib Python, ssh collector, nothing installed remotely. Scaffolds a working template.
 allowed-tools: Bash(bash .claude/skills/tui-monitor/scripts/scaffold.sh:*), Bash, Read, Write, Edit
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Build a terminal monitor (TUI)

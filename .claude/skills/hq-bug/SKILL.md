@@ -2,6 +2,10 @@
 name: hq-bug
 description: Submit HQ bug reports or feature requests with session context.
 allowed-tools: AskUserQuestion, Write, Bash(mktemp:*), Bash(cygpath:*), Bash(bash:*), Bash(bash core/scripts/hq-bug-resolve-root.sh:*), Bash(core/scripts/hq-bug-resolve-root.sh:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(pwd:*), Bash(ls:*)
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # HQ Feedback

@@ -2,9 +2,19 @@
 name: handoff-all
 description: "Tell every open Claude Code desktop session to run /handoff, then collect each session's /resumework command. Triggers: \"handoff all sessions\", \"wrap up every session\"."
 allowed-tools: Bash, Read, AskUserQuestion, mcp__ccd_session_mgmt__list_sessions, mcp__ccd_session_mgmt__get_session, mcp__ccd_session_mgmt__send_message, mcp__ccd_session_mgmt__list_events
+compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt). Cannot run in Codex CLI, Grok Build, or Antigravity."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt"
 ---
 
 # Handoff All Sessions
+
+## Runtime guard (Claude Desktop only)
+
+This skill requires Claude Desktop (`mcp__ccd_session_mgmt` session-management tools) to inventory, message, and collect open desktop sessions. It cannot run in Google Antigravity, OpenAI Codex CLI, Grok Build, or headless/terminal Claude Code CLI.
+
+**Stop immediately** if `mcp__ccd_session_mgmt` tools are unavailable in this session (or if running in Antigravity, Codex, Grok, or CLI/headless mode). Tell the user in one sentence that `/handoff-all` requires Claude Desktop and cannot run in this runtime, then exit without executing any steps below.
 
 Broadcast `/handoff` to every open desktop session and return one HQ resume
 command (`/resumework <thread-id>`) per session. Never return Claude-native

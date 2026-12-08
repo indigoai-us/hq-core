@@ -2,6 +2,10 @@
 name: decision-queue
 description: Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor.
 allowed-tools: Read, Write, Edit, Bash, Bash(bash core/scripts/decision-queue.sh:*), AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
 ---
 
 # /decision-queue — Sequential Decision Walkthrough

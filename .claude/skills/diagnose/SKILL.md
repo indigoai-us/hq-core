@@ -2,6 +2,9 @@
 name: diagnose
 description: "Diagnosis loop for bugs you cannot reliably reproduce or measure, including perf regressions and flakes. For reproducible bugs use /investigate."
 allowed-tools: Read, Grep, Glob, Write, Edit, Bash, Agent, AskUserQuestion
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
 ---
 
 # Diagnose

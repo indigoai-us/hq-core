@@ -4,6 +4,7 @@
 
 Every release-shipped HQ skill and slash command, grouped by the job it does.
 The same data is published as [commands.json](commands.json) for the desktop command palette.
+Runtime compatibility and built-in slash collision rules are documented in [CROSS-RUNTIME-COMMANDS.md](CROSS-RUNTIME-COMMANDS.md).
 Regenerate both files with `bash core/scripts/skill-inventory.sh --json --scope shipped --out core/docs/hq/commands.json`
 and `bash core/scripts/skill-inventory.sh --markdown --scope shipped --out core/docs/hq/COMMANDS.md`.
 
@@ -19,168 +20,178 @@ if none match, the first group whose keywords match a word in its description; o
 
 ## Session state
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/archive-finished` | core | Hand off and archive every finished child session of this session. Checks each child the session started (report done, every PR merged or closed, no open ask, idle, owner not active), sends the finished ones /handoff-and-archive, logs one line per closed session, and reports the skipped ones with reasons. Use from a conductor or parent session. Triggers: \"archive finished sessions\", \"close the done children\", \"hand off and archive finished one-offs\". |
-| `/checkpoint` | core | Save a lightweight session checkpoint. |
-| `/conduct` | core | Orchestrator mode: coordinate only; worker areas go to standing lanes on subagents or child sessions, small tasks to one-off subagents. Triggers: /conduct, run everything in the background. |
-| `/conduct-join` | core | Join this already-running session to a /conduct session as one of its children, so the conductor can send it instructions and receive its reports. Use when the user says "/conduct-join <link>", "join the conductor", "report to the conduct session", or pastes a link id that starts with "cl-". Also handles "leave" to detach. |
-| `/conduct-runners` | core | Advanced mode of /conduct: lanes run as runners (detached hq runners CLI processes) with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner, overnight lanes. |
-| `/core:work-mesh` | package | Work Mesh Live — automatic presence via hq daemon; context reconcile/organize; manual session task-status, blocked, and note only. |
-| `/daily-brief` | core | Build the user's Daily Brief across personal work and every permitted company. Reads the last brief and the user's brief preferences, sweeps sessions, PRs, CI and DMs (plus synced signals, meeting signals and fleet when a company is bound), writes brief-data.json and brief.json with a launch prompt for every action, and reports status so the desktop app can notify the user. The person's first ready brief adds a welcome edition. Run by the main local bot when the user presses Create brief, or on a schedule. |
-| `/handoff` | core | Preserve session state for a follow-up agent with handoff files and commits. |
-| `/handoff-all` | core | Tell every open Claude Code desktop session to run /handoff, then collect each session's /resumework command. Triggers: \"handoff all sessions\", \"wrap up every session\". |
-| `/handoff-and-archive` | core | Run /handoff, then archive this Claude Code desktop session. Shortcut for /handoff --archive. Triggers: \"handoff and archive\", \"wrap up and close this session\". |
-| `/hq-bug` | core | Submit HQ bug reports or feature requests with session context. |
-| `/hq-heal` | core | Triage and repair HQ session errors such as hook crashes, sync conflicts, or MCP failures. |
-| `/hq-whoami` | core | Show current HQ Cognito identity and session expiry. |
-| `/journal` | core | Write structured session journal entries for durable working memory. |
-| `/overnight` | core | Overnight team-comms mode inside a running /super-conductor session. On the conductor's heartbeat (at the away interval) it reads the HQ DM inbox and the active company's DM channels, answers information requests from HQ knowledge, routes work requests to the conducted child that owns them, queues anything only the owner can decide, checks that every teammate who asked for something got an answer or a route, and logs it all to the link's overnight report. Use when the user says "/overnight", "watch the team overnight", "handle team DMs while I sleep", "overnight mode", or "triage the inbox until morning". |
-| `/pin` | core | Anchor this session to one goal — the message, target, or outcome it keeps working toward across loops, wakeups, compactions, and hand-offs — and check progress against it. |
-| `/recover-session` | core | Recover sessions that hit context limits without a handoff. |
-| `/restart-sessions` | core | Bring Claude desktop sessions over from another Claude account on the same Mac, with groups, presets and connectors. Triggers: \"my sessions are gone after switching accounts\", \"bring my sessions over\", \"get my sessions from the other account\", \"restart my sessions on this account\". |
-| `/resume-all` | core | Relaunch every session from a /handoff-all batch as a new Claude Code desktop session running its /resumework command. Triggers: \"resume all sessions\", \"bring back the handed-off sessions\". |
-| `/resumework` | core | Resume a specific handoff thread by id. For the latest handoff use /startwork. |
-| `/retro` | core | Run a project or session retrospective and capture reusable lessons. |
-| `/run-project` | core | Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent. |
-| `/startwork` | core | Resolve current HQ context and surface useful next work options. |
-| `/super-conductor` | core | Run one of several named super-conductors. Each conductor has its own profile (scope, when it may start sessions, which running sessions it adopts, check cadence, channels and stats to sweep, decision desk or its own window, where child sessions ask, and areas it must not watch), its own conduct link, heartbeat, save file and decision queue, so several can run side by side without overlap. Startup reuses a saved conductor by name or sets one up through a short questionnaire. It adopts the open Claude Code desktop sessions in its scope, watches team comms for requests, resolves collisions, and keeps a persistent heartbeat until told to stop. Use when the user says "/super-conductor", "/super-conductor <name>", "/conduct-all" (deprecated alias), "start a new conductor", "manage all my sessions", "watch everything while I'm away", "going to bed, manage open sessions and the team", or "conduct everything". |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/archive-finished` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `gh-cli`) | Hand off and archive finished child sessions of this session, logging closures and skipped reasons. Triggers: \\"archive finished sessions\\", \\"close the done children\\". |
+| `/checkpoint` | core | All runtimes | Save a lightweight session checkpoint. |
+| `/conduct` | core | All runtimes (`hq-cli`) | Orchestrator mode: coordinate only; worker areas go to standing lanes on subagents or child sessions, small tasks to one-off subagents. Triggers: /conduct, run everything in the background. |
+| `/conduct-join` | core | All runtimes (`hq-cli`) | Join this session to a /conduct session as a child worker so the conductor can send instructions and receive reports. Triggers: '/conduct-join <link>', 'join the conductor', 'cl-...', or 'leave'. |
+| `/conduct-runners` | core | All runtimes (`hq-cli`) | Advanced mode of /conduct: detached hq runners CLI processes with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner. |
+| `/core:work-mesh` | package | All runtimes | Work Mesh Live — automatic presence via hq daemon; context reconcile/organize; manual session task-status, blocked, and note only. |
+| `/daily-brief` | core | All runtimes (`hq-cli`) | Build the Daily Brief across personal work and permitted companies by sweeping sessions, PRs, CI, DMs, signals, and fleet into brief.json. Triggers: 'daily brief', 'create brief', scheduled brief. |
+| `/handoff` | core | All runtimes | Preserve session state for a follow-up agent with handoff files and commits. |
+| `/handoff-all` | core | Claude Desktop only (`mcp__ccd_session_mgmt`) | Tell every open Claude Code desktop session to run /handoff, then collect each session's /resumework command. Triggers: \\"handoff all sessions\\", \\"wrap up every session\\". |
+| `/handoff-and-archive` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Run /handoff, then archive this Claude Code desktop session. Shortcut for /handoff --archive. Triggers: \\"handoff and archive\\", \\"wrap up and close this session\\". |
+| `/hq-bug` | core | All runtimes (`hq-cli`) | Submit HQ bug reports or feature requests with session context. |
+| `/hq-heal` | core | All runtimes (`hq-cli`) | Triage and repair HQ session errors such as hook crashes, sync conflicts, or MCP failures. |
+| `/hq-whoami` | core | All runtimes (`hq-cli`) | Show current HQ Cognito identity and session expiry. |
+| `/journal` | core | All runtimes (`hq-cli`) | Write structured session journal entries for durable working memory. |
+| `/pin` | core | All runtimes (`hq-cli`) | Anchor this session to one goal — the message, target, or outcome it keeps working toward across loops, wakeups, compactions, and hand-offs — and check progress against it. |
+| `/recover-session` | core | All runtimes | Recover sessions that hit context limits without a handoff. |
+| `/restart-sessions` | core | Claude Desktop only (`mcp__ccd_session_mgmt`) | Copy Claude Desktop sessions, groups, presets, and connectors from another Claude account on the same Mac. Triggers: 'bring my sessions over', 'restart my sessions', 'sessions gone after switching'. |
+| `/resume-all` | core | Claude Desktop only (`mcp__ccd_session_mgmt`) | Relaunch every session from a /handoff-all batch as a new Claude Code desktop session running its /resumework command. Triggers: \\"resume all sessions\\", \\"bring back the handed-off sessions\\". |
+| `/resumework` | core | All runtimes | Resume a specific handoff thread by id. For the latest handoff use /startwork. |
+| `/retro` | core | All runtimes | Run a project or session retrospective and capture reusable lessons. |
+| `/run-project` | core | All runtimes | Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent. |
+| `/startwork` | core | All runtimes | Resolve current HQ context and surface useful next work options. |
+| `/super-conductor` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Run a named super-conductor that adopts open Claude Desktop sessions, watches team comms, resolves collisions, and queues owner decisions. Triggers: '/super-conductor', 'manage all my sessions'. |
 
 ## Sync
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/designate-team` | core | Mark a company as HQ Pro cloud-backed and sync its team setup. |
-| `/free-disk-space` | core | Reclaim disk from stale linked worktrees, build dirs, allowlisted dev caches, unreachable HQ git objects, and disabled HQ sync mirrors. Dry-run unless --apply; never deletes full clones, .env, or unpushed work. |
-| `/hq-integrations` | core | Use the company's connected external apps (Linear, Notion, Jira, GitHub, Slack, Sentry, Gmail, Google Drive, Asana, ClickUp, Figma, HubSpot, Salesforce, and anything else wired through `hq integrations`) BEFORE reaching for a separate MCP, a web search, or asking the user. Trigger on any request to look up, read, create, update, or search in an external app, including natural phrasings like 'check my Linear tickets', 'open issues assigned to me', 'find the Notion doc about X', 'any new Sentry errors', 'my Jira issues', 'search Slack for', 'create a GitHub issue', 'add a task in Asana'. Check the SessionStart note 'HQ Integrations you can use in company <slug>' or run `hq integrations list --usable` first; only fall back to another path when no usable app covers it. Also covers connecting, sharing, policy, approval, and disconnect flows. |
-| `/hq-pack-cowork:hq-cowork-files` | package | Browse or read HQ vault files from Cowork without a full sync. |
-| `/hq-pack-cowork:hq-cowork-sync` | package | Run bidirectional HQ Sync from Cowork. |
-| `/hq-sync` | core | Run a full bidirectional sync for cloud-backed HQ companies. |
-| `/promote` | core | Change an HQ company member role or guest path scope. |
-| `/registry` | core | Inspect or update a company resource registry around resource changes. |
-| `/resolve-conflicts` | core | Resolve HQ Sync conflicts by choosing local, cloud, or discard. |
-| `/settings-override` | core | Keep a Claude Code setting change across HQ updates by writing it to .claude/settings.local.json. Use when /update-hq reset a setting or a user wants one to stick. |
-| `/sync-registry` | core | Rebuild a company resource registry index. |
-| `/update-hq` | core | Upgrade HQ from the latest hq-core release. |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/designate-team` | core | All runtimes (`hq-cli`) | Mark a company as HQ Pro cloud-backed and sync its team setup. |
+| `/free-disk-space` | core | All runtimes (`hq-cli`) | Reclaim disk from stale worktrees, build dirs, allowlisted caches, unreachable HQ git objects, and disabled sync mirrors. Dry-run unless --apply; preserves full clones, .env, and unpushed work. |
+| `/hq-pack-cowork:hq-cowork-files` | package | All runtimes | Browse or read HQ vault files from Cowork without a full sync. |
+| `/hq-pack-cowork:hq-cowork-sync` | package | All runtimes | Run bidirectional HQ Sync from Cowork. |
+| `/hq-sync` | core | All runtimes (`hq-cli`) | Run a full bidirectional sync for cloud-backed HQ companies. |
+| `/promote` | core | All runtimes (`hq-cli`) | Change an HQ company member role or guest path scope. |
+| `/registry` | core | All runtimes | Inspect or update a company resource registry around resource changes. |
+| `/resolve-conflicts` | core | All runtimes (`hq-cli`) | Resolve HQ Sync conflicts by choosing local, cloud, or discard. |
+| `/settings-override` | core | All runtimes | Keep a Claude Code setting change across HQ updates by writing it to .claude/settings.local.json. Use when /update-hq reset a setting or a user wants one to stick. |
+| `/sync-registry` | core | All runtimes | Rebuild a company resource registry index. |
+| `/update-hq` | core | All runtimes (`hq-cli`) | Upgrade HQ from the latest hq-core release. |
 
 ## Share
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/delegate` | core | Hand a project to a person or fleet agent: grants, dossier, ownership transfer, and a pickup DM. |
-| `/dm` | core | Send or read HQ Sync direct messages — inbox, 1:1 threads, channel history; also prompts, details, or scheduled notes to teammates. |
-| `/dm-bind` | core | Bind this session to one HQ DM channel — post structured status updates there and listen for replies (feedback, requests) that steer the work. |
-| `/hq-access` | core | Diagnose and fix a vault file you cannot find or open — never existed, not synced (fetch and pin it), or no access (ask the owner with a one-click grant DM). |
-| `/hq-files` | core | Inspect or change HQ vault ACLs, grants, and shared prefixes. |
-| `/hq-library` | core | Find, add, tag, link, fetch or remove images, videos and other media in the company's HQ Asset Library (`hq library`). Use for "find the photo of…", "what assets do we have for…", "add these images to the library", "tag this video", "get a link to the video", "send me the logo file", "remove this from the library", and for Claude using the library through the hosted HQ connector (`hq_library_*` tools) or a bot using a library API key. Not for documents, folder ACLs or sharing vault paths with people (use /hq-files or /hq-share). |
-| `/hq-pack-cowork:hq-cowork-dm` | package | Send HQ Sync direct messages from Cowork through the host-side DM tool. |
-| `/hq-pack-cowork:hq-cowork-share` | package | Share HQ vault paths from Cowork through links or direct grants. |
-| `/hq-share` | core | Share HQ vault paths through single-use links or direct ACL grants. |
-| `/new-hire` | core | Onboard a teammate end to end: invite, role, groups, secrets, file access, and onboarding packet. Also brings existing access up to role. |
-| `/newcompany` | core | Scaffold a new HQ company, optionally through to operational: knowledge, workers, brand, integrations, access rules, and invites. |
-| `/publish-docs` | core | Sync the company's published docs site to match what shipped. For in-repo docs use /document-release. |
-| `/schedule` | core | Schedule recurring Claude/Codex agent jobs on the user's Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated). |
-| `/team-access` | core | Set, change, or repair members' default read/write access to company vault folders, and find rules that lock members out. |
-| `/work-broadcast` | core | Draft Slack broadcasts for completed or proposed HQ work. |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/delegate` | core | All runtimes (`hq-cli`) | Hand a project to a person or fleet agent: grants, dossier, ownership transfer, and a pickup DM. |
+| `/dm` | core | All runtimes (`hq-cli`) | Send or read HQ Sync direct messages — inbox, 1:1 threads, channel history; also prompts, details, or scheduled notes to teammates. |
+| `/dm-bind` | core | All runtimes (`hq-cli`) | Bind this session to one HQ DM channel — post structured status updates there and listen for replies (feedback, requests) that steer the work. |
+| `/hq-access` | core | All runtimes (`hq-cli`) | Diagnose and fix a vault file you cannot find or open — never existed, not synced (fetch and pin it), or no access (ask the owner with a one-click grant DM). |
+| `/hq-files` | core | All runtimes (`hq-cli`) | Inspect or change HQ vault ACLs, grants, and shared prefixes. |
+| `/hq-integrations` | core | All runtimes (`hq-cli`) | Use connected company apps via hq integrations (Linear, Notion, Jira, GitHub, Slack, Sentry, Gmail, Drive, Asana, etc.) before fallback MCPs or web search. Covers lookup, actions, and auth. |
+| `/hq-library` | core | All runtimes (`hq-cli`) | Find, add, tag, link, fetch, or remove media in the company HQ Asset Library (hq library). Use for images, videos, and logos; not for docs or vault ACLs (/hq-files, /hq-share). |
+| `/hq-pack-cowork:hq-cowork-dm` | package | All runtimes | Send HQ Sync direct messages from Cowork through the host-side DM tool. |
+| `/hq-pack-cowork:hq-cowork-share` | package | All runtimes | Share HQ vault paths from Cowork through links or direct grants. |
+| `/hq-share` | core | All runtimes (`hq-cli`) | Share HQ vault paths through single-use links or direct ACL grants. |
+| `/new-hire` | core | All runtimes (`hq-cli`) | Onboard a teammate end to end: invite, role, groups, secrets, file access, and onboarding packet. Also brings existing access up to role. |
+| `/newcompany` | core | All runtimes (`hq-cli`) | Scaffold a new HQ company, optionally through to operational: knowledge, workers, brand, integrations, access rules, and invites. |
+| `/publish-docs` | core | All runtimes | Sync the company's published docs site to match what shipped. For in-repo docs use /document-release. |
+| `/schedule` | core | All runtimes (`hq-cli`); collides: antigravity | Schedule recurring Claude/Codex agent jobs on a personal or company Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated). |
+| `/team-access` | core | All runtimes (`hq-cli`) | Set, change, or repair members' default read/write access to company vault folders, and find rules that lock members out. |
+| `/work-broadcast` | core | All runtimes (`hq-cli`) | Draft Slack broadcasts for completed or proposed HQ work. |
 
 ## Ship
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/clean-worktree` | core | Merge an HQ worktree branch back into local main, then remove the worktree and branch. Local only; never pushes. |
-| `/commit-main` | core | Commit every dirty file in the current repo, only when on main. |
-| `/deploy` | core | Deploy or share generated HQ artifacts through hq-deploy. |
-| `/diagnose` | core | Diagnosis loop for bugs you cannot reliably reproduce or measure, including perf regressions and flakes. For reproducible bugs use /investigate. |
-| `/document-release` | core | Update in-repo docs (README, CLAUDE.md, architecture, INDEX) to match what shipped. Use after a merge, project, or release. |
-| `/execute-task` | core | Execute one PRD story through coordinated worker phases with test, lint, and typecheck gates. |
-| `/hq-pack-cowork:hq-cowork-install` | package | Build and install the HQ Cowork plugin artifact and smoke-test it. |
-| `/hq-ship` | core | Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \"ship this\", \"take this to prod\". |
-| `/investigate` | core | Root-cause debugging before any fix: scope lock, hypothesis testing, debug report. Triggers: \"debug this\", \"why is this broken\". |
-| `/land` | core | Land a PR: watch CI, resolve review issues, merge, verify production. Triggers: \"land this\", \"merge and monitor\". |
-| `/land-batch` | core | Triage, review, and merge several open PRs in order, with CI and deploy checks. Triggers: \"land all PRs\", \"merge open PRs\". |
-| `/orchestrate` | core | Take an idea to a finished deliverable: brainstorm, PRD, then execute every story. --gated pauses at decisions; --plan-only stops at the PRD. |
-| `/outpost-host` | core | Host an app on this HQ Outpost/EC2 VM behind nginx and return its public URL. Refuses to run elsewhere. For artifacts use /deploy. |
-| `/project-summary` | core | Render a branded visual artifact from a project's prd.json (plan summary) or brainstorm.md (research deck) and deploy it gated, returning a link. |
-| `/quality-gate` | core | Universal pre-commit quality checks (typecheck, lint, test, coverage, dead code) with auto-detection and --fix support |
-| `/review` | core | Pre-landing code review of the git diff; critical issues block the PR. Use before a PR or when asked to review changes. |
-| `/review-plan` | core | Stress-test a plan or PRD in expansion, hold, or reduction mode. |
-| `/run-pipeline` | core | Multi-project pipeline orchestrator — triage, execute, PR, review, deploy with safety gates |
-| `/tdd` | core | Enforce test-driven development with RED→GREEN→REFACTOR cycle and coverage validation |
-| `/worktree` | core | Create a git worktree under workspace/worktrees/ off the latest origin default branch and route all work through it. |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/clean-worktree` | core | All runtimes (`git`) | Merge an HQ worktree branch back into local main, then remove the worktree and branch. Local only; never pushes. |
+| `/commit-main` | core | All runtimes (`git`) | Commit every dirty file in the current repo, only when on main. |
+| `/deploy` | core | All runtimes (`hq-cli`) | Deploy or share generated HQ artifacts through hq-deploy. |
+| `/diagnose` | core | All runtimes | Diagnosis loop for bugs you cannot reliably reproduce or measure, including perf regressions and flakes. For reproducible bugs use /investigate. |
+| `/document-release` | core | All runtimes | Update in-repo docs (README, CLAUDE.md, architecture, INDEX) to match what shipped. Use after a merge, project, or release. |
+| `/execute-task` | core | All runtimes | Execute one PRD story through coordinated worker phases with test, lint, and typecheck gates. |
+| `/hq-pack-cowork:hq-cowork-install` | package | All runtimes | Build and install the HQ Cowork plugin artifact and smoke-test it. |
+| `/hq-ship` | core | All runtimes (`git`, `gh`) | Take PRs through review, merge, deploy, smoke test, and monitoring until every KPI is healthy. Triggers: \\"ship this\\", \\"take this to prod\\". |
+| `/investigate` | core | All runtimes | Root-cause debugging before any fix: scope lock, hypothesis testing, debug report. Triggers: \\"debug this\\", \\"why is this broken\\". |
+| `/land` | core | All runtimes (`git`, `gh`) | Land a PR: watch CI, resolve review issues, merge, verify production. Triggers: \\"land this\\", \\"merge and monitor\\". |
+| `/land-batch` | core | All runtimes (`git`, `gh`) | Triage, review, and merge several open PRs in order, with CI and deploy checks. Triggers: \\"land all PRs\\", \\"merge open PRs\\". |
+| `/orchestrate` | core | All runtimes | Take an idea to a finished deliverable: brainstorm, PRD, then execute every story. --gated pauses at decisions; --plan-only stops at the PRD. |
+| `/outpost-host` | core | All runtimes (`aws-ec2`) | Host an app on this HQ Outpost/EC2 VM behind nginx and return its public URL. Refuses to run elsewhere. For artifacts use /deploy. |
+| `/project-summary` | core | All runtimes | Render a branded visual artifact from a project's prd.json (plan summary) or brainstorm.md (research deck) and deploy it gated, returning a link. |
+| `/quality-gate` | core | All runtimes (`git`) | Universal pre-commit quality checks (typecheck, lint, test, coverage, dead code) with auto-detection and --fix support |
+| `/review` | core | All runtimes (`git`, `gh`); collides: claude, codex | Pre-landing code review of the git diff; critical issues block the PR. Use before a PR or when asked to review changes. |
+| `/review-plan` | core | All runtimes | Stress-test a plan or PRD in expansion, hold, or reduction mode. |
+| `/run-pipeline` | core | All runtimes | Multi-project pipeline orchestrator — triage, execute, PR, review, deploy with safety gates |
+| `/tdd` | core | All runtimes | Enforce test-driven development with RED→GREEN→REFACTOR cycle and coverage validation |
+| `/worktree` | core | All runtimes (`git`) | Create a git worktree under workspace/worktrees/ off the latest origin default branch and route all work through it. |
 
 ## Plan
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/architect` | core | Find shallow modules and propose deepening refactors, ranked with file refs; never edits code. Use when code is hard to change or planning a refactor. |
-| `/brainstorm` | core | Compare approaches to best-in-class prior art, merge existing work, verify cruft removal, and recommend the most durable design before PRD work. |
-| `/calibration-report` | core | Summarize estimate accuracy from the assistant time log. |
-| `/codebase-design` | core | Vocabulary for designing deep modules and clean interfaces. Triggers: \"deep module\", \"interface design\", \"design it twice\". |
-| `/deep-plan` | core | Deep planning: research subagents plus a 15-question interview for large or strategic PRDs. For light planning use /prd. |
-| `/finish-estimate` | core | Mark a pending time estimate complete with actual duration. |
-| `/goals` | core | View and manage company OKRs and key results. |
-| `/grill-me` | core | Interview the user about any topic one question at a time, using the grilling engine with a question set generated from the prompt. Use for "grill me on X" outside of planning. Pass --rounds for batched rounds. |
-| `/grilling` | core | Shared interview engine for /brainstorm, /prd, and grill-me. Asks only the open frontier of a question set, looks up facts instead of asking them, and returns a question count. Engine only; not invoked on its own. |
-| `/idea` | core | Capture a lightweight project idea on the board. |
-| `/prd` | core | Create an execution-ready PRD (prd.json + README.md) with a light interview. For deep research use /deep-plan. |
-| `/storyboard` | core | Lock visual design before building — explore mockups on your preferred surface (Paper, HTML, Figma) and feed discovered changes back into the PRD. |
-| `/strategize` | core | Prioritize what to work on next, optionally with deep review. |
-| `/to-tickets` | core | Break a plan or PRD into vertical-slice tickets with dependency order. Triggers: \"break into tickets\", \"vertical slices\". |
-| `/track-estimate` | core | Manually log a time estimate. |
-| `/wayfinder` | core | Plan work too big and foggy for one session as a map of investigation tickets resolved one per session. |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/architect` | core | All runtimes | Find shallow modules and propose deepening refactors, ranked with file refs; never edits code. Use when code is hard to change or planning a refactor. |
+| `/brainstorm` | core | All runtimes | Compare approaches to best-in-class prior art, merge existing work, verify cruft removal, and recommend the most durable design before PRD work. |
+| `/calibration-report` | core | All runtimes | Summarize estimate accuracy from the assistant time log. |
+| `/codebase-design` | core | All runtimes | Vocabulary for designing deep modules and clean interfaces. Triggers: \\"deep module\\", \\"interface design\\", \\"design it twice\\". |
+| `/deep-plan` | core | All runtimes | Deep planning: research subagents plus a 15-question interview for large or strategic PRDs. For light planning use /prd. |
+| `/finish-estimate` | core | All runtimes | Mark a pending time estimate complete with actual duration. |
+| `/goals` | core | All runtimes | View and manage company OKRs and key results. |
+| `/grill-me` | core | All runtimes; collides: antigravity | Interview the user on any topic one question at a time using the grilling engine. Use for 'grill me on X' outside planning; pass --rounds for batched rounds. |
+| `/grilling` | core | All runtimes | Shared interview engine for /brainstorm, /prd, and /grill-me. Asks only open frontier questions, looks up facts first, and returns question count. Engine only; not invoked directly. |
+| `/idea` | core | All runtimes | Capture a lightweight project idea on the board. |
+| `/prd` | core | All runtimes | Create an execution-ready PRD (prd.json + README.md) with a light interview. For deep research use /deep-plan. |
+| `/storyboard` | core | All runtimes | Lock visual design before building — explore mockups on your preferred surface (Paper, HTML, Figma) and feed discovered changes back into the PRD. |
+| `/strategize` | core | All runtimes | Prioritize what to work on next, optionally with deep review. |
+| `/to-tickets` | core | All runtimes | Break a plan or PRD into vertical-slice tickets with dependency order. Triggers: \\"break into tickets\\", \\"vertical slices\\". |
+| `/track-estimate` | core | All runtimes | Manually log a time estimate. |
+| `/wayfinder` | core | All runtimes | Plan work too big and foggy for one session as a map of investigation tickets resolved one per session. |
 
 ## Capture
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/adr` | core | Capture qualifying architecture decisions as ADRs in the right HQ or repo location. |
-| `/discover` | core | Pull a repo into HQ and turn parallel exploration into company knowledge and policies. Triggers: \"discover this repo\", \"ingest <repo>\". |
-| `/hq-pack-cowork:hq-cowork` | package | Discover and dispatch HQ capabilities from a sandboxed Cowork plugin host. |
-| `/hq-pack-cowork:hq-cowork-meetings` | package | Read HQ meeting notes and extracted signals from Cowork. |
-| `/import-claude` | core | Deprecated alias for /import-context — bootstrap HQ from your prior AI footprint (Claude Code, Codex, Grok, claude.ai history plus on-disk artifacts). |
-| `/import-context` | core | Bootstrap HQ from prior Claude Code, Codex, Grok, and claude.ai history and on-disk artifacts, with guided import. |
-| `/join-meeting` | core | Ride a live meeting transcript in this session. Pick a live meeting or invite the bot with a join link, stay bound until it ends, then save the transcript. |
-| `/knowledge-pulse` | core | Run a lightweight freshness pass over company knowledge and policies. |
-| `/learn` | core | Turn reusable findings into scoped policies or insight files. |
-| `/meeting-notes` | core | Read HQ-native meeting notes, transcripts, recaps, and sources for a company. |
-| `/newworker` | core | Scaffold a new HQ worker with skills, tools, and knowledge. |
-| `/ontology` | core | Read a company ontology brief, entity graph, and freshness signals for context. |
-| `/out-of-scope` | core | Record rejected ideas so future planning does not revisit them. |
-| `/personal-interview` | core | Build the owner profile and social voice through interview. |
-| `/signals` | core | Read HQ-native company signals such as decisions, actions, risks, commitments, and wins. |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/adr` | core | All runtimes | Capture qualifying architecture decisions as ADRs in the right HQ or repo location. |
+| `/discover` | core | All runtimes | Pull a repo into HQ and turn parallel exploration into company knowledge and policies. Triggers: \\"discover this repo\\", \\"ingest <repo>\\". |
+| `/hq-pack-cowork:hq-cowork` | package | All runtimes | Discover and dispatch HQ capabilities from a sandboxed Cowork plugin host. |
+| `/hq-pack-cowork:hq-cowork-meetings` | package | All runtimes | Read HQ meeting notes and extracted signals from Cowork. |
+| `/import-claude` | core | All runtimes; collides: grok | Deprecated alias for /import-context — bootstrap HQ from your prior AI footprint (Claude Code, Codex, Grok, claude.ai history plus on-disk artifacts). |
+| `/import-context` | core | All runtimes | Bootstrap HQ from prior Claude Code, Codex, Grok, and claude.ai history and on-disk artifacts, with guided import. |
+| `/join-meeting` | core | All runtimes (`hq-cli`) | Ride a live meeting transcript in this session. Pick a live meeting or invite the bot with a join link, stay bound until it ends, then save the transcript. |
+| `/knowledge-pulse` | core | All runtimes (`hq-cli`) | Run a lightweight freshness pass over company knowledge and policies. |
+| `/learn` | core | All runtimes; collides: antigravity | Turn reusable findings into scoped policies or insight files. |
+| `/meeting-notes` | core | All runtimes (`hq-cli`) | Read HQ-native meeting notes, transcripts, recaps, and sources for a company. |
+| `/newworker` | core | All runtimes | Scaffold a new HQ worker with skills, tools, and knowledge. |
+| `/ontology` | core | All runtimes | Read a company ontology brief, entity graph, and freshness signals for context. |
+| `/out-of-scope` | core | All runtimes | Record rejected ideas so future planning does not revisit them. |
+| `/overnight` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Overnight team-comms triage inside a running /super-conductor: answers HQ DMs from knowledge, routes work to children, and queues owner decisions. Triggers: '/overnight', 'overnight mode'. |
+| `/personal-interview` | core | All runtimes | Build the owner profile and social voice through interview. |
+| `/signals` | core | All runtimes (`hq-cli`) | Read HQ-native company signals such as decisions, actions, risks, commitments, and wins. |
 
 ## Other
 
-| Command | Scope | Description |
-| --- | --- | --- |
-| `/accept` | core | Accept HQ membership invites from a magic link or raw token. |
-| `/ascii-graphic` | core | Generate dark ASCII banner graphics for HQ and social launch assets. |
-| `/capacity` | core | Show usage, limits and reset times for every signed-in AI account (Claude, Codex, Grok) as a card in chat, or a table in a terminal. |
-| `/cleanup` | core | Audit and clean HQ structures, indexes, and stale content. |
-| `/convert-codex` | core | Add Codex support to older Claude-first HQ roots without breaking Claude setup. |
-| `/create-skill` | core | Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills. |
-| `/decision-desk` | core | The owner's decision desk for one /super-conductor link. It opens one picker per queued decision, writes the answer back to the link's decision queue, and does nothing else. Use when the user says "/decision-desk <link>", "open the decision desk", or "ask me the conductor's decisions here". |
-| `/decision-queue` | core | Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor. |
-| `/domain-modeling` | core | Sharpen a project's domain terms and maintain GLOSSARY.md as its glossary. Triggers: \"what should we call this\", \"domain model\". |
-| `/garden` | core | Audit HQ content for stale, duplicate, or inaccurate information. |
-| `/harness-audit` | core | Score an HQ setup across hooks, context, gates, persistence, search, security, and cost. |
-| `/hq-checkup` | core | Check HQ health and fix what is safe: start the app, back up unsaved work, re-enable safety checks. Reports the rest in plain language. |
-| `/hq-cost` | core | Show HQ usage, projected bill and allowance left; preview fixes to cut it. |
-| `/hq-login` | core | Sign into HQ Cognito, preferring status, refresh, then browser login. |
-| `/hq-logout` | core | Sign out of HQ Cognito and clear local tokens. |
-| `/hq-pack-cowork:hq-cowork-cli` | package | Run long-tail HQ CLI commands through guarded host-side Cowork tools. |
-| `/hq-pack-cowork:hq-cowork-search` | package | Search HQ content from Cowork with full-text, semantic, or hybrid modes. |
-| `/hq-pack-cowork:hq-cowork-secrets` | package | Run commands with HQ secrets from Cowork without exposing values. |
-| `/hq-secrets` | core | Use HQ CLI secrets safely through env injection or one-off exec. |
-| `/humanize` | core | Revise human-facing prose to remove AI tells and match the intended voice. |
-| `/job` | core | Deprecated alias for /schedule — Outpost recurring agent jobs. Prefer /schedule. |
-| `/new-agent` | core | Provision or repair a hosted HQ agent end to end, from identity to a verified capability probe. Routes local and external bots to their own flows. |
-| `/onboard` | core | Create or join an HQ company through onboarding. |
-| `/run` | core | Run or list HQ workers, preferring isolated Codex subagents when available. |
-| `/search` | core | Search HQ content and indexed repos with qmd, falling back to grep. |
-| `/setup` | core | Run the HQ Starter Kit setup wizard. |
-| `/tui-monitor` | core | Build a live read-only terminal monitor (TUI) for machines or services. Stdlib Python, ssh collector, nothing installed remotely. Scaffolds a working template. |
-| `/tutorial` | core | Run hands-on HQ workflow lessons. |
+| Command | Scope | Compatibility | Description |
+| --- | --- | --- | --- |
+| `/accept` | core | All runtimes (`hq-cli`) | Accept HQ membership invites from a magic link or raw token. |
+| `/ascii-graphic` | core | All runtimes | Generate dark ASCII banner graphics for HQ and social launch assets. |
+| `/be-delusional` | core | All runtimes | Push any goal, workflow, or prompt 10x across GTM, growth, ops, product, research, or code with a hard invariant and objective proof bar. |
+| `/capacity` | core | All runtimes (`hq-cli`) | Show usage, limits and reset times for every signed-in AI account (Claude, Codex, Grok) as a card in chat, or a table in a terminal. |
+| `/cleanup` | core | All runtimes | Audit and clean HQ structures, indexes, and stale content. |
+| `/convert-codex` | core | All runtimes | Add Codex support to older Claude-first HQ roots without breaking Claude setup. |
+| `/create-skill` | core | All runtimes (`hq-cli`) | Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills. |
+| `/decision-desk` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Owner decision desk for a /super-conductor link: opens one picker per queued decision and writes answers back. Triggers: '/decision-desk <link>', 'open the decision desk'. |
+| `/decision-queue` | core | All runtimes (`hq-cli`) | Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor. |
+| `/domain-modeling` | core | All runtimes | Sharpen a project's domain terms and maintain GLOSSARY.md as its glossary. Triggers: \\"what should we call this\\", \\"domain model\\". |
+| `/garden` | core | All runtimes | Audit HQ content for stale, duplicate, or inaccurate information. |
+| `/harness-audit` | core | All runtimes (`hq-cli`) | Score an HQ setup across hooks, context, gates, persistence, search, security, and cost. |
+| `/hq-checkup` | core | All runtimes (`hq-cli`) | Check HQ health and fix what is safe: start the app, back up unsaved work, re-enable safety checks. Reports the rest in plain language. |
+| `/hq-cost` | core | All runtimes (`hq-cli`) | Show HQ usage, projected bill and allowance left; preview fixes to cut it. |
+| `/hq-login` | core | All runtimes (`hq-cli`) | Sign into HQ Cognito, preferring status, refresh, then browser login. |
+| `/hq-logout` | core | All runtimes (`hq-cli`) | Sign out of HQ Cognito and clear local tokens. |
+| `/hq-pack-cowork:hq-cowork-cli` | package | All runtimes | Run long-tail HQ CLI commands through guarded host-side Cowork tools. |
+| `/hq-pack-cowork:hq-cowork-search` | package | All runtimes | Search HQ content from Cowork with full-text, semantic, or hybrid modes. |
+| `/hq-pack-cowork:hq-cowork-secrets` | package | All runtimes | Run commands with HQ secrets from Cowork without exposing values. |
+| `/hq-secrets` | core | All runtimes (`hq-cli`) | Use HQ CLI secrets safely through env injection or one-off exec. |
+| `/humanize` | core | All runtimes | Revise human-facing prose to remove AI tells and match the intended voice. |
+| `/job` | core | All runtimes (`hq-cli`) | Deprecated alias for /schedule — recurring agent jobs on a personal or company Outpost. Prefer /schedule. |
+| `/new-agent` | core | All runtimes (`hq-cli`) | Provision or repair a hosted HQ agent end to end, from identity to a verified capability probe. Routes local and external bots to their own flows. |
+| `/onboard` | core | All runtimes (`hq-cli`) | Create or join an HQ company through onboarding. |
+| `/run` | core | All runtimes | Run or list HQ workers, preferring isolated Codex subagents when available. |
+| `/search` | core | All runtimes | Search HQ content and indexed repos with qmd, falling back to grep. |
+| `/setup` | core | All runtimes | Run the HQ Starter Kit setup wizard. |
+| `/tui-monitor` | core | All runtimes | Build a live read-only terminal monitor (TUI) for machines or services. Stdlib Python, ssh collector, nothing installed remotely. Scaffolds a working template. |
+| `/tutorial` | core | All runtimes; collides: grok | Run hands-on HQ workflow lessons. |
+
+## Built-in slash collisions
+
+- `/grill-me`: antigravity 2.34 (`/grill-me`, declared)
+- `/import-claude`: grok 1.0.77 (`/import-claude`, declared)
+- `/learn`: antigravity 2.34 (`/learn`, declared)
+- `/review`: claude 2.x (`/review`, declared); codex 0.169 (`/review`, declared)
+- `/schedule`: antigravity 2.34 (`/schedule`, declared)
+- `/tutorial`: grok 1.0.77 (`/tutorial`, declared)
 
 ## Duplicate findings
 

@@ -13,7 +13,7 @@
 #     Validates the role list and persists conduct_lane_roles, conduct_engine,
 #     conduct_child_model and conduct_child_effort in session meta. Omitted
 #     engine/model/effort keep their current session value. The runner comes
-#     from conduct-runner-resolve.sh (legacy mixed and lane read as runner).
+#     from hq core conduct-runner-resolve (legacy mixed and lane read as runner).
 #     Under subagent (the default) each role is recorded as a pending standing
 #     subagent lane in workspace/orchestrator/conduct-subagents/<sid>/runs.json
 #     (backing "subagent"); the conductor starts it with the Agent tool. Under
@@ -82,16 +82,12 @@ print_roles() {
       effort:(if $effort=="" then null else $effort end)}'
 }
 
-# Prints subagent or runner for this session, through conduct-runner-resolve.sh.
+# Prints subagent or runner for this session, through hq core conduct-runner-resolve.
 resolve_runner() {
-  local resolver="$ROOT/core/scripts/conduct-runner-resolve.sh"
-  [ -f "$resolver" ] || { [ -z "$1" ] || [ "$1" = subagent ] || die "setup: no runner resolver for --runner $1"; printf subagent; return; }
-  local out
-  if [ -n "$1" ]; then
-    out="$(sh "$resolver" --root "$ROOT" --session-id "$SID" --runner "$1")" || die "setup: cannot resolve the conduct runner"
-  else
-    out="$(sh "$resolver" --root "$ROOT" --session-id "$SID")" || die "setup: cannot resolve the conduct runner"
-  fi
+  local out args=(--root "$ROOT" --session-id "$SID")
+  [ -z "$1" ] || args+=(--runner "$1")
+  out="$(hq core --hq-root "$ROOT" conduct-runner-resolve "${args[@]}")" \
+    || die "setup: cannot resolve the conduct runner (hq core conduct-runner-resolve needs hq-cli 5.345.312 or later)"
   case "$out" in subagent|runner) printf '%s' "$out" ;; *) die "setup: unexpected conduct runner: $out" ;; esac
 }
 

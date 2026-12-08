@@ -7,6 +7,130 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const DESCRIPTION_MAX_LENGTH = 140;
+const SKILL_DESCRIPTION_MAX_LENGTH = 200;
+const COMPATIBILITY_MAX_LENGTH = 500;
+const ALLOWED_RUNTIMES = new Set([
+  "claude",
+  "claude-desktop",
+  "codex",
+  "grok",
+  "antigravity",
+]);
+const ALLOWED_METADATA_HQ_KEYS = new Set([
+  "hq_runtimes",
+  "hq_requires",
+  "hq_collisions",
+]);
+const CLAUDE_DESKTOP_ONLY_SKILLS = new Set([
+  "archive-finished",
+  "decision-desk",
+  "handoff-all",
+  "handoff-and-archive",
+  "overnight",
+  "restart-sessions",
+  "resume-all",
+  "super-conductor",
+]);
+const CLAUDE_DESKTOP_GUARD_HEADING = "## Runtime guard (Claude Desktop only)";
+const CODEX_CLEANED_SKILLS = new Set([
+  "cleanup",
+  "deploy",
+  "hq-secrets",
+  "import-context",
+  "recover-session",
+  "review",
+  "search",
+  "setup",
+]);
+const CODEX_FS_COMMAND_PATTERN =
+  /^\s*(?:cd|ls|cat|rm|cp|mv|mkdir|rmdir|touch|chmod|find|rg|grep|head|tail|sed|awk|bash|sh|node|python[3]?|jq|git\s+-C)\b/;
+const CODEX_VAR_PATH_OPERAND_PATTERN =
+  /(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_:-]*\})\//;
+const ANTIGRAVITY_OPAQUE_TOOL_CHECK_SKILLS = new Set([
+  "hq-ship",
+  "join-meeting",
+  "dm-bind",
+  "setup",
+]);
+const ANTIGRAVITY_OPAQUE_TOOL_PROHIBITION_PATTERN =
+  /\b(?:do not|don't|never|avoid|blocked|fail-closed|fails closed|forbidden|unavailable)\b/i;
+const ANTIGRAVITY_OPAQUE_TOOL_CALL_PATTERNS = [
+  { tool: "run_workflow", pattern: /`run_workflow`|\brun_workflow\s*\(/ },
+  { tool: "swarm", pattern: /`swarm`|\bswarm\s*\(/ },
+  { tool: "define_subagent", pattern: /`define_subagent`|\bdefine_subagent\s*\(/ },
+  {
+    tool: "manage_task(send_input)",
+    pattern: /manage_task\s*\(\s*["']?send_input|Action\s*[:=]\s*["']send_input["']/,
+  },
+];
+const CROSS_RUNTIME_FALLBACK_SPECS = new Map([
+  [
+    "outpost-host",
+    {
+      checks: [
+        { pattern: /CLAUDE_PLUGIN_ROOT/, label: "CLAUDE_PLUGIN_ROOT lookup" },
+        {
+          pattern: /\.claude\/skills\/outpost-host\/host-app\.sh/,
+          label: ".claude/skills/outpost-host/host-app.sh fallback",
+        },
+        {
+          pattern: /skills\/outpost-host\/host-app\.sh/,
+          label: "skills/outpost-host/host-app.sh fallback",
+        },
+      ],
+      remediation:
+        "Restore the cross-runtime host-app.sh resolution fallback chain (CLAUDE_PLUGIN_ROOT -> CLAUDE_PROJECT_DIR -> .claude/skills/outpost-host/host-app.sh -> skills/outpost-host/host-app.sh).",
+    },
+  ],
+  [
+    "checkpoint",
+    {
+      checks: [
+        {
+          pattern: /core\/scripts\/lib\/session-id\.sh/,
+          label: "core/scripts/lib/session-id.sh cross-runtime session id helper",
+        },
+      ],
+      remediation:
+        "Restore core/scripts/lib/session-id.sh session ID resolution so checkpoint works across Claude, Codex, Grok, and Antigravity.",
+    },
+  ],
+  [
+    "publish-docs",
+    {
+      checks: [
+        { pattern: /Codex/i, label: "Codex CLI fallback" },
+        { pattern: /Grok/i, label: "Grok Build fallback" },
+        { pattern: /Antigravity/i, label: "Google Antigravity fallback" },
+      ],
+      remediation:
+        "Restore the Codex CLI, Grok Build, and Google Antigravity fallback instructions for loading SKILL.md directly when Claude's Skill tool is unavailable.",
+    },
+  ],
+  [
+    "import-claude",
+    {
+      checks: [
+        { pattern: /\/import-context/, label: "/import-context alias dispatch" },
+        { pattern: /Grok/i, label: "Grok Build collision guidance" },
+      ],
+      remediation:
+        "Restore the /import-context alias dispatch and Grok Build built-in collision note in import-claude/SKILL.md.",
+    },
+  ],
+  [
+    "settings-override",
+    {
+      checks: [
+        { pattern: /\.codex\/config\.toml/, label: "Codex .codex/config.toml routing" },
+        { pattern: /\.agents\//, label: "Antigravity .agents/ routing" },
+        { pattern: /\.grok\/settings\.toml/, label: "Grok .grok/settings.toml routing" },
+      ],
+      remediation:
+        "Restore per-harness settings routing for Codex (.codex/config.toml), Antigravity (.agents/), and Grok (.grok/settings.toml).",
+    },
+  ],
+]);
 const YAML_PARSER_PACKAGE = "js-yaml";
 const YAML_PARSER_VERSION = "4.1.0";
 const YAML_PARSER_ROOT_ENV = "HQ_AGENT_RUNTIME_PARSER_ROOT";
@@ -87,14 +211,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
     "Sourcing a shared library changes the current shell and remains approval-gated.",
   ],
   [
-    ".claude/skills/deploy/SKILL.md::path:.claude/skills/deploy/scripts/resolve-deploy-org.sh",
-    "The command is embedded in eval and a pipeline, which cannot use a path-only literal prefix.",
-  ],
-  [
-    ".claude/skills/deploy/SKILL.md::path:.claude/skills/deploy/scripts/password-helper.sh",
-    "Command-substitution password handling remains approval-gated.",
-  ],
-  [
     ".claude/skills/deploy/SKILL.md::path:.claude/skills/deploy/scripts/comments-watch.sh",
     "The watcher is launched through hq monitor start with a runtime-built description, which cannot use a path-only literal prefix.",
   ],
@@ -113,6 +229,22 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
   [
     ".claude/skills/registry/SKILL.md::path:core/scripts/generate-index.sh",
     "The command follows a runtime-selected directory change and remains approval-gated.",
+  ],
+  [
+    ".claude/skills/checkpoint/SKILL.md::path:core/scripts/lib/session-id.sh",
+    "Sourcing session-id.sh inside a command substitution resolves the cross-runtime session id and cannot use a path-only literal prefix.",
+  ],
+  [
+    ".claude/skills/outpost-host/SKILL.md::path:.claude/skills/outpost-host/host-app.sh",
+    "The braced ${CLAUDE_PROJECT_DIR} fallback path cannot use a single fixed literal prefix; outpost-host also declares concrete Bash allow entries for host-app.sh.",
+  ],
+  [
+    ".claude/skills/review/SKILL.md::path:core/scripts/review-checkout.sh",
+    "The command uses an operator-substituted <hq-root> placeholder path and cannot use a path-only literal prefix.",
+  ],
+  [
+    ".claude/skills/review/SKILL.md::path:core/scripts/commit-secret-scan.sh",
+    "The command uses an operator-substituted <hq-root> placeholder path and cannot use a path-only literal prefix.",
   ],
 ]);
 
@@ -134,6 +266,8 @@ class ValidationError extends Error {
     this.name = "ValidationError";
     this.filePath = details.filePath || null;
     this.field = details.field || null;
+    this.rule = details.rule || null;
+    this.remediation = details.remediation || null;
     this.gaps = details.gaps || null;
   }
 }
@@ -411,6 +545,8 @@ function extractFrontmatter(skillPath) {
 
   return {
     source: source.slice(4, endOffset),
+    body: source.slice(endOffset + 5),
+    bodyLineOffset: source.slice(0, endOffset + 5).split("\n").length,
     lineOffset: 1,
   };
 }
@@ -491,6 +627,148 @@ function toDisplayName(skillName) {
   return skillName.replace(/-/g, " ");
 }
 
+function parseCommaList(value, field, skillPath, rule) {
+  const tokens = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+  if (tokens.length === 0) {
+    throw new ValidationError(`${field} must contain at least one non-empty entry`, {
+      filePath: skillPath,
+      field,
+      rule,
+      remediation: `Provide a comma-separated string of valid values for ${field}.`,
+    });
+  }
+  return tokens;
+}
+
+function validateFrontmatterMetadata(data, skillPath) {
+  let compatibility = null;
+  if (data.compatibility !== undefined) {
+    if (typeof data.compatibility !== "string" || data.compatibility.trim() === "") {
+      throw new ValidationError("compatibility must be a non-empty string", {
+        filePath: skillPath,
+        field: "compatibility",
+        rule: "compatibility-contract",
+        remediation: `Set compatibility to a non-empty string (<= ${COMPATIBILITY_MAX_LENGTH} characters) describing supported runtimes and prerequisites.`,
+      });
+    }
+    compatibility = data.compatibility.trim();
+    if (compatibility.length > COMPATIBILITY_MAX_LENGTH) {
+      throw new ValidationError(
+        `compatibility exceeds ${COMPATIBILITY_MAX_LENGTH} characters (${compatibility.length} chars)`,
+        {
+          filePath: skillPath,
+          field: "compatibility",
+          rule: "compatibility-contract",
+          remediation: `Shorten compatibility to <= ${COMPATIBILITY_MAX_LENGTH} characters per the agentskills.io specification.`,
+        },
+      );
+    }
+  }
+
+  let metadataMap = null;
+  let hqRuntimes = null;
+  let hqRequires = null;
+  let hqCollisions = null;
+
+  if (data.metadata !== undefined) {
+    if (!data.metadata || Array.isArray(data.metadata) || typeof data.metadata !== "object") {
+      throw new ValidationError("metadata must be a flat YAML mapping of string values", {
+        filePath: skillPath,
+        field: "metadata",
+        rule: "metadata-hq-contract",
+        remediation:
+          'Define metadata as a flat key-value map of strings (e.g. metadata:\n  hq_runtimes: "claude,codex,grok,antigravity").',
+      });
+    }
+
+    metadataMap = {};
+    for (const [key, rawValue] of Object.entries(data.metadata)) {
+      if (typeof rawValue !== "string" || rawValue.trim() === "") {
+        throw new ValidationError(
+          `metadata.${key} must be a non-empty flat string value`,
+          {
+            filePath: skillPath,
+            field: `metadata.${key}`,
+            rule: "metadata-hq-contract",
+            remediation: `Change metadata.${key} to a non-empty comma-separated string (agentskills.io metadata values must be strings).`,
+          },
+        );
+      }
+      if (key.startsWith("hq_") && !ALLOWED_METADATA_HQ_KEYS.has(key)) {
+        throw new ValidationError(
+          `unknown metadata key "${key}"; allowed HQ keys are ${[...ALLOWED_METADATA_HQ_KEYS].join(", ")}`,
+          {
+            filePath: skillPath,
+            field: `metadata.${key}`,
+            rule: "metadata-hq-contract",
+            remediation: `Rename or remove metadata.${key}; supported flat HQ keys are hq_runtimes, hq_requires, and hq_collisions.`,
+          },
+        );
+      }
+      metadataMap[key] = rawValue.trim();
+    }
+
+    if (metadataMap.hq_runtimes !== undefined) {
+      hqRuntimes = parseCommaList(
+        metadataMap.hq_runtimes,
+        "metadata.hq_runtimes",
+        skillPath,
+        "metadata-hq-contract",
+      );
+      for (const runtime of hqRuntimes) {
+        if (!ALLOWED_RUNTIMES.has(runtime)) {
+          throw new ValidationError(
+            `metadata.hq_runtimes contains unknown runtime "${runtime}"`,
+            {
+              filePath: skillPath,
+              field: "metadata.hq_runtimes",
+              rule: "metadata-hq-contract",
+              remediation: `Use only supported runtime identifiers: ${[...ALLOWED_RUNTIMES].join(", ")}.`,
+            },
+          );
+        }
+      }
+    }
+
+    if (metadataMap.hq_requires !== undefined) {
+      hqRequires = parseCommaList(
+        metadataMap.hq_requires,
+        "metadata.hq_requires",
+        skillPath,
+        "metadata-hq-contract",
+      );
+    }
+
+    if (metadataMap.hq_collisions !== undefined) {
+      hqCollisions = parseCommaList(
+        metadataMap.hq_collisions,
+        "metadata.hq_collisions",
+        skillPath,
+        "metadata-hq-contract",
+      );
+      for (const entry of hqCollisions) {
+        const match = /^([a-z0-9-]+):([a-z0-9-]+)$/.exec(entry);
+        if (!match || !ALLOWED_RUNTIMES.has(match[1])) {
+          throw new ValidationError(
+            `metadata.hq_collisions entry "${entry}" must use "<runtime>:<command>" format with a valid runtime`,
+            {
+              filePath: skillPath,
+              field: "metadata.hq_collisions",
+              rule: "metadata-hq-contract",
+              remediation: `Format each collision entry as "<runtime>:<command>" (for example "antigravity:learn" or "claude:review,codex:review").`,
+            },
+          );
+        }
+      }
+    }
+  }
+
+  return { compatibility, metadataMap, hqRuntimes, hqRequires, hqCollisions };
+}
+
 function parseSkillMetadata(skillPath) {
   const frontmatter = extractFrontmatter(skillPath);
   const data = parseYaml(frontmatter.source, skillPath, {
@@ -521,6 +799,20 @@ function parseSkillMetadata(skillPath) {
     });
   }
 
+  if (description.length > SKILL_DESCRIPTION_MAX_LENGTH) {
+    throw new ValidationError(
+      `description exceeds ${SKILL_DESCRIPTION_MAX_LENGTH} characters (${description.length} chars)`,
+      {
+        filePath: skillPath,
+        field: "description",
+        rule: "description-max-length",
+        remediation: `Shorten the frontmatter description to <= ${SKILL_DESCRIPTION_MAX_LENGTH} characters so skill listings stay within cross-runtime context budgets.`,
+      },
+    );
+  }
+
+  const crossRuntime = validateFrontmatterMetadata(data, skillPath);
+
   return {
     filePath: skillPath,
     name,
@@ -528,6 +820,9 @@ function parseSkillMetadata(skillPath) {
     allowedTools: normalizeAllowedTools(data["allowed-tools"], skillPath),
     displayName: toDisplayName(name),
     shortDescription: trimSentence(description),
+    body: frontmatter.body,
+    bodyLineOffset: frontmatter.bodyLineOffset,
+    ...crossRuntime,
   };
 }
 
@@ -559,7 +854,7 @@ function normalizeScriptCommand(command) {
     };
   }
 
-  if (/^(?:echo|printf|cp|chmod|test|\[)\b/.test(candidate)) {
+  if (/^(?:echo|printf|cp|chmod|test|\[|if|elif)\b/.test(candidate)) {
     return null;
   }
 
@@ -859,10 +1154,16 @@ function formatError(error) {
     const lines = [
       `ERROR ${error.filePath ? displayPath(error.filePath) : "(unknown file)"}`,
     ];
+    if (error.rule) {
+      lines.push(`  rule: ${error.rule}`);
+    }
     if (error.field) {
       lines.push(`  field: ${error.field}`);
     }
     lines.push(`  validation: ${error.message}`);
+    if (error.remediation) {
+      lines.push(`  remediation: ${error.remediation}`);
+    }
     return lines.join("\n");
   }
 
@@ -883,7 +1184,344 @@ function exposedSkillName(skillPath, declaredName) {
   return dirName.endsWith(`:${declaredName}`) ? dirName : declaredName;
 }
 
-function validateSurface(rootPath, surface, seenSummaries) {
+function isScopedMirror(skillPath, declaredName) {
+  const dirName = path.basename(path.dirname(skillPath));
+  return dirName.endsWith(`:${declaredName}`);
+}
+
+function loadBuiltinCollisionRegistry(rootPath) {
+  const registryPath = path.join(
+    rootPath,
+    "core",
+    "settings",
+    "runtime-builtin-collisions.json",
+  );
+  if (!fileExists(registryPath)) {
+    return null;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(readFile(registryPath));
+  } catch (error) {
+    throw new ValidationError(`invalid JSON in collision registry: ${error.message}`, {
+      filePath: registryPath,
+      rule: "builtin-collision-registry",
+      remediation: "Fix JSON syntax in core/settings/runtime-builtin-collisions.json.",
+    });
+  }
+
+  if (!parsed || typeof parsed !== "object" || !parsed.runtimes || typeof parsed.runtimes !== "object") {
+    throw new ValidationError("collision registry must contain a runtimes object", {
+      filePath: registryPath,
+      field: "runtimes",
+      rule: "builtin-collision-registry",
+      remediation: "Define top-level runtimes mapping in core/settings/runtime-builtin-collisions.json.",
+    });
+  }
+
+  const commandToRuntimes = new Map();
+  for (const [runtime, cfg] of Object.entries(parsed.runtimes)) {
+    if (!cfg || !Array.isArray(cfg.commands)) {
+      throw new ValidationError(`collision registry runtime "${runtime}" must have a commands array`, {
+        filePath: registryPath,
+        field: `runtimes.${runtime}.commands`,
+        rule: "builtin-collision-registry",
+        remediation: `Provide a string array for runtimes.${runtime}.commands in core/settings/runtime-builtin-collisions.json.`,
+      });
+    }
+    for (const cmd of cfg.commands) {
+      if (typeof cmd !== "string" || cmd.trim() === "") {
+        continue;
+      }
+      if (!commandToRuntimes.has(cmd)) {
+        commandToRuntimes.set(cmd, []);
+      }
+      commandToRuntimes.get(cmd).push({ runtime, label: cfg.label || runtime });
+    }
+  }
+
+  return { registryPath, runtimes: parsed.runtimes, commandToRuntimes };
+}
+
+function validateCodexVarPathOperands(metadata) {
+  const lines = normalizeNewlines(metadata.body).split("\n");
+  let inShellFence = false;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = lines[index].trim();
+    if (!inShellFence && SHELL_FENCE_PATTERN.test(trimmed)) {
+      inShellFence = true;
+      continue;
+    }
+    if (inShellFence && trimmed.startsWith("```")) {
+      inShellFence = false;
+      continue;
+    }
+    if (!inShellFence || trimmed === "" || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    if (
+      CODEX_FS_COMMAND_PATTERN.test(trimmed) &&
+      CODEX_VAR_PATH_OPERAND_PATTERN.test(trimmed)
+    ) {
+      const lineNo = metadata.bodyLineOffset + index;
+      throw new ValidationError(
+        `literal bash block at line ${lineNo} uses blocked Codex $VAR/ path operand: ${trimmed}`,
+        {
+          filePath: metadata.filePath,
+          field: "body",
+          rule: "codex-blocked-var-path-operand",
+          remediation:
+            "Replace shell variable path operands ($VAR/...) with literal absolute or HQ-root-relative paths (Codex PreToolUse scope hooks cannot expand $VAR in path operands).",
+        },
+      );
+    }
+  }
+}
+
+function validateAntigravityOpaqueTools(metadata) {
+  const lines = normalizeNewlines(metadata.body).split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (ANTIGRAVITY_OPAQUE_TOOL_PROHIBITION_PATTERN.test(line)) {
+      continue;
+    }
+    for (const { tool, pattern } of ANTIGRAVITY_OPAQUE_TOOL_CALL_PATTERNS) {
+      if (pattern.test(line)) {
+        const lineNo = metadata.bodyLineOffset + index;
+        throw new ValidationError(
+          `line ${lineNo} instructs calling fail-closed Antigravity opaque tool "${tool}"`,
+          {
+            filePath: metadata.filePath,
+            field: "body",
+            rule: "antigravity-opaque-tool-instruction",
+            remediation: `Remove instructions to call "${tool}" in Antigravity (hq-hook fails closed on run_workflow, swarm, define_subagent, and manage_task(send_input)); use modelled tools such as run_command, invoke_subagent, schedule, or update_steps instead.`,
+          },
+        );
+      }
+    }
+  }
+}
+
+function validateCrossRuntimeFallbacks(metadata) {
+  const spec = CROSS_RUNTIME_FALLBACK_SPECS.get(metadata.name);
+  if (!spec) {
+    return;
+  }
+  const fullText = `${metadata.description}\n${metadata.compatibility || ""}\n${metadata.body}`;
+  for (const check of spec.checks) {
+    if (!check.pattern.test(fullText)) {
+      throw new ValidationError(
+        `skill "${metadata.name}" is missing required cross-runtime fallback: ${check.label}`,
+        {
+          filePath: metadata.filePath,
+          field: "body",
+          rule: "cross-runtime-fallback-required",
+          remediation: spec.remediation,
+        },
+      );
+    }
+  }
+}
+
+function validateSkillCrossRuntimeContracts(metadata, surface, collisionRegistry) {
+  const isUnscopedRootSkill =
+    surface.id === "root" && !isScopedMirror(metadata.filePath, metadata.name);
+  const enforceCoreMetadata = Boolean(collisionRegistry) && isUnscopedRootSkill;
+
+  if (enforceCoreMetadata) {
+    if (!metadata.compatibility) {
+      throw new ValidationError(
+        `shipped core skill "${metadata.name}" is missing frontmatter compatibility field`,
+        {
+          filePath: metadata.filePath,
+          field: "compatibility",
+          rule: "core-skill-metadata-required",
+          remediation: `Add a frontmatter compatibility string (<= ${COMPATIBILITY_MAX_LENGTH} chars) listing supported runtimes and prerequisites.`,
+        },
+      );
+    }
+    if (!metadata.hqRuntimes || metadata.hqRuntimes.length === 0) {
+      throw new ValidationError(
+        `shipped core skill "${metadata.name}" is missing frontmatter metadata.hq_runtimes`,
+        {
+          filePath: metadata.filePath,
+          field: "metadata.hq_runtimes",
+          rule: "core-skill-metadata-required",
+          remediation:
+            'Add metadata.hq_runtimes as a flat comma-separated string (e.g. "claude,codex,grok,antigravity" or "claude-desktop").',
+        },
+      );
+    }
+  }
+
+  // Built-in slash collision check (whenever collision registry is present).
+  if (collisionRegistry && isUnscopedRootSkill) {
+    const collisions = collisionRegistry.commandToRuntimes.get(metadata.name) || [];
+    const declared = new Set(metadata.hqCollisions || []);
+    for (const { runtime, label } of collisions) {
+      const expected = `${runtime}:${metadata.name}`;
+      if (!declared.has(expected)) {
+        throw new ValidationError(
+          `skill "${metadata.name}" collides with built-in /${metadata.name} in ${runtime} (${label}) without declaring "${expected}" in metadata.hq_collisions`,
+          {
+            filePath: metadata.filePath,
+            field: "metadata.hq_collisions",
+            rule: "builtin-slash-collision",
+            remediation: `Add "${expected}" to metadata.hq_collisions (comma-separated flat string) and document the fallback in compatibility.`,
+          },
+        );
+      }
+    }
+  }
+
+  // Claude-Desktop-only runtime guard check.
+  const isClaudeDesktopOnly =
+    Array.isArray(metadata.hqRuntimes) &&
+    metadata.hqRuntimes.length === 1 &&
+    metadata.hqRuntimes[0] === "claude-desktop";
+
+  if (isClaudeDesktopOnly || (enforceCoreMetadata && CLAUDE_DESKTOP_ONLY_SKILLS.has(metadata.name))) {
+    if (!isClaudeDesktopOnly) {
+      throw new ValidationError(
+        `Claude-Desktop-only skill "${metadata.name}" must set metadata.hq_runtimes to "claude-desktop"`,
+        {
+          filePath: metadata.filePath,
+          field: "metadata.hq_runtimes",
+          rule: "claude-desktop-runtime-guard",
+          remediation: 'Set metadata.hq_runtimes: "claude-desktop" in frontmatter.',
+        },
+      );
+    }
+    if (!metadata.body.includes(CLAUDE_DESKTOP_GUARD_HEADING)) {
+      throw new ValidationError(
+        `Claude-Desktop-only skill "${metadata.name}" is missing required "${CLAUDE_DESKTOP_GUARD_HEADING}" fail-fast section`,
+        {
+          filePath: metadata.filePath,
+          field: "body",
+          rule: "claude-desktop-runtime-guard",
+          remediation: `Add a "${CLAUDE_DESKTOP_GUARD_HEADING}" section near the top of SKILL.md instructing non-Claude-Desktop runtimes to stop immediately.`,
+        },
+      );
+    }
+  }
+
+  // Codex blocked $VAR/ path operand check for the 8 cleaned core skills.
+  if (isUnscopedRootSkill && CODEX_CLEANED_SKILLS.has(metadata.name)) {
+    validateCodexVarPathOperands(metadata);
+  }
+
+  // Antigravity opaque tool instruction check.
+  if (isUnscopedRootSkill && ANTIGRAVITY_OPAQUE_TOOL_CHECK_SKILLS.has(metadata.name)) {
+    validateAntigravityOpaqueTools(metadata);
+  }
+
+  // Cross-runtime fallback preservation check.
+  if (enforceCoreMetadata && CROSS_RUNTIME_FALLBACK_SPECS.has(metadata.name)) {
+    validateCrossRuntimeFallbacks(metadata);
+  }
+}
+
+function validateAntigravitySurface(rootPath, { required = false } = {}) {
+  const rulesPath = path.join(rootPath, ".agents", "rules", "hq.md");
+  const duplicateHooksPath = path.join(rootPath, ".agents", "hooks.json");
+  const coveragePath = path.join(rootPath, "core", "docs", "hq", "HARNESS-HOOK-COVERAGE.md");
+
+  if (!required && !fileExists(rulesPath) && !fileExists(duplicateHooksPath)) {
+    return false;
+  }
+
+  if (fileExists(duplicateHooksPath)) {
+    throw new ValidationError(
+      "workspace .agents/hooks.json must not exist (Antigravity registers HQ hooks once in ~/.gemini/config/hooks.json; a workspace file double-fires events)",
+      {
+        filePath: duplicateHooksPath,
+        field: "hooks.json",
+        rule: "antigravity-surface-contract",
+        remediation:
+          "Remove .agents/hooks.json; Antigravity hooks are registered on the single user surface ~/.gemini/config/hooks.json via `hq reindex`.",
+      },
+    );
+  }
+
+  if (!fileExists(rulesPath)) {
+    throw new ValidationError("missing Antigravity rules file .agents/rules/hq.md", {
+      filePath: rulesPath,
+      field: "rules",
+      rule: "antigravity-surface-contract",
+      remediation:
+        "Restore .agents/rules/hq.md with `trigger: always_on` frontmatter and hq-hook runtime guidance.",
+    });
+  }
+
+  const rulesSource = normalizeNewlines(readFile(rulesPath));
+  if (!/^---\n[\s\S]*?^trigger:\s*always_on\s*$[\s\S]*?\n---/m.test(rulesSource)) {
+    throw new ValidationError(
+      ".agents/rules/hq.md must declare `trigger: always_on` in YAML frontmatter (Antigravity skips rules without trigger frontmatter)",
+      {
+        filePath: rulesPath,
+        field: "trigger",
+        rule: "antigravity-surface-contract",
+        remediation: "Add `---\ntrigger: always_on\n---` frontmatter at the top of .agents/rules/hq.md.",
+      },
+    );
+  }
+  if (!rulesSource.includes("hq-hook") || !rulesSource.includes("~/.gemini/config/hooks.json")) {
+    throw new ValidationError(
+      ".agents/rules/hq.md must document native hq-hook enforcement and ~/.gemini/config/hooks.json registration",
+      {
+        filePath: rulesPath,
+        field: "body",
+        rule: "antigravity-surface-contract",
+        remediation:
+          "Document the native Rust hq-hook engine and ~/.gemini/config/hooks.json single-surface registration in .agents/rules/hq.md.",
+      },
+    );
+  }
+
+  if (!fileExists(coveragePath)) {
+    throw new ValidationError(
+      "missing core/docs/hq/HARNESS-HOOK-COVERAGE.md required for Antigravity surface contract",
+      {
+        filePath: coveragePath,
+        field: "HARNESS-HOOK-COVERAGE.md",
+        rule: "antigravity-surface-contract",
+        remediation:
+          "Restore core/docs/hq/HARNESS-HOOK-COVERAGE.md with a `## Google Antigravity` section documenting the 23 modelled tools and fail-closed opaque tools.",
+      },
+    );
+  }
+
+  const coverageSource = normalizeNewlines(readFile(coveragePath));
+  const requiredTokens = [
+    "## Google Antigravity",
+    "hq-hook",
+    "23 modelled tools",
+    "run_workflow",
+    "swarm",
+    "define_subagent",
+    "manage_task",
+  ];
+  for (const token of requiredTokens) {
+    if (!coverageSource.includes(token)) {
+      throw new ValidationError(
+        `core/docs/hq/HARNESS-HOOK-COVERAGE.md Antigravity section is missing required contract token "${token}"`,
+        {
+          filePath: coveragePath,
+          field: "Google Antigravity",
+          rule: "antigravity-surface-contract",
+          remediation: `Document "${token}" in the "## Google Antigravity" section of core/docs/hq/HARNESS-HOOK-COVERAGE.md.`,
+        },
+      );
+    }
+  }
+
+  return true;
+}
+
+function validateSurface(rootPath, surface, seenSummaries, collisionRegistry) {
   const names = new Map();
   let validatedCount = 0;
 
@@ -902,6 +1540,7 @@ function validateSurface(rootPath, surface, seenSummaries) {
     }
 
     names.set(exposedName, skillPath);
+    validateSkillCrossRuntimeContracts(metadata, surface, collisionRegistry);
     validateOpenAiYaml(path.dirname(skillPath), metadata);
     validatedCount += 1;
   }
@@ -970,6 +1609,7 @@ function collectExternalSkillSurface(skillDir) {
 }
 
 function validateRuntimeContracts(rootPath, { skillDir = null, pluginDir = null } = {}) {
+  const collisionRegistry = loadBuiltinCollisionRegistry(rootPath);
   const externalSurfaces = collectExternalSkillSurface(skillDir);
   const surfaces = [
     ...collectRootSurface(rootPath),
@@ -981,7 +1621,14 @@ function validateRuntimeContracts(rootPath, { skillDir = null, pluginDir = null 
   let total = 0;
 
   for (const surface of surfaces) {
-    total += validateSurface(rootPath, surface, summaries);
+    total += validateSurface(rootPath, surface, summaries, collisionRegistry);
+  }
+
+  const antigravityValidated = validateAntigravitySurface(rootPath, {
+    required: Boolean(collisionRegistry),
+  });
+  if (antigravityValidated) {
+    summaries.push("antigravity: .agents/rules/hq.md + HARNESS-HOOK-COVERAGE.md verified");
   }
 
   return { total, summaries };
@@ -1067,7 +1714,9 @@ function parseCli(argv) {
     command = args.shift();
   }
 
-  let rootPath = process.cwd();
+  let rootPath = process.env.HQ_AGENT_RUNTIME_ROOT
+    ? path.resolve(process.env.HQ_AGENT_RUNTIME_ROOT)
+    : process.cwd();
   let skillPath = null;
   let parserRoot = process.env[YAML_PARSER_ROOT_ENV]
     ? path.resolve(process.env[YAML_PARSER_ROOT_ENV])

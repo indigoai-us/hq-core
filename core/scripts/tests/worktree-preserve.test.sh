@@ -21,7 +21,7 @@ git -C "$T" config --global init.defaultBranch main
 ROOT="$T/hq root"
 mkdir -p "$ROOT/core/scripts/lib" "$ROOT/core/settings" "$ROOT/workspace/reports"
 cp "$REAL/core/scripts/worktree-preserve.sh" "$REAL/core/scripts/commit-secret-scan.sh" "$REAL/core/scripts/hq-fingerprint-hooks.sh" "$ROOT/core/scripts/"
-cp "$REAL/core/scripts/lib/hq-root-markers.sh" "$REAL/core/scripts/lib/git-hooks-dispatcher.sh" "$REAL/core/scripts/lib/hq-cli-floor.sh" "$REAL/core/scripts/lib/hq-cli-capability.sh" "$ROOT/core/scripts/lib/"
+cp "$REAL/core/scripts/lib/hq-root-markers.sh" "$REAL/core/scripts/lib/git-hooks-dispatcher.sh" "$REAL/core/scripts/lib/hq-cli-floor.sh" "$REAL/core/scripts/lib/hq-cli-capability.sh" "$REAL/core/scripts/lib/forwarder.sh" "$ROOT/core/scripts/lib/"
 cp "$REAL/core/settings/worktree-preserve-denylist.txt" "$REAL/core/settings/commit-secret-scan.yaml" "$ROOT/core/settings/"
 git -C "$ROOT" init -q # the fake HQ root is itself a repo, like the real one
 # Stub scanner: flags a GitHub-token shape in the staged diff. Never prints a value.
