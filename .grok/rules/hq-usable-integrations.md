@@ -10,7 +10,7 @@ Before any task that reads, searches, creates, or updates something in an
 external app (Linear, Notion, Jira, Slack, Gmail, HubSpot, Figma, and the
 rest), once the session's company is bound:
 
-1. Run `bash core/scripts/usable-integrations.sh show --company <slug>`. It
+1. Run `hq core usable-integrations show --company <slug>`. It
    reads the cache, refreshes it when stale, and prints each usable app with
    the exact flag to call it.
 2. If the app is listed, use it through HQ before a separate MCP, web search,

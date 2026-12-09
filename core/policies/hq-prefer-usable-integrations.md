@@ -29,7 +29,7 @@ caller under the gateway's access rule. Find them in this order:
    session is bound to a different company. The note names at most 30 apps;
    an app it does not name may still be usable, so check step 2 before
    choosing another route.
-2. `bash core/scripts/usable-integrations.sh show --company <slug>`, which
+2. `hq core usable-integrations show --company <slug>`, which
    reads the same cache and refreshes it live when it is stale. It prints the
    exact flag for each app.
 3. `hq integrations list --usable --company <slug>` for a live answer.

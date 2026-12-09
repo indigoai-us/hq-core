@@ -1,7 +1,7 @@
 ---
 name: resumework
 description: "Resume a specific handoff thread by id. For the latest handoff use /startwork."
-allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(find:*), Bash(jq:*), Bash(cat:*), Bash(core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core resume-thread-lock:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/resumework-resolve.sh:*), Bash(session_id="$(bash core/scripts/hq-session.sh:*), Bash(lock_json="$(hq core resume-thread-lock:*), Bash(if hq core resume-thread-lock:*), Bash(hq core handoff open-steps:*), Bash, AskUserQuestion
+allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(find:*), Bash(jq:*), Bash(cat:*), Bash(core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core resume-thread-lock:*), Bash(hq core handoff-sync-prefetch:*), Bash(hq core resumework-resolve:*), Bash(session_id="$(bash core/scripts/hq-session.sh:*), Bash(lock_json="$(hq core resume-thread-lock:*), Bash(if hq core resume-thread-lock:*), Bash(hq core handoff open-steps:*), Bash, AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -33,7 +33,7 @@ If the check fails, stop. Upgrade hq-cli to 5.345.263 or newer with `npm install
 
 Before resolving the thread, pull the session continuity pointer from the personal vault so a `/handoff` run on another machine is visible on this one. The workspace tree is otherwise machine-local; only `workspace/threads/handoff.json` plus the referenced thread file are carved into the personal vault (hq-cloud-sync `computeContinuityPointerPaths`). Without this pull, resuming on a second device sees stale state (or no thread file at all). The helper is fail-soft: missing-CLI, offline, logged-out, or lock-held hosts return within the timeout and leave the local pointer untouched. Its output is advisory, so continue even if it exits non-zero.
 
-The argument is a thread id, with or without the `.json` suffix, and may be a partial slug. `core/scripts/resumework-resolve.sh` resolves it and prints JSON with every candidate, newest first. It searches these places in order:
+The argument is a thread id, with or without the `.json` suffix, and may be a partial slug. `hq core resumework-resolve` resolves it and prints JSON with every candidate, newest first. It searches these places in order:
 
 1. `workspace/threads/` and `workspace/threads/archive/**`.
 2. The session's **bound company** sessions folder, `companies/{co}/workspace/sessions/`. This is where a handoff written on another device lands when it reaches this machine through the company vault rather than the personal continuity pointer.
@@ -57,7 +57,7 @@ if [ -z "$id" ]; then
 fi
 
 # Local threads, then the sessions folder of the bound company, then its vault.
-bash core/scripts/resumework-resolve.sh "$id" \
+hq core resumework-resolve "$id" \
   | jq -r '"company=\(.company // "none") vault_searched=\(.vault.searched) vault_error=\(.vault.error // "none")",
            (.matches[] | [.thread_id, .created_at, .session_id, .source, .branch, (.open_steps|tostring), (if .same_as_newer then "same-as-newer" else "" end), .title, .path] | map(. // "-") | join(" | "))'
 ```

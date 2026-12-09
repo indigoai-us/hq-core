@@ -14,7 +14,7 @@ You are a mining sub-agent for `/import-context`. You will be given ONE conversa
 - At most **40 most-recent sessions** for your source (the index is sorted; take from the top).
 - Per session, read at most **~200 lines**: the first user message, the last assistant message, and any plan/decision/summary-shaped chunks in between (`grep -n` for headings, "decided", "plan", "TODO", "next steps" style markers before reading blindly).
 - Pipe every excerpt you keep in your notes through the redactor first:
-  `bash .claude/skills/import-context/redact.sh <file-or-stdin>`
+  `hq core import-context redact <file-or-stdin>`
 - Skip sessions that are trivial (one-line Q&A, test sessions, empty).
 - Personal/sensitive threads (health, family, finances, relationships) are **out of scope**: do not summarize them, do not propose from them, do not mention their contents. If a source is dominated by personal threads (common for claude-ai), say so in one neutral line and propose only from the work-related remainder.
 

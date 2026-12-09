@@ -12,7 +12,6 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 CHECK="$REPO_ROOT/core/scripts/prd-interview-check.sh"
-FRONTIER="$REPO_ROOT/.claude/skills/grilling/frontier.sh"
 QSET="$REPO_ROOT/.claude/skills/_shared/questions/prd.md"
 POLICY="$REPO_ROOT/core/policies/prd-minimum-questions.md"
 FIX="$SCRIPT_DIR/fixtures/prd-minimum-questions"
@@ -26,7 +25,7 @@ expect_eq() {
 
 echo "prd-minimum-questions.test.sh"
 
-for f in "$CHECK" "$FRONTIER" "$QSET" "$POLICY"; do
+for f in "$CHECK" "$QSET" "$POLICY"; do
   [ -f "$f" ] || { echo "  FAIL: missing $f"; exit 1; }
 done
 
@@ -46,7 +45,7 @@ expect_eq "single tier exits 1" "$rc" "1"
 expect_eq "single tier warning" "$out" "WARN: 1/3 tiers covered (need 2)"
 
 # 4. The prd question set is valid and spans all three tiers.
-out=$(bash "$FRONTIER" count "$QSET"); rc=$?
+out=$(hq core grilling-frontier count "$QSET"); rc=$?
 expect_eq "question set validates" "$rc" "0"
 tiers=$(printf '%s' "$out" | python3 -c 'import json,sys; print(sum(1 for v in json.load(sys.stdin)["by_tier"].values() if v > 0))')
 expect_eq "question set spans 3 tiers" "$tiers" "3"
@@ -64,8 +63,8 @@ done
 ok "conditional questions depend on project_type"
 
 # 6. Brainstorm answers load as known: 5 recorded answers are skipped, not asked.
-full=$(bash "$FRONTIER" count "$QSET" | python3 -c 'import json,sys; print(json.load(sys.stdin)["asked"])')
-out=$(bash "$FRONTIER" count "$QSET" --known Q-1a,Q-1b,Q-2a,Q-3b,Q-5a)
+full=$(hq core grilling-frontier count "$QSET" | python3 -c 'import json,sys; print(json.load(sys.stdin)["asked"])')
+out=$(hq core grilling-frontier count "$QSET" --known Q-1a,Q-1b,Q-2a,Q-3b,Q-5a)
 known=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["skipped_known"])')
 asked=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["asked"])')
 expect_eq "5 brainstorm answers skipped_known" "$known" "5"

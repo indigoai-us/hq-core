@@ -65,7 +65,7 @@ install, a hand edit, a merge, or a hook added to
 says which file it came from. Restore shipped hook wiring first:
 
 ```bash
-bash core/scripts/restore-hook-settings.sh
+hq core restore-hook-settings
 ```
 
 If `.claude/settings.json` itself is missing, the targeted rescue below restores
@@ -74,7 +74,7 @@ empty hook arrays:
 
 ```bash
 hq rescue -y --paths .claude
-bash core/scripts/restore-hook-settings.sh
+hq core restore-hook-settings
 ```
 
 `.claude/settings.local.json` is machine-local: `core/core.yaml` excludes it
@@ -109,7 +109,7 @@ carries legacy bash hook entries, restore wiring in place. This does not replace
 `.claude` tree and keeps machine-local permissions and `env` overrides:
 
 ```bash
-bash core/scripts/restore-hook-settings.sh
+hq core restore-hook-settings
 bash core/scripts/check-hq-hooks.sh --root "$PWD"
 ```
 
@@ -118,7 +118,7 @@ and run the healer again (a rescue-only repair can empty the hook arrays):
 
 ```bash
 hq rescue -y --paths .claude
-bash core/scripts/restore-hook-settings.sh
+hq core restore-hook-settings
 bash core/scripts/check-hq-hooks.sh --root "$PWD"
 ```
 
@@ -191,7 +191,7 @@ If `bash core/scripts/check-hq-hooks.sh --help` itself is `Permission denied`,
 reset ACLs first (does not source other core files):
 
 ```bash
-bash core/scripts/repair-windows-core-acls.sh --root "$PWD"
+hq core repair-windows-core-acls --root "$PWD"
 ```
 
 Or from Command Prompt as the HQ owner:

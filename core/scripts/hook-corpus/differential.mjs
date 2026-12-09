@@ -10,9 +10,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const source = resolve(here, '../../..');
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 export const payloadHash = payload => createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-const helpers = ['.claude/hooks/master-hook.sh', '.claude/hooks/hook-gate.sh',
-  '.claude/hooks/hook-timeout-probe.sh', 'core/scripts/resolve-hq-root.sh',
-  'core/scripts/lib/hook-adapter-core.sh', 'core/scripts/lib/trigger-fact-text.awk'];
+const helpers = ['.claude/hooks/master-hook.sh', 'core/scripts/resolve-hq-root.sh',
+  'core/scripts/lib/trigger-fact-text.awk'];
 function safePath(root, path) {
   if (isAbsolute(path) || path.includes('\\') || path.split('/').includes('..')) throw new Error('unsafe fixture path');
   return join(root, path);

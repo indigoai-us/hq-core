@@ -1,7 +1,7 @@
 ---
 name: hq-heal
 description: Triage and repair HQ session errors such as hook crashes, sync conflicts, or MCP failures.
-allowed-tools: Read, Write, Edit, Bash, Bash(hq core git-pack-extension-check:*), Bash(bash core/scripts/git-icon-file-check.sh:*), Bash(bash core/scripts/hq-root-git-reinit.sh:*), Glob, Grep, AskUserQuestion
+allowed-tools: Read, Write, Edit, Bash, Bash(hq core git-pack-extension-check:*), Bash(hq core git-icon-file-check:*), Bash(hq core root-git-reinit:*), Glob, Grep, AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -245,13 +245,13 @@ These errors read like history loss, so the instinct is to reach for `git gc`, a
 **macOS `Icon\r` files inside `.git`.** If `ERR` mentions `Error building trees`, `invalid object`, `badRefName`, `bad sha1 file`, or `Icon\r`, run this probe before the pack check (report-only; it never deletes without `--fix`):
 
 ```bash
-bash core/scripts/git-icon-file-check.sh --root .
+hq core git-icon-file-check --root .
 ```
 
 Finder writes a file named `Icon` plus a carriage return into folders with a custom icon, and iCloud Desktop & Documents sync copies them into `.git/refs`, `.git/objects/xx` and `.git/logs`. The working-tree `.gitignore` does not reach inside `.git`. Git then reports `badRefName` and `bad sha1 file`, and when a loose object went missing at the same time every commit fails with `invalid object ... Error building trees`.
 
 - Exit 0 → no `Icon\r` files and no index entry is missing its object. Continue with the pack check that follows.
-- Exit 2 → show the user the reported files and missing objects and propose `--fix` as a numbered fix. On confirmation, run `bash core/scripts/git-icon-file-check.sh --root . --fix`. It deletes only files named exactly `Icon\r` under `.git`, runs `git fsck`, and restores a missing blob with `git hash-object -w` only when the working file hashes to exactly that id. It never writes an object from a file that differs. Exit 0 means `git fsck` is clean; exit 2 lists what is still broken. Do not run `git gc --prune` on what remains.
+- Exit 2 → show the user the reported files and missing objects and propose `--fix` as a numbered fix. On confirmation, run `hq core git-icon-file-check --root . --fix`. It deletes only files named exactly `Icon\r` under `.git`, runs `git fsck`, and restores a missing blob with `git hash-object -w` only when the working file hashes to exactly that id. It never writes an object from a file that differs. Exit 0 means `git fsck` is clean; exit 2 lists what is still broken. Do not run `git gc --prune` on what remains.
 - Never hand-roll `find .git -name 'Icon*' -delete`: that glob also matches real files such as `Icons`.
 - When the probe prints `warning: ... iCloud`, tell the user the files will come back until the HQ folder moves out of Desktop and Documents (for example to `~/hq`) or "Desktop & Documents Folders" is turned off in iCloud Drive settings.
 
@@ -276,9 +276,9 @@ Surface the `block-hq-root-git-mutation` rule (enforced natively by `hq-hook`). 
 If the HQ root's `.git` is missing, or the HQ root records nested company or project repos as gitlinks (mode `160000`), never hand-roll `git init && git add -A`: that records every nested repo as a gitlink with no `.gitmodules`. Use the helper instead:
 
 ```bash
-bash core/scripts/hq-root-git-reinit.sh --check    # report gitlinks (exit 2 when found)
-bash core/scripts/hq-root-git-reinit.sh --reinit   # .git is missing: init, exclude nested repos, commit
-bash core/scripts/hq-root-git-reinit.sh --repair   # gitlinks already recorded: index-only removal + exclude
+hq core root-git-reinit --check    # report gitlinks (exit 2 when found)
+hq core root-git-reinit --reinit   # .git is missing: init, exclude nested repos, commit
+hq core root-git-reinit --repair   # gitlinks already recorded: index-only removal + exclude
 ```
 
 Propose `--reinit` or `--repair` as a numbered fix and run it only after the user confirms. Nested repos are listed in `.git/info/exclude`; their files and history are not touched.
@@ -295,7 +295,7 @@ Run a minimal triage:
 Then ask the user three numbered follow-up questions via `AskUserQuestion`:
 1. When did the error first appear (this turn / earlier in session / right at session start)?
 2. Has anything in HQ changed recently (`/update-hq`, new hook, new policy)?
-3. Does the error reproduce in a fresh session (run `bash .claude/skills/hq-heal/hq-heal.sh --bare "<error>"` to test)?
+3. Does the error reproduce in a fresh session (run `hq core hq-heal --bare "<error>"` to test)?
 
 ### 4. Propose the fix
 
@@ -401,7 +401,7 @@ Bug:     {hq-bug URL or 'skipped (--no-bug)' or 'skipped (dry-run)' or 'skipped 
 
 If `--allow-core` was used and the `## Core divergence` section was written, append one extra line: *"Core divergence noted — `{N}` `core/` files touched. Upstream patch needed in hq-core."*
 
-If the proposed fix requires re-launching the session (e.g. autocompact, reindex), append: *"Re-launch suggestion: `bash .claude/skills/hq-heal/hq-heal.sh --resume`"* and stop.
+If the proposed fix requires re-launching the session (e.g. autocompact, reindex), append: *"Re-launch suggestion: `hq core hq-heal --resume`"* and stop.
 
 ## Rules
 
@@ -417,11 +417,11 @@ If the proposed fix requires re-launching the session (e.g. autocompact, reindex
 - This skill must remain runnable in `--bare` mode (no hooks, no MCPs) so it stays usable when hooks or MCPs are the failure mode being diagnosed
 - Companion to `/recover-session` (post-mortem on a dead JSONL) — `/hq-heal` is mid-session triage and may invoke `/recover-session` as its fix for the `autocompact` class
 - Promotion: this skill lives at `.claude/skills/hq-heal/` locally; to ship it to other HQs, stage it in the hq-core staging repo and publish via `/promote-hq-core` per the `staging-promotion-required` policy
-- The launcher `hq-heal.sh` is co-located with the skill (`.claude/skills/hq-heal/hq-heal.sh`) rather than placed under `core/scripts/`, because `core/` is hook-protected (`block-core-writes`) — promotion happens via the staging hop, not direct writes
+- The launcher `hq core hq-heal` ships in `hq-cli` rather than placed under `core/scripts/`, because `core/` is hook-protected (`block-core-writes`) — promotion happens via the staging hop, not direct writes
 
 ## Why this exists
 
-HQ users hit a recurring class of errors that look scary but are well-understood once classified — autocompact thrashing, hook crashes, sync conflicts, deny-list blocks, reindex aborts. Without a healer, the recovery path is for the user to switch terminals, paste the error into a fresh Claude session, and hope the new session figures out what to do. `/hq-heal` collapses that into one slash command with a known-good triage recipe per error class, and a companion launcher (`.claude/skills/hq-heal/hq-heal.sh`) for the case where the current session is too wedged to invoke the slash command at all.
+HQ users hit a recurring class of errors that look scary but are well-understood once classified — autocompact thrashing, hook crashes, sync conflicts, deny-list blocks, reindex aborts. Without a healer, the recovery path is for the user to switch terminals, paste the error into a fresh Claude session, and hope the new session figures out what to do. `/hq-heal` collapses that into one slash command with a known-good triage recipe per error class, and a companion launcher (`hq core hq-heal`) for the case where the current session is too wedged to invoke the slash command at all.
 
 ## See also
 

@@ -1,7 +1,7 @@
 ---
 name: startwork
 description: Resolve current HQ context and surface useful next work options.
-allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core resume-thread-lock:*), Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash, AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/startwork-context.sh:*)
+allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(core/scripts/hq-session.sh:*), Bash(hq:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core resume-thread-lock:*), Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash, AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(hq core handoff-sync-prefetch:*), Bash(hq core startwork-context:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -16,7 +16,7 @@ Lightweight session entry point. Resolves context fast, presents smart options, 
 One command does the whole company half of this skill:
 
 ```bash
-bash core/scripts/startwork-context.sh orient --company "{co}" --mode Company
+hq core startwork-context orient --company "{co}" --mode Company
 ```
 
 It does the Work Mesh trusted bind for this session (company and mode, with the company's hard-policy digest), checks that the bind landed, and prints the `<startwork-context>` block, including a Board line read from the work mesh cache, plus a `Last thread:` line that only names a thread of `{co}`. It needs the caller's own session id: the harness env, or `--session-id <id>` when the host does not export one. It never binds through `workspace/sessions/.current`. Exit 3 means `{co}` is not an exact manifest slug, and nothing was bound. Exit 4 means the bind did not land; stop and report it.
@@ -25,7 +25,7 @@ It does the Work Mesh trusted bind for this session (company and mode, with the 
 
 **B. No prefetch block, the first word looks like a company slug, and §1.0/§1.0b do not apply.** Run `orient` with that word as your first tool call, before §0.5. On exit 3, continue with the normal process below.
 
-After A or B, the trusted bind, §0.5, §1 resolution, §1.2, §2.4, Company Mode steps 1–3 and the handoff read are done. Do not run `resolve-company.sh`, `startwork-context.sh resolve` or `block`, `hq-session.sh set company_slug` or `set mode`, or `work-mesh-live-bind-trusted.sh`, and do not read `handoff.json` or the Board cache files. Then:
+After A or B, the trusted bind, §0.5, §1 resolution, §1.2, §2.4, Company Mode steps 1–3 and the handoff read are done. Do not run `resolve-company.sh`, `hq core startwork-context resolve` or `block`, `hq-session.sh set company_slug` or `set mode`, or `hq core work-mesh-bind-trusted`, and do not read `handoff.json` or the Board cache files. Then:
 
 1. No remaining args → go straight to §3 Present Options in Company mode. Show the block verbatim, its Board line included. Only run Company Mode step 4 when the block's Integrations line reads "not cached". Take the Worker route from the block's Workers line and skip the §2.5 policy counts; the digest already surfaced the company's hard rules.
 2. Remaining args → treat them as the focus inside `{co}`: a `{co}` project name continues in Project Mode from step 3, anything else is Task Mode starting at step 2. If they resolve to a project or repo owned by a different company, stop and ask which company the user means.
@@ -50,7 +50,7 @@ hq core work-mesh-bind-trusted \
 Omit `--task` when unknown. This writes `workspace/sessions/<sid>/meta.yaml`
 and reconciles with `observation.trustedContext` (no `--trusted` CLI flag).
 
-When a company is resolved, `startwork-context.sh orient` (fast path and
+When a company is resolved, `hq core startwork-context orient` (fast path and
 §1.2) runs this same bind for you. Do not run both.
 
 ## Process
@@ -106,7 +106,7 @@ Determine mode from the user's argument (first match wins):
 
 - **No arg / empty** — Entry-gate mode (ask before loading context — see "Entry-Gate Mode" below)
 - **Arg matches company slug** in `companies/manifest.yaml` — Company mode
-- **Arg is a company alias or a repo name** — run `bash core/scripts/startwork-context.sh resolve --arg "{arg}"`. `via: slug|alias` → Company mode for that company; `via: repo` → Company mode with the repo noted for git state. Exit 3 means no match: continue below. Never grep the manifest by hand to find out which company an argument belongs to.
+- **Arg is a company alias or a repo name** — run `hq core startwork-context resolve --arg "{arg}"`. `via: slug|alias` → Company mode for that company; `via: repo` → Company mode with the repo noted for git state. Exit 3 means no match: continue below. Never grep the manifest by hand to find out which company an argument belongs to.
 - **Arg matches a directory** in `personal/projects/` (not `_archive/`) or `companies/*/projects/` — Project mode
 - **Arg matches a directory** in `repos/private/` or `repos/public/` — Repo mode
 - **Partial match** — arg is a substring of any company slug, project dir, or repo name. 1 match: use that mode. 2-5 matches: present numbered list, wait for user to pick. >5: ask user to be more specific
@@ -123,7 +123,7 @@ bind call: it does the trusted bind, records the mode, and prints the
 capability block with the Board line and the last-thread line.
 
 ```bash
-bash core/scripts/startwork-context.sh orient --company "{co}" --mode "{Company|Project|Repo|Task|Resume}" [--project "{name}"]
+hq core startwork-context orient --company "{co}" --mode "{Company|Project|Repo|Task|Resume}" [--project "{name}"]
 ```
 
 Session metadata writes require the caller’s harness session identity. If the host does not supply it, pass the exact `--session-id` shown by the scope hook; never select a write target from `workspace/sessions/.current` or the most recent session.
@@ -197,17 +197,17 @@ keep that title and make no title call.
    - `in_progress` / `review` = already claimed; do not offer as free next work
    - `done` = done
    Summarize the company totals from the Board line.
-4. If the block's Integrations line reads "not cached", run `bash core/scripts/usable-integrations.sh show --company {co}` once. That is the only network call startwork may make, and it is skipped when the cache is fresh
+4. If the block's Integrations line reads "not cached", run `hq core usable-integrations show --company {co}` once. That is the only network call startwork may make, and it is skipped when the cache is fresh
 5. Git state only for a repo the user named (or the `via: repo` resolution in §1.1): `git -C {repo} branch --show-current` and `git -C {repo} log --oneline -3`
-6. For that same repo, run `bash core/scripts/startwork-context.sh edit-target --repo "{repo}"` and show its lines in the orientation block (see "Edit target" below).
+6. For that same repo, run `hq core startwork-context edit-target --repo "{repo}"` and show its lines in the orientation block (see "Edit target" below).
 #### Project Mode (arg = project name)
 
 Board status comes from the work mesh, never local prd.passes. If ground/check and the project-view cache both fail, then and only then use local prd for description — still not as live Board columns.
 
 1. Resolve the project dir (`personal/projects/{name}` or `companies/{co}/projects/{name}`); when the path is under `companies/{co}`, bind that company now. Read `prd.json` only for `name`, `description`, `branchName`, and acceptance text — not story status.
-2. Extract `metadata.repoPath` — identify company by matching against manifest repos if the project path did not identify it (`bash core/scripts/startwork-context.sh resolve --arg "{repo basename}"`). Bind the resolved company before continuing.
-2b. Once `{co}` is known, bind and render in one call: `bash core/scripts/startwork-context.sh orient --company "{co}" --mode Project --project "{name}"` (this is the §1.2 bind; do not run it twice). The block's last line carries the project goal and branch; the rest is the company context from Company Mode step 1. When the fast path already bound `{co}` and only the project is new, run `bash core/scripts/startwork-context.sh block --company "{co}" --project "{name}"` and record the project with §2.4.
-3. If repoPath exists: `git -C {repoPath} branch --show-current` and `git -C {repoPath} status --short`, then `bash core/scripts/startwork-context.sh edit-target --repo "{repoPath}"` for the orientation block's "Edit target" lines
+2. Extract `metadata.repoPath` — identify company by matching against manifest repos if the project path did not identify it (`hq core startwork-context resolve --arg "{repo basename}"`). Bind the resolved company before continuing.
+2b. Once `{co}` is known, bind and render in one call: `hq core startwork-context orient --company "{co}" --mode Project --project "{name}"` (this is the §1.2 bind; do not run it twice). The block's last line carries the project goal and branch; the rest is the company context from Company Mode step 1. When the fast path already bound `{co}` and only the project is new, run `hq core startwork-context block --company "{co}" --project "{name}"` and record the project with §2.4.
+3. If repoPath exists: `git -C {repoPath} branch --show-current` and `git -C {repoPath} status --short`, then `hq core startwork-context edit-target --repo "{repoPath}"` for the orientation block's "Edit target" lines
 4. If company `{co}` is resolved, load the live Board from cache / Desktop live read (presence is automatic via `hq daemon`). Prefer `~/.hq/work-mesh/cache/projects/{companyUid}/{projectId}.json` when present. Do not call deleted `hq mesh session ground|check|watch`.
    - `queued` = available next work
    - `in_progress` / `review` = already claimed; do not offer as free next work
@@ -222,7 +222,7 @@ Board status comes from the work mesh, never local prd.passes. If ground/check a
 #### Task Mode (arg = free-text task description)
 
 1. Resolve company/repo from cwd or recent handoff context (read `workspace/threads/handoff.json` if exists)
-   - If a company is found, immediately bind it with the §1.2 call, `bash core/scripts/startwork-context.sh orient --company "{co}" --mode Task`, before task classification or company-specific context reads.
+   - If a company is found, immediately bind it with the §1.2 call, `hq core startwork-context orient --company "{co}" --mode Task`, before task classification or company-specific context reads.
 2. Classify task using inline pattern table:
    - DB/migration/schema/prisma → `schema_change`
    - API/endpoint/route/webhook → `api_development`
@@ -240,7 +240,7 @@ Board status comes from the work mesh, never local prd.passes. If ground/check a
 1. Resolve full path: check `repos/private/{arg}` then `repos/public/{arg}`
 2. Owning company: scan `companies/manifest.yaml` for a company whose `repos:` list contains this path, then bind it before repository commands
 3. Git state: `git -C {repoPath} branch --show-current`, `git -C {repoPath} log --oneline -5`, `git -C {repoPath} status --short`
-3b. Edit target: `bash core/scripts/startwork-context.sh edit-target --repo "{repoPath}"`. Show its lines in the orientation block. Write and Edit are blocked under `repos/`, so do not create a branch in the main checkout; run the printed `worktree.sh` command before the first edit.
+3b. Edit target: `hq core startwork-context edit-target --repo "{repoPath}"`. Show its lines in the orientation block. Write and Edit are blocked under `repos/`, so do not create a branch in the main checkout; run the printed `worktree.sh` command before the first edit.
 4. Related projects:
    - Primary: `qmd search "{repo-name} prd.json" --json -n 10` via shell
    - Fallback: use Grep to find prd.json files referencing this repo
@@ -362,7 +362,7 @@ Output the numbered list and wait for user input. When an option starts another 
 
 - NEVER read INDEX.md, agents files, or company knowledge dirs during startup
 - NEVER run exploratory searches to orient — this skill replaces exploration with targeted reads
-- NEVER grep the manifest, list project directories, or read the worker registry by hand when `core/scripts/startwork-context.sh block` can answer; one script call replaces those reads
+- NEVER grep the manifest, list project directories, or read the worker registry by hand when `hq core startwork-context block` can answer; one script call replaces those reads
 - The capability block reads only the bound company. Never render it for a second company in the same session to compare; that is a tenant-isolation bug
 - A bounded single-action request (§1.0b table) routes to its owning skill and never triggers orientation loading, session-metadata writes, policy scans, worker routing, or background maintenance
 - NEVER spawn a background knowledge-pulse (or any maintenance agent) from startup. The pulse is spawned only by the planning skills (`/brainstorm`, `/prd`, `/deep-plan`) — interactive startup spawns zero agents

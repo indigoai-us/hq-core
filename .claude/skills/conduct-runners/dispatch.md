@@ -42,7 +42,7 @@ code. Report the switch in one line, for example
 `lanes refused (no_account_with_room, next reset <next_reset>); running as a subagent`.
 Still raise the signed-out owner cards from the refusal's `skipped[]`.
 
-`bash core/scripts/conduct-standing.sh route --kind <answer|status|lookup|small|ongoing>
+`hq core conduct-standing route --kind <answer|status|lookup|small|ongoing>
 [--worker <id> --company <slug>] [--outlives] [--engine <e>] [--runner <r>]`
 resolves the runner as above, applies these rules, and prints `inline`,
 `subagent`, `lane-reuse` (with the lane id), or `lane-open` (with
@@ -61,7 +61,7 @@ and takes every task in its area.
    task finishes, so later tasks find them ready.
 2. Open or reuse with one command, from the HQ root:
    ```bash
-   bash core/scripts/conduct-standing.sh send --worker <worker> \
+   hq core conduct-standing send --worker <worker> \
      --company <company> --brief-file <brief> [--project <p>] \
      [--story <s> | --no-story <reason>] -- <pin flags>
    ```
@@ -86,10 +86,10 @@ and takes every task in its area.
 5. Arm the watcher for the lane round as for any lane message or create
    (round id, `since`, `Monitor(hq runners watch <lane>)` or the Codex watcher).
 6. Close on `/conduct off`, `/handoff`, or when the owner says the area is
-   finished: `bash core/scripts/conduct-standing.sh close` turns keep-alive
+   finished: `hq core conduct-standing close` turns keep-alive
    off with `hq runners keep-alive <lane> --off` and interrupts each lane with
    `hq runners interrupt`, so the lane stays resumable for a later session.
-   `--dry-run` lists what it would close. Use `conduct-standing.sh forget
+   `--dry-run` lists what it would close. Use `hq core conduct-standing forget
    --lane <id>` to drop one lane from the record after closing it by hand.
 
 `hq runners doctor` and `hq runners keep-alive-audit` report keep-alive lanes
@@ -402,7 +402,7 @@ round on a reused lane. Claude parents keep the `Monitor(hq runners watch ...)`
 path.
 
 `--workers <roles>` opens one standing lane for each requested role with
-`conduct-standing.sh send --worker <profile>`, using the role mapping in
+`hq core conduct-standing send --worker <profile>`, using the role mapping in
 Step 2 of the shared core. Pin provider,
 model, effort, and account once per session and pass those pins to each
 `hq runners create`. With no account pin, pass `--account auto` to each one. Build each brief from the matching role template. The role
@@ -426,7 +426,7 @@ Add these rows to the Step 7 rows from the shared core. List lanes launched
 by this session with `hq runners list --json --senior session:<this session>`.
 For each active row include the lane id, worker, state, `last_line`, PR,
 pending inbox count, elapsed time, and exit status when present. Mark
-standing lanes from `conduct-standing.sh list` with a `standing` chip; an idle
+standing lanes from `hq core conduct-standing list` with a `standing` chip; an idle
 standing lane waiting for work still gets a row. Use a named reviewing lane
 for `review` state.
 

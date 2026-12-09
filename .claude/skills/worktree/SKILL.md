@@ -31,11 +31,11 @@ Also invoke implicitly when the user requests a multi-file change in a repo wher
 4. **Slug** the worktree name (kebab-case, short). Caller passes `--name`. The new branch defaults to `wt/{name}` (override with `--branch`).
 5. **Create** the worktree:
    ```
-   bash {HQ_ROOT}/core/scripts/worktree-backend.sh add --repo {source} --path {HQ_ROOT}/workspace/worktrees/{repo}/{name} --new-branch {branch} --base origin/{default} --no-track
+   hq core worktree-backend add --repo {source} --path {HQ_ROOT}/workspace/worktrees/{repo}/{name} --new-branch {branch} --base origin/{default} --no-track
    ```
    `--no-track` keeps the base branch from becoming the new branch's upstream (so a plain `git push` targets the feature branch, not the base).
 
-   The script creates it through `core/scripts/worktree-backend.sh`, which reads the worktree backend setting. The default (`git`) runs exactly the command above. With `worktrees.backend: cow` (or `twig`) set in `personal/settings/worktrees.yaml` (or `core/settings/worktrees.yaml`, or `HQ_WORKTREE_BACKEND=cow`), it uses `hq-hook worktree new`, HQ's copy-on-write worktree command, which clones the checkout on macOS APFS and Linux Btrfs/XFS and lets Git write the rest. When the installed hq-hook has no `worktree` command it tries `git twig new`, then plain git, without failing. Copy-on-write worktrees hold tracked files only, so dependencies (`node_modules`, `target/`) still need an install. Run `bash core/scripts/worktree-backend.sh backend` to see which backend is in effect. Removal is the same for both: `git worktree remove`. Details: `core/docs/hq/worktree-backend.md`.
+   The script creates it through `hq core worktree-backend`, which reads the worktree backend setting. The default (`git`) runs exactly the command above. With `worktrees.backend: cow` (or `twig`) set in `personal/settings/worktrees.yaml` (or `core/settings/worktrees.yaml`, or `HQ_WORKTREE_BACKEND=cow`), it uses `hq-hook worktree new`, HQ's copy-on-write worktree command, which clones the checkout on macOS APFS and Linux Btrfs/XFS and lets Git write the rest. When the installed hq-hook has no `worktree` command it tries `git twig new`, then plain git, without failing. Copy-on-write worktrees hold tracked files only, so dependencies (`node_modules`, `target/`) still need an install. Run `hq core worktree-backend backend` to see which backend is in effect. Removal is the same for both: `git worktree remove`. Details: `core/docs/hq/worktree-backend.md`.
 6. **Print** the absolute worktree path. All subsequent edits, builds, tests run inside that path.
 
 ## Procedure

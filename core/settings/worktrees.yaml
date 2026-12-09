@@ -17,8 +17,8 @@
 # To opt in without editing core, create personal/settings/worktrees.yaml with
 # the same shape (it wins over this file), or set HQ_WORKTREE_BACKEND=cow for
 # one shell. Check what is in effect with:
-#   bash core/scripts/worktree-backend.sh backend
+#   hq core worktree-backend backend
 #
-# Read by core/scripts/worktree-backend.sh. Docs: core/docs/hq/worktree-backend.md
+# Read by hq core worktree-backend. Docs: core/docs/hq/worktree-backend.md
 worktrees:
   backend: git

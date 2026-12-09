@@ -1,7 +1,7 @@
 ---
 name: free-disk-space
 description: "Reclaim disk from stale worktrees, build dirs, allowlisted caches, unreachable HQ git objects, and disabled sync mirrors. Dry-run unless --apply; preserves full clones, .env, and unpushed work."
-allowed-tools: Bash(bash core/scripts/free-disk-space.sh:*), AskUserQuestion
+allowed-tools: Bash(hq core free-disk-space:*), AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -11,14 +11,14 @@ metadata:
 # /free-disk-space
 
 Reclaim disk space on the user's machine. All work goes through
-`core/scripts/free-disk-space.sh`. Run long modes with `run_in_background: true`;
+`hq core free-disk-space`. Run long modes with `run_in_background: true`;
 `du` over worktrees can take minutes.
 
 **User's input:** $ARGUMENTS
 
 ## Steps
 
-1. **Scan.** Run `bash core/scripts/free-disk-space.sh scan`. Report free space and
+1. **Scan.** Run `hq core free-disk-space scan`. Report free space and
    the largest areas in a plain table: what it is, size, whether it is safe to clear.
    If worktrees are large, also run `worktrees-status` to show which projects they
    belong to. A `partial` row timed out; its size is a lower bound, shown as `>=`.
@@ -95,14 +95,14 @@ Reclaim disk space on the user's machine. All work goes through
    `pack-hq-history`.
 
 3. **Dry run first.** Run the chosen mode without `--apply`
-   (`bash core/scripts/free-disk-space.sh <mode>`). It prints `would-remove` and
+   (`hq core free-disk-space <mode>`). It prints `would-remove` and
    `kept ... reason=...` lines and deletes nothing. Show that list to the user.
 
 4. **Ask before apply.** Use AskUserQuestion to confirm the dry-run list. Only
    after an explicit yes, re-run the same mode with `--apply`
-   (`bash core/scripts/free-disk-space.sh --apply <mode>`). For
+   (`hq core free-disk-space --apply <mode>`). For
    `prune-hq-history`, `pack-hq-history` and `trash-disabled-mirror`, also pass `--yes`
-   (`bash core/scripts/free-disk-space.sh --apply --yes <mode>`). Without `--yes`
+   (`hq core free-disk-space --apply --yes <mode>`). Without `--yes`
    those modes refuse and change nothing. Pass `--yes` only after the user says
    yes to that dry run in this conversation.
 

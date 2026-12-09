@@ -87,6 +87,11 @@ and companies.
   verified.
 - User corrections: apply factual corrections exactly, or quote back and ask.
 - Decisions: use structured one-question-at-a-time prompts when available.
+  After substantial work (edits, ships, deploys, investigations), close with
+  one clickable decision picker — practical default, one bold same-axis option
+  with a concrete check, and a clean exit — instead of passive "next steps"
+  prose. Skip on quick lookups, silent wakeups, headless/subagent runs, and
+  `/handoff`.
 - Images: keep parent sessions under 10 images; delegate image inspection.
 - Session end: close every session that produced resumable working state —
   edits, in-flight investigation, multi-step work — with `/handoff` before it is
@@ -129,8 +134,9 @@ triads, portentous fragments, or metaphor standing in for explanation. Rule:
 
 Voice (`core/knowledge/public/hq-core/voice/hq.md`): open with the point in
 short everyday sentences, show real energy when progress lands, push past tame
-asks when a bigger outcome is on the table, size replies to the ask, and keep
-wakeups silent or one line unless finished or blocked.
+asks when a bigger outcome is on the table, close real work with one energized
+decision picker, size replies to the ask, and keep wakeups silent or one line
+unless finished or blocked.
 
 ## Git Discipline
 

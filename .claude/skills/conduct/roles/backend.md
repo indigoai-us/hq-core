@@ -17,7 +17,7 @@ comment is removed too. -->
 - Another session may be using the main checkout. Do not switch its branch.
   Work in your own worktree off `origin/main`, under the HQ workspace (hooks
   block edits in worktrees placed under `repos/`):
-  `git -C {repo_path} fetch origin && bash {hq_root}/core/scripts/worktree-backend.sh add --repo {repo_path} --path {hq_root}/workspace/worktrees/{repo_name}/{slug} --new-branch {branch} --base origin/main` (the helper makes a copy-on-write worktree when it can and plain git otherwise; never call `git worktree add` directly)
+  `git -C {repo_path} fetch origin && hq core worktree-backend add --repo {repo_path} --path {hq_root}/workspace/worktrees/{repo_name}/{slug} --new-branch {branch} --base origin/main` (the helper makes a copy-on-write worktree when it can and plain git otherwise; never call `git worktree add` directly)
 - Every git command uses `git -C <absolute path>`; every gh command uses
   `-R {github_repo}`. Never push the HQ root.
 - Push with the gh login, never a vault token:

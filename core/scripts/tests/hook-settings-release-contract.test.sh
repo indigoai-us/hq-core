@@ -153,7 +153,7 @@ grep -Fq 'check-hq-hooks.sh --root' "$UPDATE_SKILL" \
   || fail "/update-hq does not run the hook-health postcheck"
 grep -Fq 'Bash(bash core/scripts/check-hq-hooks.sh:*)' "$UPDATE_SKILL" \
   || fail "/update-hq does not grant its checker command a narrow Bash permission"
-grep -Fq 'restore-hook-settings.sh' "$UPDATE_SKILL" \
+grep -Fq 'hq core restore-hook-settings' "$UPDATE_SKILL" \
   || fail "/update-hq does not restore hook wiring after rescue"
 grep -Fq 'bash core/scripts/remove-stray-gate-hooks.sh {hq-root}' "$UPDATE_SKILL" \
   || fail "/update-hq does not remove direct registry-hook duplicates after restoring settings"
@@ -165,7 +165,7 @@ grep -Fq 'bash core/scripts/remove-retired-core-hooks.sh {hq-root}' "$UPDATE_SKI
   || fail "/update-hq does not remove retired core hooks that rescue leaves on disk"
 grep -Fq 'Bash(bash core/scripts/remove-retired-core-hooks.sh:*)' "$UPDATE_SKILL" \
   || fail "/update-hq does not grant retired-hook cleanup a narrow Bash permission"
-grep -Fq 'Bash(bash core/scripts/restore-hook-settings.sh:*)' "$UPDATE_SKILL" \
+grep -Fq 'Bash(hq core restore-hook-settings:*)' "$UPDATE_SKILL" \
   || fail "/update-hq does not grant its restore command a narrow Bash permission"
 grep -Fq 'hq rescue -y' "$UPDATE_SKILL" \
   || fail "/update-hq has no rescue repair command"
@@ -185,7 +185,7 @@ for event in SessionStart UserPromptSubmit PreToolUse PostToolUse; do
   grep -Fq "\`$event\`" "$DOC" \
     || fail "documentation does not name non-dispatched app/SDK event: $event"
 done
-grep -Fq 'restore-hook-settings.sh' "$DOC" \
+grep -Fq 'hq core restore-hook-settings' "$DOC" \
   || fail "documentation does not name the hook-settings healer"
 pass "documentation is shipped, discoverable, and explains the runtime-off warning"
 

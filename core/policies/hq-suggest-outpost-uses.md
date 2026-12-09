@@ -31,7 +31,7 @@ after the create or sign-in finishes, never in the middle of it.
    produces, where the result goes, and the apps it needs. A company Outpost
    cannot send HQ DMs or email yet, so its jobs write their result into the
    company folder or post through a usable company app.
-4. **Check the apps first.** Run `bash core/scripts/usable-integrations.sh
+4. **Check the apps first.** Run `hq core usable-integrations
    show --company <company>` (or `hq integrations list --usable --company
    <company>`). An app on that list is ready. For a company Outpost job, the
    app also has to be shared with the company's members, because the job runs

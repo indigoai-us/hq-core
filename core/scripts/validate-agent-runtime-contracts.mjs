@@ -163,14 +163,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
     "Work Mesh writes are best-effort cloud updates and remain approval-gated.",
   ],
   [
-    ".claude/skills/import-context/SKILL.md::bash .claude/skills/import-context/scan.sh",
-    "Import scanning traverses user-selected external Claude data.",
-  ],
-  [
-    ".claude/skills/import-context/SKILL.md::bash .claude/skills/import-context/redact.sh",
-    "Import redaction handles user-selected external Claude data.",
-  ],
-  [
     ".claude/skills/journal/SKILL.md::core/scripts/session-journal.sh",
     "Session journal writes target runtime-selected company and project state.",
   ],
@@ -181,10 +173,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
   [
     ".claude/skills/plan/SKILL.md::hq mesh",
     "Work Mesh writes are best-effort cloud updates and remain approval-gated.",
-  ],
-  [
-    ".claude/skills/project-summary/SKILL.md::bash .claude/skills/project-summary/scripts/deploy-summary.sh",
-    "Summary deployment is an external publish action with its own approval boundary.",
   ],
   [
     ".claude/skills/resumework/SKILL.md::bash core/scripts/hq-session.sh",
@@ -211,10 +199,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
     "Sourcing a shared library changes the current shell and remains approval-gated.",
   ],
   [
-    ".claude/skills/deploy/SKILL.md::path:.claude/skills/deploy/scripts/comments-watch.sh",
-    "The watcher is launched through hq monitor start with a runtime-built description, which cannot use a path-only literal prefix.",
-  ],
-  [
     ".claude/skills/deploy/SKILL.md::path:.claude/skills/deploy/scripts/og-inject.sh",
     "The command is embedded in assignment syntax, which cannot use a path-only literal prefix.",
   ],
@@ -237,14 +221,6 @@ const INTENTIONALLY_APPROVAL_GATED_COMMANDS = new Map([
   [
     ".claude/skills/outpost-host/SKILL.md::path:.claude/skills/outpost-host/host-app.sh",
     "The braced ${CLAUDE_PROJECT_DIR} fallback path cannot use a single fixed literal prefix; outpost-host also declares concrete Bash allow entries for host-app.sh.",
-  ],
-  [
-    ".claude/skills/review/SKILL.md::path:core/scripts/review-checkout.sh",
-    "The command uses an operator-substituted <hq-root> placeholder path and cannot use a path-only literal prefix.",
-  ],
-  [
-    ".claude/skills/review/SKILL.md::path:core/scripts/commit-secret-scan.sh",
-    "The command uses an operator-substituted <hq-root> placeholder path and cannot use a path-only literal prefix.",
   ],
 ]);
 

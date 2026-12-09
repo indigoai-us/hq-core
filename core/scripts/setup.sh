@@ -169,11 +169,11 @@ fi
 # it is the post-install signal when Desktop/SDK did not load project hooks at
 # all. Do not abort setup here; report the repair while allowing the remaining
 # bootstrap steps to finish.
-bash "$REPO_ROOT/core/scripts/restore-hook-settings.sh" "$REPO_ROOT" >/dev/null || true
+if command -v hq >/dev/null 2>&1; then hq core restore-hook-settings "$REPO_ROOT" >/dev/null || true; fi
 if bash "$REPO_ROOT/core/scripts/check-hq-hooks.sh" --root "$REPO_ROOT"; then
   ok "HQ project hook settings verified"
 else
-  fail "HQ project hooks need repair — run: bash core/scripts/restore-hook-settings.sh"
+  fail "HQ project hooks need repair — run: hq core restore-hook-settings"
 fi
 
 # ── 4. Create personal scaffold ─────────────────────────────────────────────

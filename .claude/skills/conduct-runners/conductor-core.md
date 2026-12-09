@@ -33,7 +33,7 @@ task to the first row that fits.
 | Background subagent | A small, bounded task with no matching worker; registered with `hq runners create --runner subagent` so `hq runners list` is the one view |
 | Conduct child session | An area that needs its own session; it joins over the conduct link and reports in the same shape as in default mode |
 
-`bash core/scripts/conduct-standing.sh route --kind <answer|status|lookup|small|ongoing>`
+`hq core conduct-standing route --kind <answer|status|lookup|small|ongoing>`
 applies the table for the `runner` setting, including reuse of a standing
 lane already open for the same worker and company. When unsure between
 inline and a subagent, use a subagent.

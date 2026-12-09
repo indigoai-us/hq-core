@@ -153,19 +153,19 @@ companies add more. The list below is the common set, not a full inventory.
 **HQ services:** `/hq-sync`, `/hq-files`, `/hq-share`, `/hq-secrets`, `/hq-integrations`, `/dm`
 **Ship:** `/pr` (pull request operations), `/deploy` (publish an artifact; there is no `hq deploy` command)
 
-## Script: `hq-storage.sh` (autosave history size, big files, prune)
+## Command: `hq core storage` (autosave history size, big files, prune)
 
 Autosave commits every edit into the HQ root repo and nothing prunes it.
-`core/scripts/hq-storage.sh` reports the size, replaces big files in history
+`hq core storage` reports the size, replaces big files in history
 with cloud pointers, and squashes old history. Moving big files to the cloud
 is the main way to free space; the date cutoff (`prune`) is secondary.
 
-- `bash core/scripts/hq-storage.sh large --json [--min-bytes N]` — blobs above
+- `hq core storage large --json [--min-bytes N]` — blobs above
   the threshold (default 50 MiB, env `HQ_OFFLOAD_MIN_BYTES`) anywhere in
   history, with `bytes`, `disk_bytes`, `paths`, `last_seen_at`, `in_head`; and
   current files above it with `mtime` and `idle_days`. `*.hqcloud`
   placeholders are not listed.
-- `bash core/scripts/hq-storage.sh strip-large --manifest m.json --yes` —
+- `hq core storage strip-large --manifest m.json --yes` —
   manifest `{"blobs":[{"sha","pointer_text"}]}`, written by `hq storage
   offload` only after it verified each upload. Replaces each listed blob in
   every commit with its pointer text (one `git fast-export | filter |
@@ -184,7 +184,7 @@ is the main way to free space; the date cutoff (`prune`) is secondary.
 - Recovery point (strip-large and prune): before any ref moves, every ref is
   copied under `refs/hq-storage/backup/<epoch>-<pid>/`. The old history stays
   on disk until a later run after the grace period
-  (`HQ_STORAGE_BACKUP_GRACE_HOURS`, default 24) or `hq-storage.sh
+  (`HQ_STORAGE_BACKUP_GRACE_HOURS`, default 24) or `hq core storage
   drop-backups` deletes the backup; output has `backup_ref` and
   `reclaim_after` (ISO date). `--no-backup` frees the space at once with no
   undo. `drop-backups --expired` drops only backups past the grace period.
@@ -194,7 +194,7 @@ is the main way to free space; the date cutoff (`prune`) is secondary.
   in `workspace/logs/hq-autocommit.log`. `*.hqcloud` placeholders are always
   committed.
 
-- `bash core/scripts/hq-storage.sh report --json` — git dir size, tracked file
+- `hq core storage report --json` — git dir size, tracked file
   size, commit count, and five age tranches (7d, 30d, 90d, 365d, older) with
   commit counts and an estimate of reclaimable bytes. The estimate uses the same
   keep-set as prune: blobs that another branch, a tag or the stash still reaches
@@ -203,14 +203,14 @@ is the main way to free space; the date cutoff (`prune`) is secondary.
   `git_dir_bytes` comes from `git count-objects -v`. The history part is cached
   for 10 minutes (`HQ_STORAGE_CACHE_TTL`) under `workspace/.storage-cache/`;
   `--no-cache` skips it.
-- `bash core/scripts/hq-storage.sh prune --before YYYY-MM-DD --dry-run` — JSON
+- `hq core storage prune --before YYYY-MM-DD --dry-run` — JSON
   with `would_remove_commits`, `est_bytes`, `flattened_merges`, `retained_refs`,
   `holding_refs`, `holding_refs_count`, `refs_to_remove`, and
   `refs_to_remove_sample` (up to 5 names). `est_bytes`
   counts only objects that nothing kept (branches, tags, stash) still reaches.
   `report --json` also has `extra_refs`, the count of refs prune would delete
   or move.
-- `bash core/scripts/hq-storage.sh prune --before YYYY-MM-DD --yes` — squashes
+- `hq core storage prune --before YYYY-MM-DD --yes` — squashes
   every commit before the cutoff into one root commit, replays newer commits
   byte-for-byte (merges are flattened to their first parent, same tree), moves
   the branch, then expires reflogs except `refs/stash` (every stash entry is
@@ -247,7 +247,7 @@ Commits and PRs made from an HQ session carry `HQ-Fingerprint: hqfp1:<company>:<
 |---------|-----|
 | `hq fingerprint <value> [--json]` | Resolve a fingerprint (local records, then the HQ registry). Exit 0 found, 1 no record, 2 not an HQ fingerprint |
 | `hq fingerprint self [--json] [--offline] [--no-register]` | Print this session's fingerprint; registers it once per session unless `--no-register`. Always exits 0 |
-| `bash core/scripts/hq-fingerprint-hooks.sh status\|enable [--replace]\|disable [--dry-run]` | Commit trailer hook. `disable` writes `enabled: false` to `personal/settings/fingerprint.yaml`. Exit 0 ok, 2 usage or setup error |
+| `hq core fingerprint-hooks status\|enable [--replace]\|disable [--dry-run]` | Commit trailer hook. `disable` writes `enabled: false` to `personal/settings/fingerprint.yaml`. Exit 0 ok, 2 usage or setup error |
 | `bash core/scripts/hq-pr-create.sh [gh pr create args...]` | `gh pr create` with the fingerprint footer |
 
 ## CLI: `hq files` (vault sharing)

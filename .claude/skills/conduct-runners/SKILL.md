@@ -1,7 +1,7 @@
 ---
 name: conduct-runners
 description: "Advanced mode of /conduct: detached hq runners CLI processes with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner."
-allowed-tools: Agent, SendMessage, Bash, Bash(hq runners:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(bash core/scripts/conduct-standing.sh:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Agent, SendMessage, Bash, Bash(hq runners:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(hq core conduct-standing:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "[--workers <roles>] [--engine e] [--model m] [--effort f] | [engine] [task description] | adopt [session] | tell <child> <message> | status | off"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -47,21 +47,21 @@ With no pin, first run `bash core/scripts/hq-session.sh set conduct_runner runne
 - A lane create that comes back with `no_account_with_room` or another
   admission or capacity refusal falls back to a subagent with the same brief.
 
-`bash core/scripts/conduct-standing.sh route --kind <answer|status|lookup|small|ongoing>
+`hq core conduct-standing route --kind <answer|status|lookup|small|ongoing>
 [--worker <id> --company <slug>]` applies these rules and names the standing
-lane to reuse. `conduct-standing.sh send` opens or reuses the lane. See
+lane to reuse. `hq core conduct-standing send` opens or reuses the lane. See
 "Runner rules" and "Standing worker lanes" in `dispatch.md`.
 
 ## Step 1: Parse the argument
 
 - `off` → close the standing lanes with
-  `bash core/scripts/conduct-standing.sh close` (keep-alive off, then
+  `hq core conduct-standing close` (keep-alive off, then
   interrupt, so a later create resumes the worker's thread), stop each other
   lane this session launched after confirmation, clear the session engine
   and `conduct_runner` pins, and close an open session link with
   `hq runners link close --link <link-id> --session-id <session-id>`.
 - `status` → report this session's lanes from `hq runners list --json`, its
-  standing lanes from `conduct-standing.sh list`, and its running subagents;
+  standing lanes from `hq core conduct-standing list`, and its running subagents;
   do not launch work.
 - `--runner subagent` → `bash core/scripts/hq-session.sh set conduct_runner
   subagent`, then read `.claude/skills/conduct/SKILL.md` (default mode).
@@ -74,7 +74,7 @@ lane to reuse. `conduct-standing.sh send` opens or reuses the lane. See
 - `--workers {roles}` with optional `--engine`, `--model`, `--effort` → pin
   the selected provider/model/effort once for this session using
   `bash core/scripts/lanes-workers.sh setup --runner runner`, then open one
-  standing lane per role with `conduct-standing.sh send` before the first
+  standing lane per role with `hq core conduct-standing send` before the first
   task. The role templates are the ones `/conduct` uses, in
   `.claude/skills/conduct/roles/`. The remaining words are the task.
 - An explicit `--engine`, `--model`, or `--effort` applies to this session and
@@ -121,7 +121,7 @@ status, or `/conduct-runners off`.
 - Every lane is created with `--company <slug>`. Resolve the company first;
   a task with no company stays with the owner until one is named.
 - Before `/handoff` or the session ending, run
-  `bash core/scripts/conduct-standing.sh close` and say which lanes closed.
+  `hq core conduct-standing close` and say which lanes closed.
 - `hq runners create` owns lane admission and capacity. On a capacity refusal,
   run the same brief as a subagent instead of queuing it; do not pick a lane
   account by hand or rebuild a pool around the refusal.
@@ -149,6 +149,6 @@ status, or `/conduct-runners off`.
 
 - `conductor-core.md` (always-on block for `runner`) and `lane-rows.html` here
 - `.claude/skills/conduct/SKILL.md` — default mode (subagents and child sessions)
-- `core/scripts/conduct-standing.sh` and `core/scripts/lanes-workers.sh`
+- `hq core conduct-standing` and `core/scripts/lanes-workers.sh`
 - `.claude/skills/conduct/roles/` — role templates for `--workers`
 - `.claude/skills/_shared/lane-dispatch-protocol.md` — shared lane mapping

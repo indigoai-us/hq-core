@@ -149,17 +149,6 @@ entries:
       lines and exit codes match the former script. Without --root it sweeps
       $HQ_ROOT when that is exported, else the tree the script sits in; the
       former script always used its own tree. Pass --root to pick one.
-  - path: core/scripts/startwork-context.sh
-    command: work-mesh-bind-trusted
-    kind: hybrid
-    root: live
-    interpreter: bash
-    min_cli: 5.310.0
-    state: forwarded
-    path_operands: none
-    note: |
-      US-043: orient runs the trusted bind through hq core and reports a failed
-      bind (including a missing hq) as exit 4.
   - path: core/scripts/refresh-vault-access-session-start.sh
     command: refresh-vault-access
     kind: hybrid
@@ -171,16 +160,6 @@ entries:
     note: |
       US-043: the detached SessionStart refresh checks the floor, then runs
       hq core refresh-vault-access; a missing or older hq fails in the child.
-  - path: core/scripts/garden-policy-pass.sh
-    command: policy retire
-    kind: hybrid
-    root: live
-    interpreter: bash
-    min_cli: 5.341.3
-    state: forwarded
-    path_operands: none
-    note: |
-      US-043: each retirement checks the floor, then runs hq core policy retire.
   - path: core/scripts/lint-policy-triggers.sh
     command: eval-trigger
     kind: hybrid

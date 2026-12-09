@@ -2,7 +2,7 @@
 name: grilling
 description: "Shared interview engine for /brainstorm, /prd, and /grill-me. Asks only open frontier questions, looks up facts first, and returns question count. Engine only; not invoked directly."
 user-invocable: false
-allowed-tools: Read, Grep, Glob, AskUserQuestion, Task, Bash(bash .claude/skills/grilling/frontier.sh:*), Bash(bash .claude/skills/_shared/journal.sh:*), Bash
+allowed-tools: Read, Grep, Glob, AskUserQuestion, Task, Bash(hq core grilling-frontier:*), Bash(bash .claude/skills/_shared/journal.sh:*), Bash
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -27,20 +27,20 @@ Pattern source: mattpocock/skills `skills/productivity/grilling` (design tree, f
 
 ## Helper
 
-`.claude/skills/grilling/frontier.sh` parses the set and computes the frontier. Use it rather than computing dependencies by hand.
+`hq core grilling-frontier` parses the set and computes the frontier. Use it rather than computing dependencies by hand.
 
 ```bash
-bash .claude/skills/grilling/frontier.sh frontier <question_set> --known <ids> --answered <ids>
-bash .claude/skills/grilling/frontier.sh count <question_set> --known <ids>
+hq core grilling-frontier frontier <question_set> --known <ids> --answered <ids>
+hq core grilling-frontier count <question_set> --known <ids>
 ```
 
 `frontier` prints the open decision ids in file order. `count` validates the set and prints the count object for a full run. Exit 2 means the set is malformed or has a dependency cycle; stop and report the error to the caller.
 
 ## Procedure
 
-1. **Validate.** Run `frontier.sh count` with the known ids. On exit 2, return the error to the caller without asking anything.
+1. **Validate.** Run `hq core grilling-frontier count` with the known ids. On exit 2, return the error to the caller without asking anything.
 2. **Resolve facts.** For every `kind: fact` question whose `depends_on` are resolved, find the answer yourself: caller research, the company board, repo files, or a Task subagent lookup. Never put a fact question to the user. A pending lookup blocks only the questions that depend on it; keep asking the rest of the frontier.
-3. **Compute the frontier.** Run `frontier.sh frontier` with known ids plus everything answered so far. A question whose dependency is still open waits for a later pass.
+3. **Compute the frontier.** Run `hq core grilling-frontier frontier` with known ids plus everything answered so far. A question whose dependency is still open waits for a later pass.
 4. **Ask.**
    - **one-at-a-time (default):** one AskUserQuestion call per frontier question. Offer 2 to 4 options from the question's `options`. When research or known facts support the `recommended` option, put it first and append ` (Recommended)` to its label. Wait for the answer before the next call.
    - **rounds:** present the whole frontier as one numbered block, then wait for the reply.

@@ -1,7 +1,7 @@
 ---
 name: conduct
 description: "Orchestrator mode: coordinate only; worker areas go to standing lanes on subagents or child sessions, small tasks to one-off subagents. Triggers: /conduct, run everything in the background."
-allowed-tools: Agent, SendMessage, Bash, Bash(hq runners link:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(bash core/scripts/conduct-standing.sh:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Agent, SendMessage, Bash, Bash(hq runners link:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(hq core conduct-standing:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "[--workers <roles>] [--engine e] [--model m] [--effort f] | [--runner runner] | [engine] [task description] | adopt [session] | tell <child> <message> | status | off"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -37,9 +37,9 @@ Workers stay open. Route each task to the first match:
 - Child session: an area, or any work that must outlive this turn, that needs
   its own session.
 
-`bash core/scripts/conduct-standing.sh route --kind <answer|status|lookup|small|ongoing>
+`hq core conduct-standing route --kind <answer|status|lookup|small|ongoing>
 [--worker <id> --company <slug>]` applies these rules for the session's
-runner. `conduct-standing.sh agent-type --worker <id>` names the subagent type
+runner. `hq core conduct-standing agent-type --worker <id>` names the subagent type
 for a lane. See "Default routing" in `dispatch.md`.
 
 ### Advanced mode: /conduct-runners
@@ -62,7 +62,7 @@ this file.
 ## Step 1: Parse the argument
 
 - `off` → after confirmation, mark each open lane in `runs.json` closed and
-  stop resuming its subagent, run `bash core/scripts/conduct-standing.sh close`
+  stop resuming its subagent, run `hq core conduct-standing close`
   (it ends runner lanes an earlier turn or older core left open; with none it
   does nothing), clear the session engine pin, and close an open session link
   with `hq runners link close --link <link-id> --session-id <session-id>`.
@@ -133,12 +133,12 @@ loaded for questions, lookups, status, or `/conduct off`.
   envelope and verify the artifacts when the worker finishes; a subagent's
   closing message alone is not a delivery result.
 - Before `/handoff` or the session ending, mark the open lanes' `runs.json`
-  rows closed, stop resuming their subagents, run `conduct-standing.sh close`,
+  rows closed, stop resuming their subagents, run `hq core conduct-standing close`,
   and say which lanes closed.
-- On the first `/conduct` turn, run `conduct-standing.sh list`. If it names
-  runner lanes, say so once and offer to close them with `conduct-standing.sh close`.
+- On the first `/conduct` turn, run `hq core conduct-standing list`. If it names
+  runner lanes, say so once and offer to close them with `hq core conduct-standing close`.
 - Default `/conduct` opens and messages no runner lane. Its only `hq runners`
-  command is `link`; `conduct-standing.sh close` only ends lanes already open.
+  command is `link`; `hq core conduct-standing close` only ends lanes already open.
 - Owner-facing decisions use one structured question at a time.
 - Every turn that ends with a worker running includes one status row per lane,
   one-off subagent, or child session.
@@ -153,7 +153,7 @@ loaded for questions, lookups, status, or `/conduct off`.
 - `.claude/skills/_shared/conduct-dispatch-core.md` — steps shared with `/conduct-runners`
 - `.claude/skills/conduct/conductor-core.md` — always-on routing rule
 - `.claude/skills/conduct-runners/SKILL.md` — advanced mode (runners)
-- `core/scripts/conduct-standing.sh` — routing and agent types
+- `hq core conduct-standing` — routing and agent types
 - `.claude/skills/conduct/adopt.md` — linked sessions
 - `.claude/skills/conduct/roles/` — role templates for `--workers`
 - `core/scripts/lanes-workers.sh` — role setup, templates, QA decision, and CI

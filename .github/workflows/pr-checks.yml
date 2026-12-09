@@ -363,10 +363,6 @@ jobs:
         # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/worktree-gc.test.sh
-      - name: deploy-summary fast path keeps link-preview tags through hq deploy og-inject
-        # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
-        if: ${{ false }}
-        run: bash .claude/skills/project-summary/scripts/tests/deploy-summary-og-tags.test.sh
       - name: Pinned hq-cli floor and catalog checks
         # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
         if: ${{ false }}
@@ -551,9 +547,6 @@ jobs:
       - name: "Handoff knowledge commits and journal index stay in the bound company"
         continue-on-error: true
         run: bash core/scripts/tests/handoff-journal-company-scope.test.sh
-      - name: "/import-context redactor and synthetic scan output"
-        continue-on-error: true
-        run: bash core/scripts/tests/import-context-redact.test.sh
 
   core-write-protection-1:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -581,18 +574,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/hq-autocommit-bash-sweep.test.sh
-      - name: hook-gate self-heals a non-executable (sync-stripped) hook
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-gate-exec-bit.test.sh
-      - name: Retired desktop memory-leak hook id still disables the hook
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-id-legacy-alias.test.sh
-      - name: Policy reminders on tool events need a subject match, not generic words
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/inject-policy-tool-subject-match.test.sh
       - name: Work Mesh scratch files live under workspace/ and are cleaned up
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -620,10 +601,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: sh core/scripts/tests/hqd-hook-shim-locale.test.sh
-      - name: Codex and Grok adapters ignore CRLF from Windows jq.exe
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-adapter-jq-crlf.test.sh
       - name: Git-mutation guard blocks a 10,000-line HQ-root commit well under the safety cap
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -648,7 +625,6 @@ jobs:
           rc=0
           bash core/scripts/ci/run-tests-parallel.sh -j 4 -t 600 \
             core/scripts/tests/resolve-hq-root.test.sh \
-            core/scripts/tests/hq-agent-session-hooks.test.sh \
             core/scripts/tests/hq-anywhere-runtime-flag.test.sh \
             core/scripts/tests/nested-hq-root-isolation.test.sh \
             core/scripts/anywhere-parity-test.test.sh || rc=1
@@ -657,18 +633,6 @@ jobs:
           exit "$rc"
       - name: SessionStart refreshes stale vault access manifests without waiting
         run: bash core/scripts/tests/refresh-vault-access-session-start.test.sh
-      - name: Gated hook IDs have profile coverage (US-157)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/gated-hook-profile-coverage.test.sh
-      - name: Runtime adapters repair hooks or emit bounded diagnostics
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-runtime-diagnostics.test.sh
-      - name: hook-gate defaults HQ Anywhere on for GA
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-gate-anywhere-default.test.sh
       - name: All tracked .sh files are mode 100755 in the git index (US-004)
         run: bash core/scripts/tests/exec-bit-all-scripts.test.sh
       - name: hq-pr-create.sh appends the HQ-Fingerprint footer (US-008)
@@ -752,12 +716,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: timeout 300s bash core/scripts/tests/turn-timing.test.sh
-      - name: SessionStart lists usable integrations for the active company only
-        run: bash core/scripts/tests/usable-integrations.test.sh
-      - name: hook-gate augments PATH for version-manager node (nvm/volta/fnm/asdf)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-gate-path-augment.test.sh
       - name: hq-pr-create.sh fingerprint-only mode for the daemon's PR footer (US-008)
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -791,26 +749,12 @@ jobs:
         # Moved to the local runner: bash core/scripts/ci/local-guard-checks.sh (check block-agent-secrets-reveal). Paused 2026-12-04.
         if: ${{ false }}
         run: bash core/scripts/tests/block-agent-secrets-reveal.test.sh
-      - name: Desktop memory-leak hook id is neutral and wired consistently
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hook-id-desktop-leak-rename.test.sh
-      - name: Policy reminders on tool events carry only rules about the action
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/inject-policy-tool-relevance.test.sh
       - name: Perl timeout wrappers hand the caller's locale to the child they start
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/perl-child-locale.test.sh
-      - name: Native hook registration and rollback (US-015)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/restore-hook-engine.test.sh
       - name: shell lexer reads command substitutions in double quotes and backticks at a word start as commands
         run: bash core/scripts/tests/hook-lib-lexer-substitutions.test.sh
-      - name: start_session side sessions lock to the parent's company
-        run: timeout 120s bash core/scripts/tests/spawn-company-handoff.test.sh
 
   # Required gate (main_protect). Green only when every shard above passed;
   # a failed, skipped or cancelled shard reds it, so the split cannot drop a suite.

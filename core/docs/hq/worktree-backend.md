@@ -1,7 +1,7 @@
 # Worktree backend (git, cow or twig)
 
 HQ creates code-repo dev worktrees through one helper,
-`core/scripts/worktree-backend.sh`. These callers use it:
+`hq core worktree-backend`. These callers use it:
 
 - the `/worktree` skill (`.claude/skills/worktree/worktree.sh`)
 - `/run-project` worktrees: `ensure_worktree`, `ensure_missing_repo_worktree`
@@ -45,7 +45,7 @@ worktrees:
 Check what is in effect:
 
 ```bash
-bash core/scripts/worktree-backend.sh backend
+hq core worktree-backend backend
 ```
 
 ## The cow backend (`hq-hook worktree new`)
@@ -104,8 +104,8 @@ such as `node_modules/` and `target/`, are not copied, so install dependencies
 
 ## Removal and cleanup
 
-Twig worktrees are ordinary linked worktrees. `worktree-backend.sh remove`,
-`git worktree remove`, `worktree-gc.sh`, `free-disk-space.sh`,
+Twig worktrees are ordinary linked worktrees. `hq core worktree-backend remove`,
+`git worktree remove`, `worktree-gc.sh`, `hq core free-disk-space`,
 `worktree-preserve.sh` and `/clean-worktree` all work on them unchanged. Twig
 keeps failed-attempt staging under `<common-git-dir>/twigs/staging`; the helper
 never deletes it.
@@ -119,8 +119,8 @@ fallback reason, any error, duration in milliseconds, and the free-space change
 on the target filesystem. Write a daily summary with:
 
 ```bash
-bash core/scripts/twig-soak-summary.sh            # today (UTC)
-bash core/scripts/twig-soak-summary.sh --date 2026-11-16
+hq core twig-soak-summary            # today (UTC)
+hq core twig-soak-summary --date 2026-11-16
 ```
 
 ## Tests

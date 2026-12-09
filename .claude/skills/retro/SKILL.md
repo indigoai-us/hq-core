@@ -1,7 +1,7 @@
 ---
 name: retro
 description: Run a project or session retrospective and capture reusable lessons.
-allowed-tools: Read, Write, Glob, Grep, Bash(git:*), Bash(qmd:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core handoff builder-route:*), Bash(hq core handoff autofile:*), Bash(bash core/scripts/retro-merge-deficiencies.sh:*), AskUserQuestion
+allowed-tools: Read, Write, Glob, Grep, Bash(git:*), Bash(qmd:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core handoff builder-route:*), Bash(hq core handoff autofile:*), Bash(hq core retro-merge-deficiencies:*), AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -158,7 +158,7 @@ Use the same seven levers as the `/handoff` deficiency scan (Step 2b of `.claude
 Write each finding with the handoff item fields (`lever`, `kind`, `severity`, `summary`, `evidence`, `proposed_fix`; `kind` is `hq-core`, `local-setup`, or `repo`; `evidence` is required) to a temp file, for example `mktemp workspace/threads/.handoff-tmp/retro-deficiencies.XXXXXX`. Then merge in the `deficiencies[]` arrays that `/handoff` stored in thread files modified in the last 24h:
 
 ```bash
-bash core/scripts/retro-merge-deficiencies.sh --root "$PWD" \
+hq core retro-merge-deficiencies --root "$PWD" \
   --retro-json "{retro_deficiencies_file}" \
   ${HQ_ACTIVE_COMPANY:+--company "$HQ_ACTIVE_COMPANY"} \
   --out "{retro_thread_file}"
