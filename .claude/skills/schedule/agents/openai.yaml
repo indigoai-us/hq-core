@@ -2,4 +2,4 @@ interface:
   display_name: >-
     Schedule
   short_description: >-
-    Schedule recurring Claude/Codex agent jobs on a personal or company Outpost
+    Schedule recurring agent jobs on an HQ Outpost
