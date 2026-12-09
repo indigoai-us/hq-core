@@ -45,6 +45,7 @@ account gets $10 of included usage every month and pays for usage past it.
 |---|---|
 <!-- pricing:meters:start -->
 | Sync (moved files, per leg) | $0.10 |
+| Sync (new sync engine) | $0.05 |
 | Gateway call (integrations and external MCP through HQ) | $0.10 per 100 calls |
 | HQ MCP call | $0.10 per 100 calls |
 | Agent run | $0.05 |

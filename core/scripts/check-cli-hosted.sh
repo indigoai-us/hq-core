@@ -125,6 +125,8 @@ is_explicitly_allowed_cli_source() {
     core/scripts/hq-agent-session.sh) return 0 ;;
     # check-skill-edit.sh verifies intent-index freshness via hq core build-intent-index.
     core/scripts/check-skill-edit.sh) return 0 ;;
+    # Thin compat forwarders for global ~/.hq/git-hooks/* stubs and hq-cli 5.345.338 callers (DEV-9960).
+    core/scripts/lib/git-hooks-dispatcher.sh|core/scripts/commit-secret-scan.sh|core/scripts/push-guard.sh|core/scripts/hq-fingerprint-hooks.sh) return 0 ;;
     # Upgrade migrator rewrites retired script paths in personal/ and companies/*/ to `hq core` text.
     core/scripts/migrate-retired-core-callers.mjs) return 0 ;;
     # These look up the conduct runner with hq core conduct-runner-resolve;
