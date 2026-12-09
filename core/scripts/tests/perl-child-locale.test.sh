@@ -282,20 +282,12 @@ exercise lib
 exercise nolib
 
 # -- Static checks -----------------------------------------------------------
-# run-project.sh builds its timeout wrapper as an array run through env, so a
-# shell function cannot be used; it must go through hq_perl_spawn_argv.
-if grep -q 'hq_perl_spawn_argv' .claude/scripts/run-project.sh \
-  && ! grep -n 'LC_ALL=C perl' .claude/scripts/run-project.sh >/dev/null; then
-  pass "run-project.sh timeout wrapper uses hq_perl_spawn_argv"
+# run-project.sh is now a compat forwarder to native `hq core run-project`
+# and must not invoke `LC_ALL=C perl` directly.
+if ! grep -n 'LC_ALL=C perl' .claude/scripts/run-project.sh >/dev/null; then
+  pass "run-project.sh does not pin LC_ALL=C perl"
 else
-  fail "run-project.sh timeout wrapper still pins LC_ALL=C for the child"
-fi
-
-# run-project.sh falls back to a plain env/perl array when the lib is missing.
-if grep -q 'hq_perl_spawn_argv() { HQ_PERL_SPAWN_ARGV=(env LC_ALL=C' .claude/scripts/run-project.sh; then
-  pass "run-project.sh defines a fallback hq_perl_spawn_argv when the lib is missing"
-else
-  fail "run-project.sh has no fallback for a missing lib"
+  fail "run-project.sh still pins LC_ALL=C perl"
 fi
 
 # bench-hooks.sh runs the hook under a perl alarm inside a loop.
