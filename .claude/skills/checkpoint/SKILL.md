@@ -25,10 +25,10 @@ Save current work state as a thread to survive context loss.
 
 0d. **Capture signal and entity candidates (opt-in companies only)**
     If the bound company has `signals_capture` or `ontology_capture` on
-    (`core/scripts/knowledge-prefs.sh get {co} <field>`), follow
+    (`hq core knowledge-prefs get {co} <field>`), follow
     `.claude/skills/_shared/session-close-capture.md` and write up to 10
     candidates from this checkpoint's conversation summary with
-    `core/scripts/ontology-candidate.sh`, source ref `checkpoint:{thread_id}`.
+    `hq core ontology candidate`, source ref `checkpoint:{thread_id}`.
     Both switches off: skip silently. Fail-soft.
 
 **Never search `workspace/` with an unbounded `find`** (no `-maxdepth`) while checkpointing. `workspace/worktrees/` holds full repo checkouts, so such a scan can run for many minutes and outlive the session as an orphan. Use the helpers named in each step; they already know where checkpoints and journal pointers live.

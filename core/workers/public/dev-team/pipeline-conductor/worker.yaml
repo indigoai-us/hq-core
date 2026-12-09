@@ -1,7 +1,7 @@
 worker:
   id: pipeline-conductor
   name: "Pipeline Conductor"
-  description: "Routing rules for /run-project --pipeline, applied by the detached pipeline-driver.sh: select unblocked stories, route each phase to an hq-cli loop lane, re-check acceptance criteria, report per story"
+  description: "Routing rules for /run-project --pipeline, applied by the detached hq core pipeline driver: select unblocked stories, route each phase to an hq-cli loop lane, re-check acceptance criteria, report per story"
   type: OpsWorker
   version: "1.0"
   team: dev-team
@@ -45,11 +45,11 @@ instructions: |
 
   The routing rules for /run-project --pipeline. This worker is not launched
   as a lane. A lane cannot keep a child process alive past its own engine
-  call, so the loop that applies these rules is `core/scripts/pipeline-driver.sh`,
+  call, so the loop that applies these rules is `hq core pipeline driver`,
   which the parent session starts detached through `core/scripts/hq-detach.sh`
   and waits on. The driver makes no engine calls; each pass it accepts landed
   handoffs, re-checks finished stories, and ticks
-  `core/scripts/pipeline-conductor.sh` to route the next phase. A session that
+  `hq core pipeline conductor` to route the next phase. A session that
   has to step a run by hand (for example after the driver exits 23) follows
   the same rules with the same helper.
 
@@ -57,7 +57,7 @@ instructions: |
 
   - Never spawn a child agent (no Task tool, no `claude -p`, no `codex exec`,
     no `grok -p`). Every phase is queued into an hq-cli loop lane through
-    `core/scripts/pipeline-conductor.sh route`, which calls
+    `hq core pipeline conductor route`, which calls
     `hq runners enqueue`.
   - Never start a background loop inside a lane. The driver is the only loop.
   - Never set `passes` in prd.json. A story is finished when its literal

@@ -125,6 +125,8 @@ is_explicitly_allowed_cli_source() {
     # These look up the conduct runner with hq core conduct-runner-resolve;
     # the rest of each script stays bash.
     core/scripts/conduct-standing.sh|core/scripts/lanes-workers.sh) return 0 ;;
+    # Checks repo-run-registry status via hq core repo-run-registry; the rest stays bash.
+    core/scripts/codex-preflight.sh) return 0 ;;
     *) return 1 ;;
   esac
 }

@@ -183,7 +183,7 @@ Applies to `personal/jobs/*.yaml` and `companies/*/jobs/*.yaml`:
 
 ## Validator
 
-`core/scripts/jobs-validate.sh` exits non-zero with per-field errors for:
+`hq core jobs validate` exits non-zero with per-field errors for:
 
 - missing required field
 - invalid cron
@@ -196,8 +196,8 @@ Applies to `personal/jobs/*.yaml` and `companies/*/jobs/*.yaml`:
 Usage:
 
 ```bash
-bash core/scripts/jobs-validate.sh path/to/job.yaml
-bash core/scripts/jobs-validate.sh personal/jobs companies/indigo/jobs
+hq core jobs validate path/to/job.yaml
+hq core jobs validate personal/jobs companies/indigo/jobs
 ```
 
 Fixtures: `core/scripts/tests/fixtures/jobs/` · suite:
@@ -335,7 +335,7 @@ then notifies via `hq core job notify`. Alerts never go to the original
 
 ### Scripts
 
-- `core/scripts/hq-job-remediate.sh` — allowlist above; stdout JSON
+- `hq core job remediate` — allowlist above; stdout JSON
   `{attempted, actions[], retry_recommended, always_human, next_action}`
 - `hq core job notify` — dm delivery + 24h collapse
 

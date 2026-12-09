@@ -13,7 +13,7 @@ source: session-learning
 
 ## Rule
 
-`.claude/hooks/detect-secrets.sh` blocks a secret-shaped literal regardless of
+The native `hq-hook` `detect-secrets` guard blocks a secret-shaped literal regardless of
 which command carries it. `echo`, `grep`, `sed`, and `awk` get no special
 treatment. `echo "sk-..." | pbcopy`, `echo "$TOKEN" >> .env`, and
 `sed -i s/<key>/x/ file` all block, on the Bash path and on the

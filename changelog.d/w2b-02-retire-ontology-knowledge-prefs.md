@@ -1,0 +1,1 @@
+- Retired `core/scripts/ontology-candidate.sh` and `core/scripts/knowledge-prefs.sh` (plus 2 paired legacy tests); switched all skill and worker callers to native `hq core ontology candidate` and `hq core knowledge-prefs` (Wave 2B-02 Batch 3B).

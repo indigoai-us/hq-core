@@ -201,7 +201,7 @@ workers:
     visibility: "public"
     team: "dev-team"
     status: "active"
-    description: "Routing rules for /run-project --pipeline, applied by the detached pipeline-driver.sh: select unblocked stories, route each phase to a pooled worker lane, re-check acceptance criteria, report per story"
+    description: "Routing rules for /run-project --pipeline, applied by the detached hq core pipeline driver: select unblocked stories, route each phase to a pooled worker lane, re-check acceptance criteria, report per story"
   - id: "pretty-mermaid"
     path: "core/workers/public/pretty-mermaid/"
     type: "OpsWorker"

@@ -55,7 +55,7 @@ export const TWINS = Object.freeze({
   "jobs-validate.sh": { command: "jobs validate", root: "live", minCli: "5.291.0" },
   "knowledge-prefs.sh": { command: "knowledge-prefs", root: "live", minCli: "5.283.0" },
   "migrate-policy-triggers.sh": { command: "migrate-policy-triggers", root: "live", minCli: "5.341.3" },
-  "ontology-audience-grant.sh": { command: "ontology audience-grant", root: "live" },
+  "ontology-audience-grant.sh": { command: "ontology audience-grant", root: "live", minCli: "5.281.0" },
   "ontology-candidate.sh": { command: "ontology candidate", root: "live", minCli: "5.281.0" },
   "ontology-readme-drift.sh": { command: "ontology-readme-drift", root: "live", minCli: "5.78.0" },
   "ontology-source-worklist.sh": { command: "ontology source-worklist", root: "live", minCli: "5.281.0" },

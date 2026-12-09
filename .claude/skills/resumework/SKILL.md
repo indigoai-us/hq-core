@@ -1,7 +1,7 @@
 ---
 name: resumework
 description: "Resume a specific handoff thread by id. For the latest handoff use /startwork."
-allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(find:*), Bash(jq:*), Bash(cat:*), Bash(core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(bash core/scripts/resume-thread-lock.sh:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/resumework-resolve.sh:*), Bash(session_id="$(bash core/scripts/hq-session.sh:*), Bash(lock_json="$(bash core/scripts/resume-thread-lock.sh:*), Bash(if bash core/scripts/resume-thread-lock.sh:*), Bash(hq core handoff open-steps:*), Bash, AskUserQuestion
+allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(find:*), Bash(jq:*), Bash(cat:*), Bash(core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core resume-thread-lock:*), Bash(hq core handoff-sync-prefetch:*), Bash(bash core/scripts/resumework-resolve.sh:*), Bash(session_id="$(bash core/scripts/hq-session.sh:*), Bash(lock_json="$(hq core resume-thread-lock:*), Bash(if hq core resume-thread-lock:*), Bash(hq core handoff open-steps:*), Bash, AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -82,16 +82,16 @@ thread_file="<resolved-thread-file>"
 thread_id="$(basename "$thread_file" .json)"
 session_id="$(bash core/scripts/hq-session.sh current)"
 [ -n "$session_id" ] || session_id=unknown-session
-lock_json="$(bash core/scripts/resume-thread-lock.sh inspect "$thread_id")"
+lock_json="$(hq core resume-thread-lock inspect "$thread_id")"
 lock_status="$(jq -r '.status // empty' <<<"$lock_json")"
 case "$lock_status" in
   unlocked)
-    if bash core/scripts/resume-thread-lock.sh acquire "$thread_id" --session-id "$session_id"; then
+    if hq core resume-thread-lock acquire "$thread_id" --session-id "$session_id"; then
       hq core handoff open-steps list --limit 10
     else
       rc=$?
       if [ "$rc" -ne 3 ]; then exit "$rc"; fi
-      lock_json="$(bash core/scripts/resume-thread-lock.sh inspect "$thread_id")"
+      lock_json="$(hq core resume-thread-lock inspect "$thread_id")"
       printf '%s\n' "$lock_json"
     fi
     ;;
@@ -112,7 +112,7 @@ thread_id="<resolved-thread-id>"
 lock_generation="<confirmed-lock-generation>"
 session_id="$(bash core/scripts/hq-session.sh current)"
 [ -n "$session_id" ] || session_id=unknown-session
-bash core/scripts/resume-thread-lock.sh acquire "$thread_id" --replace --expected-generation "$lock_generation" --session-id "$session_id"
+hq core resume-thread-lock acquire "$thread_id" --replace --expected-generation "$lock_generation" --session-id "$session_id"
 hq core handoff open-steps list --limit 10
 ```
 

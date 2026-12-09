@@ -1,0 +1,1 @@
+- Retired `core/scripts/session-project.sh`, `core/scripts/hq-job-probe.sh`, and `core/scripts/ontology-source-worklist.sh` (plus 4 paired legacy shell tests); all three run natively through `hq core {session-project, job probe, ontology source-worklist}` (Wave 2B-02).

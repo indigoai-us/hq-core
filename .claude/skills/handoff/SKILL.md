@@ -106,11 +106,11 @@ Write one item per real problem into a `deficiencies[]` array:
 ### 2.2 Capture signal and entity candidates (opt-in companies only)
 
 If the bound company has `signals_capture` or `ontology_capture` on
-(`core/scripts/knowledge-prefs.sh get {co} <field>`), follow
+(`hq core knowledge-prefs get {co} <field>`), follow
 `.claude/skills/_shared/session-close-capture.md`: from the summary you are
 about to pass to `hq core handoff run`, write up to 15 candidates — decisions,
 commitments, risks, open questions, action items, and the people / projects /
-companies they name — with `core/scripts/ontology-candidate.sh`, source ref
+companies they name — with `hq core ontology candidate`, source ref
 `handoff:{thread_id}`. Both switches off: skip silently. Fail-soft.
 
 ### 2.3 Confirm feature map records (only when the company has a feature map)

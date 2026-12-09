@@ -48,7 +48,7 @@ batch="${BATCH_ID:-$(ls -t "$dir"/HA-*.json 2>/dev/null | head -1)}"
 Keep entries with `status: handed_off` and a `thread_id`. Apply include/exclude.
 For each, confirm the thread file still exists under `workspace/threads/` (or
 `workspace/threads/archive/**`). Drop missing ones and report them. Skip any
-thread already held by a live resume lock (`core/scripts/resume-thread-lock.sh`)
+thread already held by a live resume lock (`hq core resume-thread-lock`)
 so two sessions do not resume the same thread.
 
 ### 3. Confirm

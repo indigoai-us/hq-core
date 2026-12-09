@@ -6,7 +6,7 @@ HQ creates code-repo dev worktrees through one helper,
 - the `/worktree` skill (`.claude/skills/worktree/worktree.sh`)
 - `/run-project` worktrees: `ensure_worktree`, `ensure_missing_repo_worktree`
   and per-story worktrees in `.claude/scripts/run-project.sh`
-- pipeline lanes: `add_worktree` in `core/scripts/pipeline-conductor.sh`
+- pipeline lanes: `add_worktree` in `hq core pipeline conductor`
   (plain git on Windows)
 - `/conduct` worker briefs (`.claude/skills/conduct/roles/*.md`) and the
   `/worktree` skill instructions

@@ -1,0 +1,1 @@
+- Retired 5 zero-caller orphaned shell scripts (`safe-store.sh`, `setup-status.sh`, `startwork-prefetch.sh`, `skills-listing-budget.sh`, `hq-gate-fact.sh`) and their 6 paired legacy tests (Wave 2A-1).

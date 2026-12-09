@@ -1,0 +1,1 @@
+- Retired `core/scripts/repo-run-registry.sh`, `core/scripts/hq-job-remediate.sh`, and `core/scripts/ontology-audience-grant.sh` (plus 2 paired legacy tests); switched `codex-preflight.sh` and docs to native `hq core` commands (Wave 2B-02 Batch 4).

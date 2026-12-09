@@ -31,7 +31,7 @@ Specs: `core/knowledge/public/hq-core/source-yaml-spec.md`,
 4. **Dry run** (`--dry-run`): for each item, print the file, its audience key,
    and the candidates you would write. Write nothing and mark nothing done.
 5. **Extract.** For each item, read it and write at most 8 signal candidates
-   and 8 entity candidates with `core/scripts/ontology-candidate.sh`, passing
+   and 8 entity candidates with `hq core ontology candidate`, passing
    `--audience` as the item's audience joined by commas and
    `--source-ref {channel}:{file basename}`. Signals: decisions, commitments,
    risks, open questions, action items, key points. Entities: the people,
