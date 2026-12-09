@@ -1,0 +1,1 @@
+- Retired `core/scripts/pipeline-conductor.sh`, `core/scripts/pipeline-driver.sh`, and `core/scripts/pipeline-worker-table.sh` (plus 12 paired legacy shell tests); all pipeline orchestration runs natively through `hq core pipeline {conductor,driver,workers}` (`hq-cli >=5.345.119`, Wave 2B-02).

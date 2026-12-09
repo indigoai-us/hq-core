@@ -96,24 +96,6 @@ if grep -q 'is unset or invalid' "$TMP/err"; then
   fail "Antigravity remedy printed when ANTIGRAVITY_CONVERSATION_ID was valid"
 fi
 
-# 6. setup-status counts Antigravity conversation history as prior AI footprint.
-mkdir -p "$TMP/bin" "$TMP/root/companies" "$TMP/home/.gemini/antigravity/conversations"
-printf 'companies: {}\n' > "$TMP/root/companies/manifest.yaml"
-: > "$TMP/home/.gemini/antigravity/conversations/c1.pb"
-printf '#!/bin/sh\nshift\nexec "$@"\n' > "$TMP/bin/timeout"
-cat > "$TMP/bin/hq" <<'STUB'
-#!/bin/sh
-echo '{"authenticated":false}'
-STUB
-chmod +x "$TMP/bin/timeout" "$TMP/bin/hq"
-context_import() {
-  PATH="$TMP/bin:$PATH" HOME="$1" bash "$ROOT/core/scripts/setup-status.sh" --root "$TMP/root" --json 2>/dev/null \
-    | jq -r '.checks[] | select(.id == "context-import") | .detail' || true
-}
-[ "$(context_import "$TMP/home")" = 'prior AI footprint found; run /import-context to adopt it' ] \
-  || fail "Antigravity conversations were not counted as prior footprint"
-mkdir -p "$TMP/empty-home"
-[ "$(context_import "$TMP/empty-home")" = 'no prior AI footprint found' ] \
-  || fail "empty HOME reported a prior footprint"
+# setup-status.sh retired in Wave 2A-1 (0 live callers).
 
 echo "PASS: Antigravity rule, charter size, skills link, release manifest, session-id remedy and history scan"

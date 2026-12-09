@@ -3,9 +3,9 @@
 Run a project's stories as a pipeline of hq-cli loop lanes. All state lives
 in one state dir (`--state`), so a run survives compaction and restarts.
 
-Loop: `core/scripts/pipeline-driver.sh` (deterministic, no engine calls,
+Loop: `hq core pipeline driver` (deterministic, no engine calls,
 launched detached by the parent; never run it in the background of a lane).
-Helper: `core/scripts/pipeline-conductor.sh` (run with `--help` for usage).
+Helper: `hq core pipeline conductor` (run with `--help` for usage).
 Shapes: `.claude/skills/_shared/lane-dispatch-protocol.md` §8.
 
 ## Inputs
@@ -26,9 +26,9 @@ implementers, qa-tester), and records the source in `stories/<id>.json` as
 keeps the prd unedited:
 
 ```bash
-pipeline-conductor.sh classify --prd P --state S --overlay <preflight-plan.json>   # import every worker_sequence
-pipeline-conductor.sh overlay set --state S --story ID --sequence a,b,c
-pipeline-conductor.sh overlay show --state S
+hq core pipeline conductor classify --prd P --state S --overlay <preflight-plan.json>   # import every worker_sequence
+hq core pipeline conductor overlay set --state S --story ID --sequence a,b,c
+hq core pipeline conductor overlay show --state S
 ```
 
 `classify --prd P --state S --table <table.tsv>` without `--story` checks every
@@ -174,8 +174,8 @@ envelope. Most dev-team workers carry `approval_required: true`, so the parent
 usually pre-approves a worker for the whole run:
 
 ```bash
-pipeline-conductor.sh release --state S --worker backend-dev
-pipeline-conductor.sh release --state S --story US-004 --worker qa-tester
+hq core pipeline conductor release --state S --worker backend-dev
+hq core pipeline conductor release --state S --story US-004 --worker qa-tester
 ```
 
 Release marks the decision `approved` and returns held stories to `queued`.
@@ -205,10 +205,10 @@ worker's blocker text, runs the matching command, and relaunches the driver.
 Nothing below runs without the owner's answer:
 
 ```bash
-pipeline-conductor.sh resolve --state S --story ID --as accepted-partial --note "owner's reason" [--prd P]
-pipeline-conductor.sh resolve --state S --story ID --as retry [--note "owner's answer"]
-pipeline-conductor.sh park    --state S --story ID [--note "why"] [--prd P]
-pipeline-conductor.sh unpark  --state S --story ID [--prd P]
+hq core pipeline conductor resolve --state S --story ID --as accepted-partial --note "owner's reason" [--prd P]
+hq core pipeline conductor resolve --state S --story ID --as retry [--note "owner's answer"]
+hq core pipeline conductor park    --state S --story ID [--note "why"] [--prd P]
+hq core pipeline conductor unpark  --state S --story ID [--prd P]
 ```
 
 - `accepted-partial`: state `accepted_partial`, a terminal state distinct
@@ -235,8 +235,8 @@ the previous version (a `queued` story whose newest archived handoff says
 ## Reopen
 
 ```bash
-pipeline-conductor.sh reopen --state S --story ID --note "why" [--from-phase PHASE] [--prd P]
-pipeline-conductor.sh gate result fail --state S --story ID --note "what the gate found" [--from-phase PHASE] [--prd P]
+hq core pipeline conductor reopen --state S --story ID --note "why" [--from-phase PHASE] [--prd P]
+hq core pipeline conductor gate result fail --state S --story ID --note "what the gate found" [--from-phase PHASE] [--prd P]
 ```
 
 - `reopen` applies to a `verified` or `accepted_partial` story. It returns the

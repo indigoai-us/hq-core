@@ -12,7 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HQ_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-HOOKS_DIR="${HQ_ROOT}/.claude/hooks"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 # Oldest Grok build HQ's hook adapter supports. See .grok/README.md and the
 # header of .grok/hooks/hq-grok-hook-adapter.sh.
@@ -66,17 +66,51 @@ need_jq() {
   fi
 }
 
-run_hook_json() {
-  local hook="$1"
-  local json="$2"
-  local hook_path="${HOOKS_DIR}/${hook}"
+resolve_hq_hook() {
+  if [[ -n "${HQ_HOOK_BIN:-}" ]]; then
+    if [[ -x "${HQ_HOOK_BIN}" ]]; then
+      printf '%s
+' "${HQ_HOOK_BIN}"
+      return 0
+    fi
+    return 1
+  fi
 
-  if [[ ! -x "${hook_path}" && ! -f "${hook_path}" ]]; then
-    echo "skip: missing hook ${hook}" >&2
+  local candidate
+  for candidate in     "${HOME}/.hq/bin/hq-hook/stable/hq-hook.app/Contents/MacOS/hq-hook"     "${HOME}/.hq/bin/hq-hook/stable/hq-hook"     "${HOME}/.hq/bin/hq-hook/stable/hq-hook.exe"; do
+    if [[ -x "${candidate}" ]]; then
+      printf '%s
+' "${candidate}"
+      return 0
+    fi
+  done
+
+  if command -v hq-hook >/dev/null 2>&1; then
+    command -v hq-hook
     return 0
   fi
 
-  printf '%s' "${json}" | bash "${hook_path}"
+  return 1
+}
+
+run_native_pretool() {
+  local json="$1"
+  local hook_bin
+  if ! hook_bin="$(resolve_hq_hook)"; then
+    echo "BLOCKED: hq-hook not found under \$HOME/.hq/bin/hq-hook/stable — refusing preflight (fail-closed). Run: hq reindex --repo-root \"${REPO_ROOT}\"" >&2
+    exit 2
+  fi
+
+  local rc=0
+  printf '%s' "${json}" | "${hook_bin}" run --host codex PreToolUse --hq-root "${REPO_ROOT}" || rc=$?
+  case "${rc}" in
+    0) return 0 ;;
+    2) exit 2 ;;
+    *)
+      echo "BLOCKED: hq-hook PreToolUse failed (exit ${rc}) — refusing preflight (fail-closed). Run: hq rescue -y && hq reindex" >&2
+      exit 2
+      ;;
+  esac
 }
 
 abs_path() {
@@ -155,8 +189,7 @@ cmd_edit() {
     --arg session "__codex_preflight__" \
     '{tool_name:$tool, cwd:$cwd, session_id:$session, tool_input:{file_path:$file}}')"
 
-  run_hook_json "block-on-active-run.sh" "${json}"
-  run_hook_json "block-inline-story-impl.sh" "${json}"
+  run_native_pretool "${json}"
 
   echo "ok: edit preflight passed"
 }
@@ -180,9 +213,10 @@ cmd_bash() {
   json="$(jq -n \
     --arg command "${command_text}" \
     --arg cwd "${PWD}" \
-    '{tool_name:"Bash", cwd:$cwd, tool_input:{command:$command}}')"
+    --arg session "__codex_preflight__" \
+    '{tool_name:"Bash", cwd:$cwd, session_id:$session, tool_input:{command:$command}}')"
 
-  run_hook_json "detect-secrets.sh" "${json}"
+  run_native_pretool "${json}"
 
   echo "ok: bash preflight passed"
 }
@@ -198,13 +232,12 @@ cmd_repo() {
     esac
   done
 
-  local registry="${HQ_ROOT}/core/scripts/repo-run-registry.sh"
-  if [[ ! -x "${registry}" ]]; then
-    echo "skip: repo-run-registry.sh is not executable"
+  if ! command -v hq >/dev/null 2>&1; then
+    echo "skip: hq CLI not found"
     return 0
   fi
 
-  "${registry}" check --target "${target_path}" --pid 0 --session-id "__codex_preflight__"
+  hq core --hq-root "${REPO_ROOT}" repo-run-registry check --target "${target_path}" --pid 0 --session-id "__codex_preflight__"
   echo "ok: repo preflight passed"
 }
 

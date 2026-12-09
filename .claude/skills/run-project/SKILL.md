@@ -70,7 +70,7 @@ Extract from `$ARGUMENTS`:
 - `--inline` — the default: dispatch each story through `/execute-task` (Step 3 in default mode, Step 3L in advanced mode). The name is historical; it means story-delegated execution, as opposed to `--interactive` parent-driven editing.
 - `--interactive` or `--session-mode` — parent-driven Codex execution
 - `--ralph-mode` — the same story loop as default, run unattended: skip the preflight approval, auto-advance through every story without between-story pauses, and report once at the end
-- `--pipeline` — opt-in pipeline mode (Step 3P, advanced mode only): one persistent loop-mode lane per worker for the whole run, plus a detached driver script (`core/scripts/pipeline-driver.sh`) that routes story phases through them. Without this flag nothing in Step 3P applies and the default story path runs unchanged.
+- `--pipeline` — opt-in pipeline mode (Step 3P, advanced mode only): one persistent loop-mode lane per worker for the whole run, plus a detached driver script (`hq core pipeline driver`) that routes story phases through them. Without this flag nothing in Step 3P applies and the default story path runs unchanged.
 - `--in-place` — (ralph) skip feature-branch pre-creation; work on the current checkout
 - `--timeout N` — (ralph) per-story wall-clock budget in minutes before a story is marked `blocked: TIMEOUT`. This is the waiter's `deadline` file (dispatch protocol §4-§5), not the runner's `timeoutSecs` — that one only warns and never kills, so it cannot bound anything on its own.
 - `--resume` continues from the next incomplete story (read from `state.json`)
@@ -185,7 +185,7 @@ For each approved incomplete story:
 2. Write the story brief to a file. It tells the subagent to run
    `/execute-task {project}/{story-id}` in default mode and includes
    `RETURN CONTRACT: json`, the bound company, applicable policies, the target
-   repo, and the `verify-story-deliverables.sh` evidence gate.
+   repo, and the `hq core verify-story-deliverables` evidence gate.
 3. Dispatch one subagent for the story with the brief file path as its
    prompt and wait for its final message. In Claude Code, use `Agent` with
    `name: "story-{story-id}"` and a subagent type that has the `Agent` tool;
@@ -323,7 +323,7 @@ For each approved incomplete story:
    the soonest reset from `next_reset` in one line and never pick an account by
    hand. The brief tells the lane to run `/execute-task {project}/{story-id}` and
    includes `RETURN CONTRACT: json`, applicable policies, the target repo, and
-   the `verify-story-deliverables.sh` evidence gate. The brief also carries
+   the `hq core verify-story-deliverables` evidence gate. The brief also carries
    the envelope line from Step 4 of
    `.claude/skills/_shared/conduct-dispatch-core.md` verbatim, as one line:
 
@@ -406,8 +406,8 @@ step: the story path is Step 3 (default) or Step 3L (advanced), and nothing
 below changes it.
 
 In pipeline mode each worker gets one `hq runners` loop lane for the whole run.
-A detached driver, `core/scripts/pipeline-driver.sh`, owns the story queue: it
-calls `core/scripts/pipeline-conductor.sh` to route each phase with
+A detached driver, `hq core pipeline driver`, owns the story queue: it
+calls `hq core pipeline conductor` to route each phase with
 `hq runners enqueue`, accepts each phase's handoff, and re-checks acceptance criteria.
 The driver makes no engine calls. The parent does not run story coordinators.
 Paths below are under `workspace/orchestrator/{project}/pipeline/`; `{state}`
@@ -544,7 +544,7 @@ go. A story needs one when it carries `approval: "explicit"` (the canonical
 key; `needsApproval: true` is read as an alias), or when the conductor's
 release detector flags it: its declared files or acceptance criteria mention
 deploy, release, production, or merging to the base branch (the patterns are
-`RELEASE_PATTERNS` in `pipeline-conductor.sh`). Such a story is held
+`RELEASE_PATTERNS` in `hq core pipeline conductor`). Such a story is held
 `awaiting_go` before its first implementing phase, whatever the worker's
 `approval_required` says (a release story on `qa-tester` is held too), with
 `{state}/decisions/<story>-go.md`. `release` does not apply to it. After the
@@ -647,7 +647,7 @@ exits it writes `{state}/driver/exit` as `<code> <reason>`:
 |---|---|---|
 | 0 | every story finished (verified, failed after its one reroute, accepted as a partial draft, or parked); `report.md` has its `FINAL:` line | 3P.8 |
 | 2 | usage error | fix the command |
-| 20 | a regression gate is due | run the gate in the `regression-gate` slot (Step 3L.c), record `pipeline-conductor.sh gate result pass\|fail --state {state}` (add `--story {id} --note "..."` to a `fail` caused by one verified story: it reopens that story, see 3P.6), relaunch the driver |
+| 20 | a regression gate is due | run the gate in the `regression-gate` slot (Step 3L.c), record `hq core pipeline conductor gate result pass\|fail --state {state}` (add `--story {id} --note "..."` to a `fail` caused by one verified story: it reopens that story, see 3P.6), relaunch the driver |
 | 21 | a decision is needed: a story is held for approval; a phase returned `blocked`, a story has no worktree for its repo, or a story is `awaiting_go`, and nothing else can move; the gate failed; a phase returned `failed` `--max-phase-fails` times; or a phase's engine exited early twice (`engine_exited_early`, see below) (the reason names the status or `engine_exited_early` and the attempt count; the story is then held as `blocked_needs_owner` with `{state}/decisions/<story>-blocked-<phase>.md` carrying each failed handoff's text) | 3P.6: read the decision item, ask the owner once, run the matching command (`resolve --as retry --prd <prd>` re-reads the story's phases, so fix the sequence first with `overlay set` when the lane was wrong; the attempt count starts over), relaunch the driver |
 | 22 | an in-flight phase passed its deadline with no handoff | check the lane with `hq runners list --json`, then relaunch the driver or stop the run |
 | 23 | the conductor helper printed something unexpected | read the last lines of `driver.log`, surface them, do not relaunch blindly |
@@ -656,7 +656,7 @@ exits it writes `{state}/driver/exit` as `<code> <reason>`:
 | 26 | lane down: `hq runners enqueue` reports `loop_not_running`; the story stays `queued` and its worker mapping is removed | restart the driver; the next route creates a fresh loop lane |
 | 27 | no lane: a phase's worker has no row in `pipeline/table.tsv`; the reason names the worker and the story stays `queued` | add the row (ask the owner for its engine and model), launch that worker's loop lane as 3P.5 does, relaunch the driver |
 | 28 | a loop lane parked its phase after repeated stalls and raised a question | list its pending question with `hq runners questions list --company {company} --json`, answer it, then restart the driver |
-| 29 | stopped on request: the parent ran `pipeline-conductor.sh stop` (see "Stopping a run" below) | relaunch the driver when the owner wants to resume |
+| 29 | stopped on request: the parent ran `hq core pipeline conductor stop` (see "Stopping a run" below) | relaunch the driver when the owner wants to resume |
 | 130, 143 | interrupted or terminated; in-flight phases are marked `interrupted` first | relaunch the driver; it routes interrupted stories first |
 
 **Early engine exit.** When a loop lane's engine call for a phase returns
@@ -738,7 +738,7 @@ only loop, and it runs outside every lane.
   at a time: approval items in `{state}/decisions/` marked `status: pending`,
   and loop lane questions with `hq runners questions list --company {company}
   --json`. Answer with `hq runners questions answer`. Apply
-  each answer with `pipeline-conductor.sh release`, or as the item's options
+  each answer with `hq core pipeline conductor release`, or as the item's options
   describe, then relaunch the driver.
 - On exit 21 for a blocked story (`decisions/<story>-blocked-<phase>.md`,
   `status: pending`): read the decision item, ask the owner once and quote the
@@ -836,7 +836,7 @@ Process:
    - make edits directly
    - run back-pressure checks
    - commit per story
-   - mark `passes: true` only after verification (worker proof, commits, and the evidence check `verify-story-deliverables.sh --evidence-json … --commits-json … --write` exit 0)
+   - mark `passes: true` only after verification (worker proof, commits, and the evidence check `hq core verify-story-deliverables --evidence-json … --commits-json … --write` exit 0)
    - do not claim `workers_run` or worker-backed completion unless `/execute-task` actually ran through the worker system
    - update `workspace/orchestrator/{project}/state.json` with `core/scripts/run-project-state.sh` (`init` once, then `start` and `complete`/`fail` per story, as in Step 3b)
 6. Pause between stories and ask continue / adjust / stop.

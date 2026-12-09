@@ -1,0 +1,1 @@
+- Retired 9 legacy shell tests whose primary hook subjects were already retired in v17, plus `core/scripts/tests/hook-process-budget-common.sh` and `core/scripts/tests/fixtures/hook-process-budgets/` (Wave 2A-2).

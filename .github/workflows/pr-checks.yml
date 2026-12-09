@@ -94,10 +94,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/anywhere-vm-test.test.sh
-      - name: MSYS2 environment guards match UCRT64 and CLANG64
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/msys2-environment-guards.test.sh
       - name: PR review checkout stays cached, scoped and cleaned up
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -282,16 +278,6 @@ jobs:
         if: ${{ false }}
         continue-on-error: true
         run: bash core/scripts/tests/block-hq-root-git-mutation-spellings.test.sh
-      - name: Guards that read raw stdin strip jq.exe CRLF through hq_crlf_to_lf
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        continue-on-error: true
-        run: bash core/scripts/tests/hook-stdin-crlf-guards.test.sh
-      - name: Dotenv content guard blocks a bad first line followed by more than a pipe buffer
-        # Moved to the local runner: bash core/scripts/ci/local-guard-checks.sh (check env-file-guard-large-content). Paused 2026-12-04.
-        if: ${{ false }}
-        continue-on-error: true
-        run: bash core/scripts/tests/env-file-guard-large-content.test.sh
       - name: hq_crlf_to_lf avoids per-byte reads on Windows
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -357,10 +343,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/auto-acl-suggest.test.sh
-      - name: Stop reminder smoke test
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/auto-acl-share-reminder.test.sh
       - name: /hq-share mints at delivery and re-mints stale links (feedback 1c1608cb)
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -451,7 +433,6 @@ jobs:
           command -v yq >/dev/null
           bash core/scripts/tests/hq-job-run.test.sh
           bash core/scripts/tests/hq-job-run-approval-mode.test.sh
-          bash core/scripts/tests/hq-job-probe.test.sh
           HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/hq-job-notify.test.sh
           HQ_CLI_REQUIRED_IN_CI=1 bash core/scripts/tests/hq-job-alerts.test.sh
 
@@ -500,9 +481,6 @@ jobs:
         if: ${{ false }}
         continue-on-error: true
         run: bash core/scripts/tests/redact-credential-output.test.sh
-      - name: Safe-store helper refuses planted links, FIFOs and open modes
-        continue-on-error: true
-        run: bash core/scripts/tests/safe-store.test.sh
 
   credential-and-tenant-guards:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -833,8 +811,6 @@ jobs:
         run: bash core/scripts/tests/hook-lib-lexer-substitutions.test.sh
       - name: start_session side sessions lock to the parent's company
         run: timeout 120s bash core/scripts/tests/spawn-company-handoff.test.sh
-      - name: ontology-audience-grant shares the recursive folder/* glob, never a bare private folder
-        run: bash core/scripts/tests/ontology-audience-grant.test.sh
 
   # Required gate (main_protect). Green only when every shard above passed;
   # a failed, skipped or cancelled shard reds it, so the split cannot drop a suite.

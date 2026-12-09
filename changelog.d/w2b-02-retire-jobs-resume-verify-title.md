@@ -1,0 +1,1 @@
+- Retired 7 unpinned scripts (`jobs-validate.sh`, `jobs-schedule-parse.sh`, `session-title.sh`, `session-title-config.sh`, `detect-stale-review-base.sh`, `resume-thread-lock.sh`, `verify-story-deliverables.sh`) and 9 paired legacy shell tests; switched skill/doc callers to native `hq core` commands (Wave 2B-02 Batch 3A).

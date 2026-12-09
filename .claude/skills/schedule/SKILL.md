@@ -1,7 +1,7 @@
 ---
 name: schedule
 description: "Schedule recurring Claude/Codex agent jobs on a personal or company Outpost — structured checklist requirements, dm alert profile, status-aware list from hq-pro. Alias: /job (deprecated)."
-allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Bash(hq core jobs schedule-parse:*), Bash(bash core/scripts/jobs-schedule-parse.sh:*), Bash(hq core jobs validate:*), Bash(hq:*), AskUserQuestion
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Bash(hq core jobs schedule-parse:*), Bash(hq core jobs validate:*), Bash(hq:*), AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI. On Antigravity 2.34+, /schedule collides with the built-in slash command."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -43,7 +43,7 @@ Args arrive in `$ARGUMENTS`.
    exists). Local secret listing is for **picking names** into the checklist.
 2. **No local timers.** Do not write crontab, launchd plists, or systemd units
    on the calling machine.
-3. **Validate before write.** Always run `jobs-validate.sh` on the target file;
+3. **Validate before write.** Always run `hq core jobs validate` on the target file;
    abort the write if it fails.
 4. **No Outpost → no file.** Check the Outpost that will run the job: for a
    company job, `hq outposts list --company <co>`; for a personal job,
@@ -61,7 +61,7 @@ Args arrive in `$ARGUMENTS`.
    optional "suggest from prompt" assist may pre-fill options but **never**
    writes without checklist confirmation.
 6. **Cron only in YAML.** NL schedules are resolved at add time and never
-   stored raw (`jobs-schedule-parse.sh`).
+   stored raw (`hq core jobs schedule-parse`).
 7. **After every mutation** (add/rm/enable/disable): push so the box sees it:
    ```bash
    hq sync push --personal --hq-root <hqRoot> --on-conflict overwrite -- \
@@ -82,12 +82,11 @@ Args arrive in `$ARGUMENTS`.
 
 ## Resolve HQ root + scripts
 
-1. Prefer cwd / `$CLAUDE_PROJECT_DIR` when it contains `core/scripts/jobs-validate.sh`.
+1. Prefer cwd / `$CLAUDE_PROJECT_DIR` when it contains `core/core.yaml`.
 2. Else resolve HQ root (`~/.hq/menubar.json` → `hqPath`, else walk for
    `core/core.yaml`).
 3. Scripts must exist:
-   - `core/scripts/jobs-validate.sh`
-   - `core/scripts/jobs-schedule-parse.sh`
+   - `hq core jobs validate` / `hq core jobs schedule-parse`
    If missing, say the feature branch is not installed in this tree and stop.
 
 ## Status API (US-009)
@@ -159,7 +158,7 @@ Split loosely: schedule phrase vs job description when both appear
 (e.g. `every weekday at 9am, triage new Sentry issues`).
 
 ```bash
-bash core/scripts/jobs-schedule-parse.sh --tz "$TZ_IANA" "$SCHEDULE_TEXT"
+hq core jobs schedule-parse --tz "$TZ_IANA" "$SCHEDULE_TEXT"
 # → {"ok":true,"cron":"...","timezone":"...","human":"...","source":"nl"|"cron"}
 ```
 

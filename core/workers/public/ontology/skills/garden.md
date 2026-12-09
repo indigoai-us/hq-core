@@ -24,7 +24,7 @@ Spec: `core/knowledge/public/hq-core/ontology-local-spec.md`.
    daily `_index`, and the `.last-run` watermark. Running it twice changes
    nothing.
 4. **Grant audiences (cloud-backed companies only).** For every `@{key}` folder
-   created in this run, run `core/scripts/ontology-audience-grant.sh --company
+   created in this run, run `hq core ontology audience-grant --company
    {co}`. It grants read to exactly the principals in `_audience.yaml` and reads
    every grant back. A failed readback stops the run; leave it for a human.
    Local-only companies skip this step.

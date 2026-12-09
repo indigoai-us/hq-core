@@ -13,8 +13,8 @@ Spec: `core/knowledge/public/hq-core/ontology-local-spec.md`.
 ```bash
 co="$(bash core/scripts/hq-session.sh get company_slug 2>/dev/null)"
 [ -n "$co" ] && [ "$co" != personal ] || exit 0          # no bound company: skip
-sig="$(bash core/scripts/knowledge-prefs.sh get "$co" signals_capture)"
-ont="$(bash core/scripts/knowledge-prefs.sh get "$co" ontology_capture)"
+sig="$(hq core knowledge-prefs get "$co" signals_capture)"
+ont="$(hq core knowledge-prefs get "$co" ontology_capture)"
 ```
 
 If both are `false`, stop here. Do not create any `_candidates/` directory.
@@ -34,7 +34,7 @@ If both are `false`, stop here. Do not create any `_candidates/` directory.
 For each item, one call:
 
 ```bash
-bash core/scripts/ontology-candidate.sh write --company "$co" \
+hq core ontology candidate write --company "$co" \
   --kind signal --type decision \
   --audience "$aud" --source-ref "handoff:$THREAD_ID" \
   --body "<one-line canonical statement>"
