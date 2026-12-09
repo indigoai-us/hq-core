@@ -28,7 +28,7 @@ Route each task to the first match:
    HQ root (`use_worktree: false`, no `cwd`), even for repo work; its brief
    tells it to create its own worktree inside the repo.
 
-`bash core/scripts/conduct-standing.sh route --kind <answer|status|lookup|small|ongoing>
+`hq core conduct-standing route --kind <answer|status|lookup|small|ongoing>
 [--worker <id> --company <slug>] [--outlives] [--engine <e>] [--host <claude|codex>] [--runner <r>]`
 resolves the runner and prints the route. Pass `--host codex` in a Codex
 session, so a Codex engine there stays in default mode. Under the default runner the route
@@ -36,7 +36,7 @@ is one of `inline`, `subagent` (one-off), `standing-subagent` (a lane: reuse
 the open `runs.json` lane for the worker, or start it), `child-session` (work
 that must outlive this turn), or `needs-runners` (an engine other than the
 host's: offer `/conduct-runners`). The default path never opens or messages a
-runner lane. Its one runner-lane call is `conduct-standing.sh close`, which
+runner lane. Its one runner-lane call is `hq core conduct-standing close`, which
 ends leftover runner lanes this session opened, at `/conduct off` and before
 `/handoff`.
 
@@ -74,7 +74,7 @@ included, into the worker, and the brief already carries the context.
    pass/fail and sidecar log paths, and open questions in `report.md`, and
    reference log files from `artifacts`.
 2. When the brief changes a repo, create a dedicated worktree on a feature
-   branch before dispatch (`bash <hq_root>/core/scripts/worktree-backend.sh add
+   branch before dispatch (`hq core worktree-backend add
    --repo <repo> --path <hq_root>/workspace/worktrees/<name> --new-branch
    <branch> --base origin/<base>`, with absolute paths; it uses copy-on-write
    when it can) and name it in the brief. Two
@@ -82,7 +82,7 @@ included, into the worker, and the brief already carries the context.
    the first subagent to finish.
 3. Generate a unique `round_id` and capture `since` (UTC seconds), then call the
    `Agent` tool with `run_in_background: true`:
-   - `subagent_type`: from `bash core/scripts/conduct-standing.sh agent-type
+   - `subagent_type`: from `hq core conduct-standing agent-type
      --worker <worker> --company <company>`. It returns the worker id when a
      Claude agent definition of that name exists (`.claude/agents/<id>.md`
      or the user's agents dir), otherwise `general-purpose`. For

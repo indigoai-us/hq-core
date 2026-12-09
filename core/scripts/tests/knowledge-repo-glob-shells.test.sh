@@ -97,9 +97,9 @@ for skill in checkpoint cleanup; do
   if [[ "$skill" == checkpoint ]]; then
     # /checkpoint runs the loop from a bash script (feedback 5ad007c4); the
     # skill must call it, and the call is what an agent types into its shell.
-    grep -Fq 'bash core/scripts/checkpoint-knowledge-repos.sh "$PWD"' "$ROOT/.claude/skills/checkpoint/SKILL.md" ||
-      fail "checkpoint SKILL.md does not call core/scripts/checkpoint-knowledge-repos.sh"
-    snippet="bash '$ROOT/core/scripts/checkpoint-knowledge-repos.sh' \"\$PWD\""
+    grep -Fq 'hq core checkpoint-knowledge-repos "$PWD"' "$ROOT/.claude/skills/checkpoint/SKILL.md" ||
+      fail "checkpoint SKILL.md does not call hq core checkpoint-knowledge-repos"
+    snippet='hq core checkpoint-knowledge-repos "$PWD"'
   else
     snippet="$(extract_knowledge_loop "$ROOT/.claude/skills/$skill/SKILL.md")"
   fi

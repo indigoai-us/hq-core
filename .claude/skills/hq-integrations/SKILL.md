@@ -49,9 +49,9 @@ hq integrations disconnect [app] [--yes]          # owner/admin (alias: remove)
 
 ## Which apps can I use?
 
-Sessions get a short SessionStart note, "HQ Integrations you can use in company <slug>", listing the apps that are connected AND shared with the caller in the active company. It comes from a per-company cache refreshed in the background (`core/scripts/usable-integrations.sh`), so it may be up to an hour old, and it is absent when the company is unknown, the caller is signed out, or the cache is cold. A session started at the HQ root gets the device's default company, labeled as such; ignore that note once the session is bound to another company.
+Sessions get a short SessionStart note, "HQ Integrations you can use in company <slug>", listing the apps that are connected AND shared with the caller in the active company. It comes from a per-company cache refreshed in the background (`hq core usable-integrations`), so it may be up to an hour old, and it is absent when the company is unknown, the caller is signed out, or the cache is cold. A session started at the HQ root gets the device's default company, labeled as such; ignore that note once the session is bound to another company.
 
-- `bash core/scripts/usable-integrations.sh show --company <slug>` prints the cached list (refreshing it when stale) with the exact flag per app.
+- `hq core usable-integrations show --company <slug>` prints the cached list (refreshing it when stale) with the exact flag per app.
 - `hq integrations list --usable --company <slug>` asks the server live. An app connected but missing from this list is not shared with the caller: say so and suggest asking an admin to share it.
 - When two connections share a provider the list prints `--connection <id>`; use it, because `--provider` would pick the first match whoever may use it.
 - Never use one company's apps for another company's work.

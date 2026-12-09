@@ -88,7 +88,7 @@ session launched:
 
 - The child list for Step 4 (b) is this session's lanes from
   `hq runners list --json` plus its standing lanes from
-  `bash core/scripts/conduct-standing.sh list`. Match the ask against each
+  `hq core conduct-standing list`. Match the ask against each
   lane's title, worker, and company.
 - Route a work request to a running lane with
   `hq runners message <lane> --text "<ask, who asked, where>"`, and arm the

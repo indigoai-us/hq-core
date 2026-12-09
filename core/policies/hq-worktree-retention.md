@@ -54,7 +54,7 @@ Every skipped worktree is printed with its reason (`skip  [<reason>] <path>`).
 ### Every GC path follows the same ownership rule
 
 - `core/scripts/worktree-gc.sh` (this policy; run by `/handoff`).
-- `core/scripts/free-disk-space.sh prune-backed-up` and `slim-idle`
+- `hq core free-disk-space prune-backed-up` and `slim-idle`
   (`/free-disk-space`): keeps `reason=live-session` / `reason=recent-session`
   worktrees in addition to its dirty, no-upstream, unpushed, stash, and recent
   checks. "Recent" covers any file in the tree and the HEAD reflog, not only the

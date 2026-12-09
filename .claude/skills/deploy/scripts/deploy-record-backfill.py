@@ -328,7 +328,7 @@ def list_apps(opts, company, env, pacer, root):
         apps = [a for a in data.get("apps") or [] if isinstance(a, dict)]
         return check_gate_fields(apps), os.environ.get("HQ_DEPLOY_BACKFILL_OWNER", "")
     api = resolve_api(opts, root, env)
-    ident = run_json(["bash", os.path.join(DEPLOY_SCRIPTS, "identity-resolve.sh")], env)
+    ident = run_json(["hq", "core", "deploy-identity-resolve"], env)
     if ident.get("status") != "ok" or not ident.get("jwt"):
         raise Fail("login_required", "sign in with /hq-login, then run this again")
     owner = jwt_sub(ident["jwt"])

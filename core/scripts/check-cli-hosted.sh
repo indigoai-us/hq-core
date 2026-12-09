@@ -117,14 +117,19 @@ is_explicitly_allowed_cli_source() {
     core/scripts/check-cli-hosted.sh) return 0 ;;
     # The CI installer probes for the hidden core group before running tests.
     core/scripts/ci/install-pinned-hq-cli.sh) return 0 ;;
-    # Settings healer queries an optional offline capability; it does not forward
-    # its implementation to the CLI and retains bash when the probe is absent.
-    core/scripts/restore-hook-settings.sh) return 0 ;;
+    # setup.sh calls hq core restore-hook-settings directly when hq is on PATH.
+    core/scripts/setup.sh) return 0 ;;
+    # run-project.sh calls hq core worktree-backend when creating worktrees.
+    .claude/scripts/run-project.sh) return 0 ;;
+    # Thin compat forwarder for company-jobs / systemd callers -> hq core agent-session.
+    core/scripts/hq-agent-session.sh) return 0 ;;
+    # check-skill-edit.sh verifies intent-index freshness via hq core build-intent-index.
+    core/scripts/check-skill-edit.sh) return 0 ;;
     # Upgrade migrator rewrites retired script paths in personal/ and companies/*/ to `hq core` text.
     core/scripts/migrate-retired-core-callers.mjs) return 0 ;;
     # These look up the conduct runner with hq core conduct-runner-resolve;
     # the rest of each script stays bash.
-    core/scripts/conduct-standing.sh|core/scripts/lanes-workers.sh) return 0 ;;
+    core/scripts/lanes-workers.sh) return 0 ;;
     # Checks repo-run-registry status via hq core repo-run-registry; the rest stays bash.
     core/scripts/codex-preflight.sh) return 0 ;;
     *) return 1 ;;

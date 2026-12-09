@@ -1,7 +1,7 @@
 ---
 name: brainstorm
 description: Compare approaches to best-in-class prior art, merge existing work, verify cruft removal, and recommend the most durable design before PRD work.
-allowed-tools: Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Task, Bash(hq core work-mesh-bind-trusted:*), Bash(bash core/scripts/work-mesh-project-registration-offer.sh:*), Bash(hq core register-project:*), Bash, AskUserQuestion, WebSearch, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Task, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core work-mesh-project-registration-offer:*), Bash(hq core register-project:*), Bash, AskUserQuestion, WebSearch, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -122,7 +122,7 @@ Then register the entry in Work Mesh. This is always-on for cloud-backed
 companies; there is no flag and no prompt.
 
 ```bash
-bash core/scripts/work-mesh-project-registration-offer.sh --check {co} {board-project-id}
+hq core work-mesh-project-registration-offer --check {co} {board-project-id}
 ```
 
 - `register` → run the registration and verify its one output line:

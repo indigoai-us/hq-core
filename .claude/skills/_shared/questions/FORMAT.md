@@ -43,7 +43,7 @@ What is the scope boundary for v1?
 ## Validating a set
 
 ```bash
-bash .claude/skills/grilling/frontier.sh count <question_set> --known <id,id>
+hq core grilling-frontier count <question_set> --known <id,id>
 ```
 
 The command prints the count object the engine would return if every remaining decision were asked, or an error naming the bad field.

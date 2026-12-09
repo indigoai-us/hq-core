@@ -1,7 +1,7 @@
 ---
 name: deploy
 description: Deploy or share generated HQ artifacts through hq-deploy.
-allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(printf:*), Bash(python3:*), Bash(.claude/skills/deploy/scripts/identity-resolve.sh:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ORG_JSON=$(hq deploy resolve-org:*), Bash(API="$(.claude/skills/deploy/scripts/resolve-deploy-api.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(SHRINK_JSON=$(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(.claude/skills/deploy/scripts/comments-watch.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Bash(hq deploy:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(bash .claude/skills/project-summary/scripts/deploy-summary.sh:*), Bash(HQ_DEPLOY_SUMMARY_REGATE=1 bash .claude/skills/project-summary/scripts/deploy-summary.sh:*), Edit, Write
+allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(printf:*), Bash(python3:*), Bash(hq core deploy-identity-resolve:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ORG_JSON=$(hq deploy resolve-org:*), Bash(API="$(.claude/skills/deploy/scripts/resolve-deploy-api.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(SHRINK_JSON=$(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(hq core deploy-comments-watch:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Bash(hq deploy:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core deploy-summary:*), Bash(HQ_DEPLOY_SUMMARY_REGATE=1 hq core deploy-summary:*), Edit, Write
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -24,7 +24,7 @@ Skill for deploying web artifacts to hq-deploy infrastructure. Invoked directly 
 It needs hq-cli 5.345.311 or later, a signed-in `hq login`, `jq`, and an HQ checkout (or `HQ_ROOT`). Run it as one command with your three values. The folder is an absolute path or a path relative to the HQ root. In this example the folder is `workspace/reports/q3-summary`, the app name is `q3-summary` and the company slug is `acme`. Replace each with your own values:
 
 ```bash
-bash .claude/skills/project-summary/scripts/deploy-summary.sh workspace/reports/q3-summary q3-summary acme
+hq core deploy-summary workspace/reports/q3-summary q3-summary acme
 ```
 
 It applies and proves the gate before uploading, and takes the app down if the gate cannot be proven afterwards. It prints `LIVE=`, `MODE=`, `GATE=` (and `PASSWORD=` in password mode).
@@ -154,7 +154,7 @@ The engine is **three phases**, structured by data-dependency. Independent work 
 
 | Script | Purpose | Returns |
 |--------|---------|---------|
-| `.claude/skills/deploy/scripts/identity-resolve.sh` | Resolves Cognito JWT (cache → refresh → login); `--force-refresh` bypasses a rejected cache token; jq preferred, node via `hook-lib.sh` | `{"status":"ok"\|"login_required"\|"missing_dependency",...}` |
+| `hq core deploy-identity-resolve` | Resolves Cognito JWT (cache → refresh → login); `--force-refresh` bypasses a rejected cache token; jq preferred, node via `hook-lib.sh` | `{"status":"ok"\|"login_required"\|"missing_dependency",...}` |
 | `.claude/skills/deploy/scripts/sensitivity-check.sh <path> [user_msg]` | Classifies artifact sensitivity (filename-list grep, no content surfaces) | `{"sensitive":bool,"trigger":string\|null}` |
 | `.claude/skills/deploy/scripts/guardrails-check.sh <output_dir>` | Caps + builds tarball | `{"pass":bool,"reason":string\|null,"tarball_path":string,...}` |
 | `.claude/skills/deploy/scripts/og-inject.sh <output_dir> [base_url] [app_name] [api_base]` | Injects OG/Twitter preview tags; `base_url` is the app URL the API returned. With no page image, points og:image at hq-deploy's generated card (`<api_base>/api/public/apps/<slug>/card.jpg`, or `https://api.<rest of the base_url host>` when `api_base` is not given), using a blank `_hq-og.png` placeholder only when `base_url` is empty; also adds og:video pointing at a build `og*.mp4` or hq-deploy's `<api_base>/api/public/apps/<slug>/preview.mp4` (a recording of the page once a public app has one, else 404 so iMessage shows og:image; other apps always show og:image; gated apps never get a video); on pages that already have tags, rewrites a legacy `card.png` image URL to `card.jpg` in place and adds only the og:video block when the page has none | `{"injected":int,"rewritten":int,"videoAdded":int,"image":string,"video":"api\|existing\|none","changed":bool}` |
@@ -595,7 +595,7 @@ T_SENSITIVITY=$(mktemp -t hq-deploy-sensitivity.XXXXXX)
 T_BUILD=$(mktemp -t hq-deploy-build.XXXXXX)
 
 # A.2.1 — Identity in background (script self-resolves cache/refresh/login)
-.claude/skills/deploy/scripts/identity-resolve.sh > "$T_IDENTITY" 2>/dev/null &
+hq core deploy-identity-resolve > "$T_IDENTITY" 2>/dev/null &
 IDENTITY_PID=$!
 
 # A.2.2 — Sensitivity in background ($LATEST_USER_MSG = excerpt of latest user message, ≤200 chars)
@@ -701,7 +701,7 @@ if [ -z "$ORG_SLUG" ] && [ "$IDENTITY_STATUS" = "ok" ]; then
   #   - checks a VAULT_API_URL override: https://host[:port], no user info,
   #     path, query or fragment. Otherwise it prints STOP and exits non-zero
   #     before any token is read. A host other than the default prints a note;
-  #   - signs in through identity-resolve.sh (for a machine identity, the ID
+  #   - signs in through hq core deploy-identity-resolve (for a machine identity, the ID
   #     token, so vault sees the agt_ claims) and keeps the token to itself;
   #   - single active -> slug (looked up by companyUid when the membership has
   #     no companySlug); none -> personal (machine: machine_no_orgs); many ->
@@ -732,7 +732,7 @@ if [ -z "$ORG_SLUG" ] && [ "$IDENTITY_STATUS" = "ok" ]; then
 fi
 ```
 
-After A.5, Phase C upload proceeds when **either** `$ORG_SLUG` is set (company deploy) **or** `PERSONAL_SCOPE=true` (a signed-in person with no company → personal deploy). Every hq-deploy call goes through `hq deploy` and carries the scope: `--company "$ORG_SLUG"` or `--personal` (`"${HQ_SCOPE_ARGS[@]}"`, or `EVENT_SCOPE` for site events), which sends `X-Org-Slug` for company deploys and `X-HQ-Deploy-Scope: personal` for personal deploys. `comments-watch.sh` takes `--org <slug>` or `--personal` and passes the same scope to `hq deploy comments list`. A machine identity can never use the personal fallback: zero memberships set `machine_no_orgs` and skip upload. Never silently fall back to a hardcoded org. The remaining unresolved states (`multi-org`, `missing_dependency`, `machine_no_orgs`, vault-unreachable) skip the upload and hit the state-aware CTA at C.5, which reads `$ORG_RESOLUTION_STATE`.
+After A.5, Phase C upload proceeds when **either** `$ORG_SLUG` is set (company deploy) **or** `PERSONAL_SCOPE=true` (a signed-in person with no company → personal deploy). Every hq-deploy call goes through `hq deploy` and carries the scope: `--company "$ORG_SLUG"` or `--personal` (`"${HQ_SCOPE_ARGS[@]}"`, or `EVENT_SCOPE` for site events), which sends `X-Org-Slug` for company deploys and `X-HQ-Deploy-Scope: personal` for personal deploys. `hq core deploy-comments-watch` takes `--org <slug>` or `--personal` and passes the same scope to `hq deploy comments list`. A machine identity can never use the personal fallback: zero memberships set `machine_no_orgs` and skip upload. Never silently fall back to a hardcoded org. The remaining unresolved states (`multi-org`, `missing_dependency`, `machine_no_orgs`, vault-unreachable) skip the upload and hit the state-aware CTA at C.5, which reads `$ORG_RESOLUTION_STATE`.
 
 A personal deploy has no company to gate against, so `company` / `selected` access modes are impossible. Normalize the access mode chosen in A.4 before Phase C:
 
@@ -1141,10 +1141,10 @@ Skipped when `ROUTE_MODE=true`. The new route inherits the host's existing gate;
 
 Run this right after "Find or create the app", **before** social preview tags and before any static, app, or SSR upload. The app id comes from the lookup or the create response; nothing here needs the upload. Applying the gate first means new content is never served without it. Until 2026-10-18 this step ran after the upload, so any failure between the upload and the gate (an expired token, an unresolved app id) left the artifact public; project-summary hit that twice that day. Branch on `ACCESS_MODE`. Use `PUT /access-policy` for first-class Cognito policy modes (`company`, `selected`, policy-versioned password); use `POST /access-mode` for legacy password/private transitions and allowlist cleanup.
 
-For grantee validation, send the id token when available. `identity-resolve.sh` returns the hq-deploy access token as `$JWT` and the companion id token as `id_token`; take it from that output only, keep it inside the shell, and never echo it.
+For grantee validation, send the id token when available. `hq core deploy-identity-resolve` returns the hq-deploy access token as `$JWT` and the companion id token as `id_token`; take it from that output only, keep it inside the shell, and never echo it.
 
 ```bash
-# BOTH tokens come from identity-resolve.sh — A.3 parsed `id_token` into
+# BOTH tokens come from hq core deploy-identity-resolve — A.3 parsed `id_token` into
 # $HQ_PRO_JWT. Never re-read ~/.hq/cognito-tokens.json with a raw `jq` (as this
 # did until 2026-07-19): only the resolver applies the expiry skew and the
 # refresh path, so a raw read bypasses both and hands C.3 an id token that can
@@ -1574,7 +1574,7 @@ If the user picks an interval, arm a persistent monitor (policy `hq-monitor-for-
 
 ```bash
 hq monitor start --persistent --description "comments-watch app $APP_ID ($SITE_NAME)" -- \
-  .claude/skills/deploy/scripts/comments-watch.sh watch --app "$APP_ID" --org "$ORG_SLUG" \
+  hq core deploy-comments-watch watch --app "$APP_ID" --org "$ORG_SLUG" \
   --cursor-file "workspace/site-comments/$APP_ID.cursor" --label "$SITE_NAME" --interval "$INTERVAL_SEC"
 ```
 
@@ -2009,7 +2009,7 @@ Before telling the user the site works, open the deployed page in a browser (or 
 
 | Script | Input | Returns |
 |--------|-------|---------|
-| `identity-resolve.sh` | `[--force-refresh]` (reads `~/.hq/cognito-tokens.json`) | `{"status":"ok","jwt":"...","id_token":"...","identity":"person\|machine","expires_at":<epoch-ms>,"source":"cache\|refresh\|login\|machine_mint"}` or `{"status":"login_required","reason":"..."}` or `{"status":"missing_dependency","dep":"jq\|node","install":"..."}`. A machine identity is detected from `HQ_MACHINE_CREDS_FILE` or `~/.hq-agent/machine-creds.json`, calls `hq-auth-refresh` without a browser, and returns its ID token in both `jwt` and `id_token` so agent claims reach hq-deploy and vault. A person keeps the access-token `jwt` path. `--force-refresh` bypasses a person's cache after an API 401. `id_token` is the only sanctioned source of the HQ Pro token — a raw `jq` read of the token file skips the expiry skew and the refresh path |
+| `hq core deploy-identity-resolve` | `[--force-refresh]` (reads `~/.hq/cognito-tokens.json`) | `{"status":"ok","jwt":"...","id_token":"...","identity":"person\|machine","expires_at":<epoch-ms>,"source":"cache\|refresh\|login\|machine_mint"}` or `{"status":"login_required","reason":"..."}` or `{"status":"missing_dependency","dep":"jq\|node","install":"..."}`. A machine identity is detected from `HQ_MACHINE_CREDS_FILE` or `~/.hq-agent/machine-creds.json`, calls `hq-auth-refresh` without a browser, and returns its ID token in both `jwt` and `id_token` so agent claims reach hq-deploy and vault. A person keeps the access-token `jwt` path. `--force-refresh` bypasses a person's cache after an API 401. `id_token` is the only sanctioned source of the HQ Pro token — a raw `jq` read of the token file skips the expiry skew and the refresh path |
 | `sensitivity-check.sh <path> [user_msg]` | artifact path + latest user message excerpt | `{"sensitive":bool,"trigger":"companies-data-path\|private-repo\|pii-detected\|financial-filename\|user-stated-private"\|null}` |
 | `guardrails-check.sh <output_dir>` | build output directory | `{"pass":bool,"reason":string\|null,"tarball_path":string,"size_bytes":int,"sha256":string,"file_count":int}` |
 | `og-inject.sh <output_dir> [base_url] [app_name] [api_base]` | static build dir (+ API-returned app URL, + deploy API base for the card and clip) | `{"injected":int,"rewritten":int,"videoAdded":int,"image":"card\|generated\|existing\|none","video":"api\|existing\|none","changed":bool}` |
@@ -2023,10 +2023,10 @@ Before telling the user the site works, open the deployed page in a browser (or 
 | `deploy-record-home.sh --subdomain <s> --source <dir> [--app-json <file>] [--access-mode <m>] [--company <slug>] [--project <slug>] [--copy yes\|no]` | where the record goes and whether to copy the source | `{"ok":true,"home","company","project","resolution","access_mode","copied","source","source_path",...}`; copies the source only for public and company deploys |
 | `deploy-record.sh --app-json <file> --source <dir> --home <dir> --description <text> --type <type> [--access-mode <m>] [--company <slug>] [--project <slug>] [--deploy-id <id>] [--source-path <path>] [--tag <tag>]...` | the app JSON, the source and the home | `{"ok":true,"record","subdomain","type","access_mode","words","truncated","tags"}`; page text only for public and company deploys |
 | `shrink-check.sh --new-dir <dir> (--live-dir <dir>\|--live-index-file <file>) [--confirm-shrink]` | the build about to upload + the local live snapshot, or a downloaded live index.html | `{"ok":true,"shrink":false}` or `{"ok":true,"shrink":true,"confirmed","reasons","message"}`; exit 3 when index.html or total size drops by more than half, or live files are missing, and `--confirm-shrink` was not given |
-| `comments-watch.sh watch --app <id> (--org <slug>\|--personal) --cursor-file <path> [--label <name>] [--interval <sec>=300] [--once]` | app id + scope; the cursor file holds the comment ids already seen | One JSON line per new comment: `{"type":"comment","app","id","author":{"name","email"},"body","anchor","status","deployId","createdAt"}`, plus `armed` (with `seeded`, the backlog recorded on first run), `comments_disabled`, `poll_failing`, `poll_recovered`, `cursor_write_failed`, `heartbeat`. Polls every 30 s or slower and runs until stopped. Bad arguments: `{"ok":false,"reason":"bad_args"}`, exit 64 |
+| `hq core deploy-comments-watch watch --app <id> (--org <slug>\|--personal) --cursor-file <path> [--label <name>] [--interval <sec>=300] [--once]` | app id + scope; the cursor file holds the comment ids already seen | One JSON line per new comment: `{"type":"comment","app","id","author":{"name","email"},"body","anchor","status","deployId","createdAt"}`, plus `armed` (with `seeded`, the backlog recorded on first run), `comments_disabled`, `poll_failing`, `poll_recovered`, `cursor_write_failed`, `heartbeat`. Polls every 30 s or slower and runs until stopped. Bad arguments: `{"ok":false,"reason":"bad_args"}`, exit 64 |
 
 All scripts:
-- Are deterministic and run in 0.3–0.5s (except `comments-watch.sh watch`, which runs until stopped)
+- Are deterministic and run in 0.3–0.5s (except `hq core deploy-comments-watch watch`, which runs until stopped)
 - Return exactly ONE line of JSON to stdout (except password-helper subcommands and the `watch` commands, which print one JSON line per event)
 - Never echo JWTs, artifact contents, or matched PII
 - Are forbidden by harness deny rules from being read directly — invocation is via Bash only

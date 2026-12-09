@@ -17,10 +17,10 @@ tags: [review, conductor, performance, disk]
 
 When you review someone else's pull request locally (`/review` on a PR, a
 reviewer rota, a conductor's review duty), the review stays thorough and the
-machine footprint stays small. Use `core/scripts/review-checkout.sh`.
+machine footprint stays small. Use `hq core review-checkout`.
 
 1. **One cached checkout per repo.** Run
-   `bash core/scripts/review-checkout.sh prepare --repo OWNER/NAME --pr N`.
+   `hq core review-checkout prepare --repo OWNER/NAME --pr N`.
    It keeps a single checkout at `workspace/review-cache/<owner>__<name>`,
    fetches `pull/N/head` into it and checks it out. Never `git clone` a new
    copy per PR or per PR head, and never put review checkouts in `/tmp`.
@@ -30,8 +30,8 @@ machine footprint stays small. Use `core/scripts/review-checkout.sh`.
    abandoned. Do not work around the refusal with a fresh clone.
 2. **Install only when a lockfile changed.** `prepare` prints
    `install=needed|skip|none`. Install only on `needed`, through `heavy`, then
-   run `review-checkout.sh installed --repo OWNER/NAME`.
-3. **Run only what the diff touches.** `review-checkout.sh affected --repo
+   run `hq core review-checkout installed --repo OWNER/NAME`.
+3. **Run only what the diff touches.** `hq core review-checkout affected --repo
    OWNER/NAME` lists the touched packages and test files. Run those tests,
    that package's type check and lint (for example `vitest related`, the
    package's own `test` script, the script's own `.test.sh`). Do not run a
@@ -41,17 +41,17 @@ machine footprint stays small. Use `core/scripts/review-checkout.sh`.
    the diff could cause, say so in the review instead of re-running the whole
    suite on this machine.
 5. **One heavy run at a time.** Wrap every install, build, type check and test
-   run in `bash core/scripts/review-checkout.sh heavy -- <command>`. It holds
+   run in `hq core review-checkout heavy -- <command>`. It holds
    one lock per HQ, so reviews never run heavy commands in parallel. Queue the
    next review behind it.
 6. **Clean up after posting.** When the review is posted, run
-   `review-checkout.sh cleanup --repo OWNER/NAME --pr N`. It deletes the
+   `hq core review-checkout cleanup --repo OWNER/NAME --pr N`. It deletes the
    per-review scratch directory and PR ref, releases the checkout for the
    next review, and keeps the cached checkout.
    Delete any other log or probe file the review made. Review notes worth
    keeping go to `workspace/reports/reviews/`, not `/tmp`.
 
-`review-checkout.sh stray` lists leftover per-PR clones under `/tmp`
+`hq core review-checkout stray` lists leftover per-PR clones under `/tmp`
 (`rv-*`, `rev-*`, `review-*`, `pr-*`) with their sizes. It deletes nothing;
 remove the ones your own reviews created.
 

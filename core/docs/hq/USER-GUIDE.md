@@ -102,7 +102,7 @@ Run `hq <command> --help` for options. Commonly used:
 | `hq sync now` | Push then pull the active company (`--all` for every membership plus the personal vault) |
 | `hq files share <prefix>...` | Share vault paths. Opens a share-session page; `--with <email\|grp_*\|@all> --permission <read\|write>` grants directly. Full reference: `.claude/skills/hq-files/SKILL.md` |
 | `hq secrets` / `hq run` | Manage secrets; run a command with secrets injected |
-| `hq scan secrets` | Check files or staged changes for secrets before they are committed. Turn on checking for every commit with `bash core/scripts/commit-secret-scan.sh enable` (off by default) |
+| `hq scan secrets` | Check files or staged changes for secrets before they are committed. Turn on checking for every commit with `hq core commit-secret-scan enable` (off by default) |
 | `hq dm <recipient-or-channel> "<message>"` | Send a direct message (see below) |
 | `hq search "<query>"` | Search the local HQ qmd index |
 | `hq bot` | Local bots on this computer |
@@ -347,7 +347,7 @@ Fingerprints are on by default. The setting lives in
 overrides it. To turn the trailer and footer off, run:
 
 ```bash
-bash core/scripts/hq-fingerprint-hooks.sh disable
+hq core fingerprint-hooks disable
 ```
 
 This writes `enabled: false` to `personal/settings/fingerprint.yaml`, so session
@@ -356,9 +356,9 @@ subcommands:
 
 | Command | Effect |
 |---------|--------|
-| `bash core/scripts/hq-fingerprint-hooks.sh status` | Show what is wired now and the recorded setting. |
-| `bash core/scripts/hq-fingerprint-hooks.sh enable [--replace]` | Wire the git hook and turn the trailer back on. |
-| `bash core/scripts/hq-fingerprint-hooks.sh disable [--dry-run]` | Turn the trailer off and record `enabled: false`. |
+| `hq core fingerprint-hooks status` | Show what is wired now and the recorded setting. |
+| `hq core fingerprint-hooks enable [--replace]` | Wire the git hook and turn the trailer back on. |
+| `hq core fingerprint-hooks disable [--dry-run]` | Turn the trailer off and record `enabled: false`. |
 
 The script exits `0` on success and `2` on a usage or setup error. While the
 setting is `enabled: true`, session start checks the hook wiring once a day.

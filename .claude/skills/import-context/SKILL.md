@@ -67,7 +67,7 @@ Announce: `Scanning for Claude artifacts… this is read-only and takes ~5s on t
 # Pick a UTC timestamp scan id (e.g. 20261129T120000Z) and pass literal paths:
 mkdir -p workspace/imports/<scan-id>
 
-bash .claude/skills/import-context/scan.sh \
+hq core import-context scan \
   --hq-root=<hq-root> \
   --output=workspace/imports/<scan-id>/report.json
 # Append --claude-export=<path> and/or --scope=<scope> flags when provided.
@@ -89,7 +89,7 @@ Print the contents of `.discovery.errors` and let the user decide whether to con
 **Redact the report** before anything touches user-visible surfaces:
 
 ```bash
-bash .claude/skills/import-context/redact.sh --json-fields workspace/imports/<scan-id>/report.json > workspace/imports/<scan-id>/report.redacted.json
+hq core import-context redact --json-fields workspace/imports/<scan-id>/report.json > workspace/imports/<scan-id>/report.redacted.json
 mv workspace/imports/<scan-id>/report.redacted.json workspace/imports/<scan-id>/report.json
 ```
 
@@ -205,7 +205,7 @@ claude.ai chats have no on-disk store. If `--claude-export` was not supplied, te
 For each accepted source, spawn a Task sub-agent whose prompt is the contents of `.claude/skills/import-context/conversations.md` (verbatim) followed by:
 
 1. **Session index** — paths + mtimes for that store, most-recent first (from the scan report).
-2. **Sampling budget** — mine at most the 40 most-recent sessions; per session read only enough to understand what the work was about (first user message, closing assistant summary, plan/decision-shaped chunks); hard cap ~200 lines per session; pipe every excerpt through `.claude/skills/import-context/redact.sh` before it enters the sub-agent's notes.
+2. **Sampling budget** — mine at most the 40 most-recent sessions; per session read only enough to understand what the work was about (first user message, closing assistant summary, plan/decision-shaped chunks); hard cap ~200 lines per session; pipe every excerpt through `hq core import-context redact` before it enters the sub-agent's notes.
 3. **Existing HQ state** — company slugs from `companies/manifest.yaml`, plus existing knowledge/policy/project titles for those companies (filenames only), so proposals extend rather than duplicate.
 
 Write each sub-agent's response verbatim to `$SCAN_DIR/conversations-{source}.md`. Sub-agents return proposals only — never raw transcript bulk.
@@ -293,7 +293,7 @@ Auto-import items where `conflict.exists == false` AND `redacted_fields == []`. 
 
 After every per-item decision resolves to `Keep`/`Merge`/`Rename`:
 
-1. Run redactor on source: `bash .claude/skills/import-context/redact.sh "$source" > "$tmp"`
+1. Run redactor on source: `hq core import-context redact "$source" > "$tmp"`
 2. Copy `$tmp` → resolved destination (respecting `Rename` suffix)
 3. Update `workspace/imports/index.json` with `{sha256: {destination, scan_id, timestamp}}` — idempotency store
 
@@ -439,9 +439,9 @@ Print the summary path + `git status` diff preview (not commit — user commits)
 
 ## See also
 
-- Scanner: `.claude/skills/import-context/scan.sh`
+- Scanner: `hq core import-context scan`
 - Streaming scan events for apps (`scan.sh --progress-json`, relayed by `hq import scan --json --stream`): `.claude/skills/import-context/progress-json.md`. This skill does not use the flag; Phase 1 runs the scanner as shown above.
-- Redactor: `.claude/skills/import-context/redact.sh`
+- Redactor: `hq core import-context redact`
 - Ontology prompt: `.claude/skills/import-context/ontology.md`
 - Conversation-mining prompt: `.claude/skills/import-context/conversations.md`
 - Deprecated alias: `.claude/skills/import-claude/` (stub routing here)

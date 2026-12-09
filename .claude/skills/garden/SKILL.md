@@ -40,9 +40,9 @@ below. The approval gates there do not apply to this pass.
    `personal/policies` and `companies/<active>/policies` only. Never retire
    anything in `core/policies`
    (hq-retire-generated-artifacts-by-usage-do-not-gate-creation).
-2. Read the evidence: `bash core/scripts/policy-retrieval-report.sh
+2. Read the evidence: `hq core policy-retrieval-report
    personal/policies companies/<active>/policies` (last retrieval per policy).
-3. Select candidates with `bash core/scripts/garden-policy-pass.sh --company
+3. Select candidates with `hq core garden-policy-pass --company
    <active> --dry-run`. It prints one row per policy (decision, id, path,
    reason). A policy is a candidate when any one of these holds:
    - zero retrievals in 90 days and `created:` more than 90 days ago;
@@ -51,7 +51,7 @@ below. The approval gates there do not apply to this pass.
      marks these rows `judge`. Read each one, check the condition against the
      current state (installed versions, shipped fixes, existing files), and
      write one sentence of reasoning per candidate, whether met or not.
-4. Run it for real: `bash core/scripts/garden-policy-pass.sh --company
+4. Run it for real: `hq core garden-policy-pass --company
    <active> [--retire-when-met <id>=<reasoning>]...`. Each candidate is retired
    through `core/scripts/policy-retire.sh` (`hq core policy retire`), which
    sets `status: retired`, `retired_at`, `retired_by`, `retired_reason`. Never

@@ -1,7 +1,7 @@
 ---
 name: execute-task
 description: "Execute one PRD story through coordinated worker phases with test, lint, and typecheck gates."
-allowed-tools: Task, Agent, SendMessage, spawn_agent, wait_agent, Read, Write, Glob, Grep, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core verify-story-deliverables:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Bash, Bash(hq core audit-log:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/worker-codex-model.sh:*)
+allowed-tools: Task, Agent, SendMessage, spawn_agent, wait_agent, Read, Write, Glob, Grep, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core verify-story-deliverables:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Bash, Bash(hq core audit-log:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(hq core worker-codex-model:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -630,11 +630,11 @@ In advanced mode the runner is the worker's HQ lane (6c-lanes): create or contin
 
    Users change a core worker's Codex model without editing `core/` through
    company or personal override files. Resolve the model with
-   `core/scripts/worker-codex-model.sh`, passing the company slug established
+   `hq core worker-codex-model`, passing the company slug established
    in step 1 (not an inherited `HQ_COMPANY_SLUG`, which may describe the
    session launch company) and the story hint when present:
    ```bash
-   bash core/scripts/worker-codex-model.sh --company {active-company} [--story-hint {codex_model_hint}] {worker-id}
+   hq core worker-codex-model --company {active-company} [--story-hint {codex_model_hint}] {worker-id}
    ```
    It prints `<model><TAB><source>`; use the model as `codex_model`.
    Precedence: the story `codex_model_hint`, then

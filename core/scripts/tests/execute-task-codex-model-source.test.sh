@@ -12,8 +12,8 @@ grep -Fq 'codex_model = task.codex_model_hint || worker.execution.codex_model' "
   echo "FAIL: Codex model resolution must use the existing worker profile field" >&2
   exit 1
 }
-grep -Fq 'core/scripts/worker-codex-model.sh' "$SKILL" || {
-  echo "FAIL: model override resolution must go through core/scripts/worker-codex-model.sh" >&2
+grep -Fq 'hq core worker-codex-model' "$SKILL" || {
+  echo "FAIL: model override resolution must go through hq core worker-codex-model" >&2
   exit 1
 }
 grep -Fq 'personal/workers/{worker-id}/overrides.yaml' "$SKILL" || {

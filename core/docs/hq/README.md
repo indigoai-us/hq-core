@@ -86,9 +86,9 @@ offline and needs no extra install, account, or quota. Commit-time scanning is
 off by default, and `/hq-checkup` reminds you until you turn it on:
 
 ```bash
-bash core/scripts/commit-secret-scan.sh enable    # check every commit on this computer
-bash core/scripts/commit-secret-scan.sh status
-bash core/scripts/commit-secret-scan.sh disable   # restore your previous hook setup
+hq core commit-secret-scan enable    # check every commit on this computer
+hq core commit-secret-scan status
+hq core commit-secret-scan disable   # restore your previous hook setup
 ```
 
 When it is on, a commit that contains a possible secret is stopped. The check

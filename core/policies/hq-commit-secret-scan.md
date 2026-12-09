@@ -15,14 +15,14 @@ public: true
 ## Rule
 
 1. **Before every pull request, scan the branch.** Run
-   `bash core/scripts/commit-secret-scan.sh pr-check <base>` from inside the
+   `hq core commit-secret-scan pr-check <base>` from inside the
    repo (the `/review` skill does this in Step 3b). It checks the branch's
    final files and every version its commits added. Treat any finding as a
    blocking issue. Treat a scan that could not run (exit 2) as blocking too,
    never as clean.
 2. **Recommend commit-time scanning.** It is off by default because it changes
    the machine-wide git setup. When it is off, recommend turning it on with
-   `bash core/scripts/commit-secret-scan.sh enable`; `/hq-checkup` does this.
+   `hq core commit-secret-scan enable`; `/hq-checkup` does this.
    Never turn it on or off for the user without their go.
 3. **Never skip the scan without the owner's explicit OK.** That covers
    `git commit --no-verify`, unsetting `core.hooksPath`, and `disable`. If the
@@ -40,7 +40,7 @@ public: true
 - `hq scan secrets` (hq CLI 5.345.86+) is HQ's own offline scanner: gitleaks'
   default rules ported into the CLI plus HQ's token patterns. It needs no
   account, network or quota, and prints rule, file and line, never the value.
-- `core/scripts/commit-secret-scan.sh enable` points the global git hook at
+- `hq core commit-secret-scan enable` points the global git hook at
   `~/.hq/git-hooks`, adds a block to `~/.config/husky/init.sh` for husky repos,
   and chains repos under `repos/` that set their own hook folder (a repo
   elsewhere with its own hook folder is not covered). Their own

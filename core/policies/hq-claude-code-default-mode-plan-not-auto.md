@@ -29,7 +29,7 @@ ALWAYS: HQ-shipped `.claude/settings.json` MUST set, exactly:
 
 NEVER: change `permissions.defaultMode` in the shipped `.claude/settings.json` as a side effect of another change. A change to the shipped default is a product decision. It needs its own commit, a `CHANGELOG.md` entry, and a release note telling operators what changed and how to get their previous mode back.
 
-NEVER: have `hq rescue`, `/update-hq`, `setup.sh`, or any healer script (`core/scripts/restore-hook-settings.sh`) rewrite `permissions.defaultMode`. Healers restore hook wiring; they do not touch the permission mode.
+NEVER: have `hq rescue`, `/update-hq`, `setup.sh`, or any healer script (`hq core restore-hook-settings`) rewrite `permissions.defaultMode`. Healers restore hook wiring; they do not touch the permission mode.
 
 ## Operator override
 

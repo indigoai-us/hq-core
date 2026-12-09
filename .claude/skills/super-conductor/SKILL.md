@@ -744,9 +744,9 @@ rules below; an explicit lane brief can further limit authorized actions.
   missing credential, a failed dependency) is a `blocked` report.
 - PR reviews stay light on this machine (policy
   `hq-pr-review-light-local-footprint`): one cached checkout per repo through
-  `bash core/scripts/review-checkout.sh prepare`, only the tests the diff
+  `hq core review-checkout prepare`, only the tests the diff
   touches, full suites from CI, every install or test run wrapped in
-  `review-checkout.sh heavy`, and `review-checkout.sh cleanup` after the
+  `hq core review-checkout heavy`, and `hq core review-checkout cleanup` after the
   review posts. No fresh clone per PR in `/tmp`. The conductor applies the
   same rule to any review duty it runs itself.
 

@@ -1,7 +1,7 @@
 ---
 name: hq-secrets
 description: Use HQ CLI secrets safely through env injection or one-off exec.
-allowed-tools: Bash(hq:*), Bash(source:*), Bash(bash:*), Bash(hq secrets exec --only NOTION_TOKEN -- bash core/scripts/notion-upload-file.sh:*)
+allowed-tools: Bash(hq:*), Bash(source:*), Bash(bash:*), Bash(hq secrets exec --only NOTION_TOKEN -- hq core notion-upload-file:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -129,7 +129,7 @@ curl -sS -H @/path/to/headers-file https://api.example.com/v1/thing   # file hol
 **Notion file and image uploads** (screenshots, charts, PDFs) have a helper that creates the upload, sends the file and optionally attaches it as an image/file block, with the token kept off every command line:
 
 ```bash
-hq secrets exec --only NOTION_TOKEN -- bash core/scripts/notion-upload-file.sh chart.png --attach-to <page-or-block-id> --caption "Weekly chart"
+hq secrets exec --only NOTION_TOKEN -- hq core notion-upload-file chart.png --attach-to <page-or-block-id> --caption "Weekly chart"
 ```
 
 It prints `{"file_upload_id":..., "status":..., "attached_block_id":...}`. Use `--token-env NAME` when the vault secret has another name, or `--header-file <path>` to read the `Authorization:` line from a file.

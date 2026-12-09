@@ -1,7 +1,7 @@
 ---
 name: review
 description: "Pre-landing code review of the git diff; critical issues block the PR. Use before a PR or when asked to review changes."
-allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(bash:*), Bash(bash "$HQ_ROOT/core/scripts/commit-secret-scan.sh:*), Bash(bash "$HQ_ROOT/core/scripts/review-checkout.sh:*), Bash(gh pr checks:*), AskUserQuestion, Task
+allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(bash:*), Bash(hq core commit-secret-scan:*), Bash(hq core review-checkout:*), Bash(gh pr checks:*), AskUserQuestion, Task
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires git and gh CLI. On Claude Code 2.x and Codex CLI 0.169+, /review collides with the built-in slash command."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -39,8 +39,8 @@ per PR head, and do not put review checkouts in `/tmp`. Policy:
 
 ```bash
 # Replace <hq-root> with the literal absolute HQ root path:
-bash <hq-root>/core/scripts/review-checkout.sh prepare --repo OWNER/NAME --pr N
-bash <hq-root>/core/scripts/review-checkout.sh affected --repo OWNER/NAME
+hq core review-checkout prepare --repo OWNER/NAME --pr N
+hq core review-checkout affected --repo OWNER/NAME
 gh pr checks N -R OWNER/NAME
 ```
 
@@ -51,14 +51,14 @@ full-suite evidence, from CI.
 - Run Steps 2 to 5 from the printed `checkout=` directory, diffing against
   `origin/<base>` with three dots.
 - Install dependencies only when `prepare` prints `install=needed`, then run
-  `review-checkout.sh installed --repo OWNER/NAME`.
+  `hq core review-checkout installed --repo OWNER/NAME`.
 - Run only the tests, type checks and linters for the `package=` and `test=`
   lines. Do not run the repo's full suite locally; read the CI checks.
 - Wrap every install, build, type check or test command in
-  `review-checkout.sh heavy -- <command>` so only one heavy run happens at a
+  `hq core review-checkout heavy -- <command>` so only one heavy run happens at a
   time.
 - After the review is posted, run
-  `review-checkout.sh cleanup --repo OWNER/NAME --pr N` and delete any other
+  `hq core review-checkout cleanup --repo OWNER/NAME --pr N` and delete any other
   scratch file you made. Keep review notes in `workspace/reports/reviews/`.
 
 ### Step 2: Load Checklist
@@ -87,7 +87,7 @@ the repo under review:
 
 ```bash
 # Replace <hq-root> with the literal absolute HQ root path:
-bash <hq-root>/core/scripts/commit-secret-scan.sh pr-check origin/main
+hq core commit-secret-scan pr-check origin/main
 ```
 
 (Use the literal absolute path of your HQ root folder for `<hq-root>`.)

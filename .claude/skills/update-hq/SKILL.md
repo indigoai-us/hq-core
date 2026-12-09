@@ -1,7 +1,7 @@
 ---
 name: update-hq
 description: Upgrade HQ from the latest hq-core release.
-allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(bash core/scripts/restore-hook-settings.sh:*), Bash(bash core/scripts/remove-stray-gate-hooks.sh:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(bash core/scripts/update-hq-install-offer.sh:*), Bash(bash core/scripts/normalize-eol-lf.sh:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq reindex:*), Bash(hq-hook antigravity-catalog:*), AskUserQuestion
+allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(hq core restore-hook-settings:*), Bash(hq core remove-stray-gate-hooks:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(hq core update-hq-install-offer:*), Bash(hq core normalize-eol-lf:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq reindex:*), Bash(hq-hook antigravity-catalog:*), AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -176,8 +176,8 @@ Then restore shipped hook wiring before checking health — a second rescue
 repeats the same relocate:
 
 ```bash
-bash core/scripts/restore-hook-settings.sh {hq-root}
-bash core/scripts/remove-stray-gate-hooks.sh {hq-root}
+hq core restore-hook-settings {hq-root}
+hq core remove-stray-gate-hooks {hq-root}
 bash core/scripts/remove-retired-core-hooks.sh {hq-root}
 bash core/scripts/check-hq-hooks.sh --root {hq-root}
 ```
@@ -253,8 +253,8 @@ repair must include `.claude`:
 
 ```bash
 hq rescue -y --paths .claude {mapped release flags}
-bash core/scripts/restore-hook-settings.sh {hq-root}
-bash core/scripts/remove-stray-gate-hooks.sh {hq-root}
+hq core restore-hook-settings {hq-root}
+hq core remove-stray-gate-hooks {hq-root}
 bash core/scripts/remove-retired-core-hooks.sh {hq-root}
 bash core/scripts/check-hq-hooks.sh --root {hq-root}
 ```
@@ -292,7 +292,7 @@ After the hook health check passes, check whether the one-time global HQ
 runtime offer is available:
 
 ```bash
-bash core/scripts/update-hq-install-offer.sh --check
+hq core update-hq-install-offer --check
 ```
 
 The helper prints `offer`, `answered`, `installed`, or `off`. It uses the
@@ -312,9 +312,9 @@ and these choices:
 Record the answer before taking any follow-up action:
 
 ```bash
-bash core/scripts/update-hq-install-offer.sh --accept
+hq core update-hq-install-offer --accept
 # or
-bash core/scripts/update-hq-install-offer.sh --decline
+hq core update-hq-install-offer --decline
 ```
 
 Run `hq install --global` only when `--accept` prints `accepted`. A decline is
@@ -334,10 +334,10 @@ instead of restating them.
 
 After a successful apply (skip on `--check` / dry-run), rewrite the worktree so tracked text is LF on disk. Existing Windows installs that already materialized CRLF do not pick up `eol=lf` from `.gitattributes` on pull alone — `git status` stays clean while on-disk bytes stay CRLF.
 
-If `core/scripts/normalize-eol-lf.sh` exists under the HQ root (or the path passed via `--hq-root`), run it:
+Normalize tracked LF line endings under the HQ root:
 
 ```bash
-bash core/scripts/normalize-eol-lf.sh {hq-root}
+hq core normalize-eol-lf {hq-root}
 ```
 
 - **Exit 0** — report "line endings normalized (or already LF)".

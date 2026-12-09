@@ -4,9 +4,9 @@ title: Think bigger by default — surface the tame ceiling and offer a 10x fram
 when: /brainstorm || /deep-plan || /prd || /review-plan || /strategize || /be-delusional || strategy || campaign || growth || optimize || refactor || benchmark || workflow
 on: [SessionStart, UserPromptSubmit]
 enforcement: soft
-version: 1
+version: 2
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-08
 source: user-correction
 tags: [ambition, planning, brainstorm, strategy, gtm, ops, engineering, voice]
 public: true
@@ -39,7 +39,30 @@ offering the bigger move:
    "world-class" or "dramatically improve").
 
 When the user already gave an exact bounded ask, a quick lookup, or a routine
-patch, skip the escalation and execute directly.
+patch, skip the upfront escalation and execute directly.
+
+### At turn close (decision-queue momentum)
+
+When a turn finishes real work — edits, ships, deploys, or investigations — do
+not drop passive prose bullets ("optional next steps", "say the word if you
+want X"). Close with **one** single-question clickable picker
+(`AskUserQuestion` in Claude Code, `ask_question` in Antigravity,
+`request_user_input` in Codex, following `decision-queue-one-at-a-time`):
+
+- Put the practical `(Recommended)` next move first.
+- Include at least one bold "dream bigger" option on the **same axis** (real
+  outcome, replace the process, sweep the full surface, or hard proof +
+  `/learn`) with a concrete check.
+- Include a clean exit (such as `Done for now`) when stopping is a valid choice.
+- Skip on quick factual lookups, silent background wakeups, headless, CI,
+  fleet, scheduled, or subagent runs, and explicit closures (`/handoff`,
+  "done for tonight").
+
+Operators who want a mechanical once-per-turn nudge on `Stop` can opt in via
+`HQ_ALWAYS_DECISION_QUEUE=1` or by creating
+`.claude/state/always-decision-queue.enabled` (works across Claude Code, Codex,
+and Antigravity; `HQ_ALWAYS_DECISION_QUEUE=0` or
+`HQ_DISABLED_HOOKS=end-turn-decision-queue` disables it).
 
 ## Rationale
 

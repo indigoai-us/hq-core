@@ -1,4 +1,4 @@
-# HQ-Fingerprint commit trailer (core/scripts/hq-fingerprint-hooks.sh).
+# HQ-Fingerprint commit trailer (hq core fingerprint-hooks).
 #
 # When on, commits in repos inside this HQ folder (repos/, workspace/worktrees/
 # and the HQ folder itself) get an `HQ-Fingerprint: hqfp1:...` trailer that
@@ -7,6 +7,6 @@
 #
 # Session start wires it once a day while this says `enabled: true`.
 # personal/settings/fingerprint.yaml overrides this file. To turn it off:
-#   bash core/scripts/hq-fingerprint-hooks.sh disable
+#   hq core fingerprint-hooks disable
 # (that writes `enabled: false` to the personal file).
 enabled: true

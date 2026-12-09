@@ -66,7 +66,7 @@ The skill parallelizes independent decisions across three phases. I/O-heavy work
 
 | Phase | Workstreams | Parallelism | Hard gates |
 |-------|-------------|-------------|------------|
-| **A — Fan-out** | Build (inline) ‖ Identity (`identity-resolve.sh`) ‖ Sensitivity (`sensitivity-check.sh`) | 3-way via `&` + `wait` | A.barrier blocks Phase C until Identity returns; Build failure aborts deploy |
+| **A — Fan-out** | Build (inline) ‖ Identity (`hq core deploy-identity-resolve`) ‖ Sensitivity (`sensitivity-check.sh`) | 3-way via `&` + `wait` | A.barrier blocks Phase C until Identity returns; Build failure aborts deploy |
 | **B — Preview + Guardrails** | Localhost preview (inline-bg `node` server) ‖ Guardrails (`guardrails-check.sh`) | 2-way via `&` + `wait` | Preview is NEVER gated by identity; Guardrails reject blocks Phase C |
 | **C — Upload + Password + Link** | Generate password → Upload → Wire password → Announce → Present link | sequential | Upload requires JWT (A) AND guardrails pass (B); password persist + announce requires `appId` from upload |
 
@@ -76,7 +76,7 @@ Ordering constraints that must hold across any refactor:
 2. Guardrails (B.2) passes before Upload (C.2) — no upload of disqualified artifacts
 3. Upload (C.2) returns `appId`, required by password persist + announce (C.3, C.4)
 4. Localhost preview (B.1) runs regardless of identity outcome — every user gets a preview URL
-5. Login is one-shot per session, owned by `identity-resolve.sh` (`/tmp/hq-deploy-login-attempted-<key>` lock, key from `${USER:-${USERNAME:-unknown}}`) — main does NOT re-trigger login mid-deploy
+5. Login is one-shot per session, owned by `hq core deploy-identity-resolve` (`/tmp/hq-deploy-login-attempted-<key>` lock, key from `${USER:-${USERNAME:-unknown}}`) — main does NOT re-trigger login mid-deploy
 
 Inline-script isolation: Identity, Sensitivity, and Guardrails each return exactly one `jq`-parseable line of JSON, and are forbidden from echoing JWTs, matched PII, file listings, or artifact contents. Sensitivity uses `grep -lE` (filename-only) and its email regex requires a TLD (`\.[a-zA-Z]{2,}`) to avoid CSS `@media` false positives. Guardrails owns tarball creation; Phase C reuses the path it returns.
 

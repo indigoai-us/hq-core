@@ -25,7 +25,7 @@ run() { # run <label> <cmd...>
 run "skill command refs" bash core/scripts/lint-skill-command-refs.sh
 
 # skill-script-refs job
-run "intent index current" bash core/scripts/build-intent-index.sh --check
+run "intent index current" hq core build-intent-index --check
 run "commands.json / COMMANDS.md current" bash core/scripts/skill-inventory.sh --check
 for s in handoff checkpoint learn resumework startwork conduct retro delegate; do
   run "skill script refs: $s" bash core/scripts/lint-skill-script-refs.sh "$s"

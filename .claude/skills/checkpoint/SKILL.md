@@ -1,7 +1,7 @@
 ---
 name: checkpoint
 description: Save a lightweight session checkpoint.
-allowed-tools: Write, Bash, Read, Bash(bash core/scripts/checkpoint-recent-auto.sh:*), Bash(bash core/scripts/checkpoint-knowledge-repos.sh:*)
+allowed-tools: Write, Bash, Read, Bash(bash core/scripts/checkpoint-recent-auto.sh:*), Bash(hq core checkpoint-knowledge-repos:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -63,7 +63,7 @@ Save current work state as a thread to survive context loss.
    Personal knowledge folders may contain embedded Git repositories at their canonical real-directory paths. Company knowledge is a plain directory synced through the company vault. Continue detecting legacy symlinks only so they can be reported for migration; do not inspect company knowledge for embedded Git state:
    ```bash
    # Works from bash or zsh: the scan is a bash script, so no bash-only syntax runs in your shell.
-   bash core/scripts/checkpoint-knowledge-repos.sh "$PWD"
+   hq core checkpoint-knowledge-repos "$PWD"
    ```
    Include dirty personal/core knowledge repos in the thread JSON under `git.knowledge_repos`.
 

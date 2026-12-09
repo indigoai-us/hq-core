@@ -17,7 +17,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 SKILL="$REPO_ROOT/.claude/skills/brainstorm/SKILL.md"
 QSET="$REPO_ROOT/.claude/skills/_shared/questions/brainstorm.md"
-HELPER="$REPO_ROOT/.claude/skills/grilling/frontier.sh"
 FIXTURE="$SCRIPT_DIR/fixtures/brainstorm-gate/stop-here"
 
 pass=0; fail=0
@@ -29,7 +28,7 @@ expect_eq() {
 
 echo "brainstorm-gate.test.sh"
 
-for f in "$SKILL" "$QSET" "$HELPER" "$FIXTURE/gate-answer.txt" "$FIXTURE/brainstorm.md" "$FIXTURE/board.json"; do
+for f in "$SKILL" "$QSET" "$FIXTURE/gate-answer.txt" "$FIXTURE/brainstorm.md" "$FIXTURE/board.json"; do
   [ -f "$f" ] || { echo "  FAIL: missing $f"; exit 1; }
 done
 
@@ -66,7 +65,7 @@ grep -q "Phases A through C never write prd.json; only the plan phase does, afte
 grep -q '^- \*\*No prd.json\*\*' "$SKILL" && bad "old No prd.json rule removed" || ok "old No prd.json rule removed"
 
 # 4. Question set parses and branches on Q-mode.
-bash "$HELPER" count "$QSET" >/dev/null 2>&1 && ok "question set parses" || bad "question set parses"
+hq core grilling-frontier count "$QSET" >/dev/null 2>&1 && ok "question set parses" || bad "question set parses"
 grep -q '^## Q-mode' "$QSET" && ok "Q-mode fact present" || bad "Q-mode fact present"
 grep -q '^- applies_to: startup' "$QSET" && grep -q '^- applies_to: builder' "$QSET" \
   && ok "STARTUP and BUILDER branches present" || bad "STARTUP and BUILDER branches present"

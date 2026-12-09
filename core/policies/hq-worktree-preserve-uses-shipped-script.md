@@ -32,8 +32,8 @@ public: true
    secret scan, hook), fix the cause or report it; do not remove the worktree,
    do not pass `--allow-large` without the owner's word, and do not bypass the
    marker check (it has no override).
-5. **The push guard is a backstop, not the plan.** `core/scripts/push-guard.sh`
-   runs on every `git push` once `commit-secret-scan.sh enable` has wired the
+5. **The push guard is a backstop, not the plan.** `hq core push-guard`
+   runs on every `git push` once `hq core commit-secret-scan enable` has wired the
    HQ git hooks. A blocked push names the marker paths; remove them from the
    commits. `HQ_PUSH_GUARD_ALLOW=1` is for the owner, once, for an intended
    large or unusual push.
@@ -57,8 +57,8 @@ their own; the PreToolUse rule stops the hooks from being skipped.
   `core/settings/worktree-preserve-denylist.txt` (local additions in
   `personal/settings/worktree-preserve-denylist.txt`), ledger
   `workspace/reports/worktree-preserve-<date>.md`.
-- `core/scripts/push-guard.sh`, run by the `pre-push` stage of
-  `core/scripts/lib/git-hooks-dispatcher.sh`.
+- `hq core push-guard`, run by the `pre-push` stage of
+  `hq core git-hooks-dispatcher`.
 - `core/hooks/PreToolUse/30-Bash--block-no-verify-bulk-add.sh`, fixture
   `core/hook-tests/block-no-verify-bulk-add.yaml`.
 - Related: `hq-commit-secret-scan`, `hq-root-never-push-remote`.

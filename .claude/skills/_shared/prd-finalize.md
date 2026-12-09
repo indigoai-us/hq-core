@@ -67,7 +67,7 @@ Mesh project by hand.
 First read the Board entry's `id` as `{board-project-id}` and check it:
 
 ```bash
-bash core/scripts/work-mesh-project-registration-offer.sh --check {co} {board-project-id}
+hq core work-mesh-project-registration-offer --check {co} {board-project-id}
 ```
 
 `local` means the company is not cloud-backed; skip the sync. `deferred` means

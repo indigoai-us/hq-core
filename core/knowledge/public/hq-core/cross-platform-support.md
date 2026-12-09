@@ -30,9 +30,9 @@ Pulling the `.gitattributes` change does **not** rewrite unchanged files that al
 With a **clean** worktree (commit or stash first):
 
 ```bash
-bash core/scripts/normalize-eol-lf.sh
+hq core normalize-eol-lf
 # or:
-bash core/scripts/normalize-eol-lf.sh /path/to/hq-root
+hq core normalize-eol-lf /path/to/hq-root
 ```
 
 That force-rechecks out every tracked path so `eol=lf` lands LF on disk. Safe no-op on macOS/Linux when files are already LF. `/update-hq` runs the same script after a successful `hq rescue` when the script is present.
@@ -61,9 +61,9 @@ macOS:               brew install jq
 
 ## Known limitations
 
-- **`/deploy` identity** can parse tokens with **jq or node** (`identity-resolve.sh` → `hook-lib.sh`). If both are missing it returns `status=missing_dependency` (not a false login prompt).
+- **`/deploy` identity** can parse tokens with **jq or node** (`hq core deploy-identity-resolve`). If both are missing it returns `status=missing_dependency` (not a false login prompt).
 - **Later deploy steps** in `deploy/SKILL.md` still call `jq` directly. Full upload path expects jq installed.
-- Execute bits: every shipped `*.sh` should be git mode `100755`. CI enforces this. On Linux/macOS the shared hook launcher attempts `chmod u+x` and falls back to `bash` for readable HQ-owned shell hooks. **Do not `chmod` HQ files in Git Bash** — MSYS rewrites NTFS ACLs with DENY ACEs and can make the owner unable to read the file (POSIX `ls` still shows `-rw-r--r--`). Windows launch uses `bash file.sh` instead of `chmod`. If core files are unreadable, run `bash core/scripts/repair-windows-core-acls.sh`.
+- Execute bits: every shipped `*.sh` should be git mode `100755`. CI enforces this. On Linux/macOS the shared hook launcher attempts `chmod u+x` and falls back to `bash` for readable HQ-owned shell hooks. **Do not `chmod` HQ files in Git Bash** — MSYS rewrites NTFS ACLs with DENY ACEs and can make the owner unable to read the file (POSIX `ls` still shows `-rw-r--r--`). Windows launch uses `bash file.sh` instead of `chmod`. If core files are unreadable, run `hq core repair-windows-core-acls`.
 
 ## Runtime contract troubleshooting
 
@@ -116,7 +116,7 @@ chmod u+x "$HQ_ROOT/.claude/hooks/<hook>.sh"
 On Windows Git Bash, do not chmod. Reset NTFS ACLs instead:
 
 ```bash
-bash core/scripts/repair-windows-core-acls.sh --root "$HQ_ROOT"
+hq core repair-windows-core-acls --root "$HQ_ROOT"
 ```
 
 For an HQ Core source checkout, preserve the mode in Git as well:

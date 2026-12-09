@@ -131,20 +131,19 @@ provision_worktree() {
 }
 
 # wt_backend_add <repo> <git-worktree-add args...> — create a worktree through
-# core/scripts/worktree-backend.sh (git or twig, per core/settings/worktrees.yaml,
-# falling back to plain git), or plain git when the helper is absent.
+# hq core worktree-backend (git or cow/twig, per core/settings/worktrees.yaml,
+# falling back to plain git), or plain git when hq is absent.
 # Accepts the two shapes used here: "-b <branch> <path> <base>" and
 # "<path> <existing-branch>".
 wt_backend_add() {
   local repo="$1"; shift
-  local helper="${HQ_ROOT:-}/core/scripts/worktree-backend.sh"
-  if [[ -z "${HQ_ROOT:-}" || ! -f "$helper" ]]; then
+  if [[ -z "${HQ_ROOT:-}" ]] || ! command -v hq >/dev/null 2>&1; then
     git -C "$repo" worktree add "$@"; return $?
   fi
   if [[ "$1" == "-b" ]]; then
-    HQ_ROOT="$HQ_ROOT" bash "$helper" add --repo "$repo" --path "$3" --new-branch "$2" --base "$4"
+    HQ_ROOT="$HQ_ROOT" hq core --hq-root "$HQ_ROOT" worktree-backend add --repo "$repo" --path "$3" --new-branch "$2" --base "$4"
   else
-    HQ_ROOT="$HQ_ROOT" bash "$helper" add --repo "$repo" --path "$1" --branch "$2"
+    HQ_ROOT="$HQ_ROOT" hq core --hq-root "$HQ_ROOT" worktree-backend add --repo "$repo" --path "$1" --branch "$2"
   fi
 }
 

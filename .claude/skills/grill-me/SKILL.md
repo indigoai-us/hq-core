@@ -27,7 +27,7 @@ Thin entry to the grilling engine (`.claude/skills/grilling/SKILL.md`). This ski
    - Cover tiers in order: strategic (goal, scope, audience), architecture (approach, boundaries), quality (risks, success measure).
    - Each decision has 2 to 4 short options and a `recommended` option.
    - Use `depends_on` where one answer changes the next question. Use `kind: fact` for anything you can look up.
-4. **Validate.** `bash .claude/skills/grilling/frontier.sh count <set> --known <ids>`. On exit 2, fix the set and validate again.
+4. **Validate.** `hq core grilling-frontier count <set> --known <ids>`. On exit 2, fix the set and validate again.
 5. **Open a journal** when `project_dir` is set: `bash .claude/skills/_shared/journal.sh open grill-me <project_dir>`.
 6. **Run the engine** with `question_set`, `known_facts`, and `mode`. Follow its procedure exactly.
 7. **Summarize.** Write a short summary: topic, each decision and its answer, assumed answers, open items, and the count object.

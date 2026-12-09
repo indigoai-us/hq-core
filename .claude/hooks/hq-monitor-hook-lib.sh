@@ -83,16 +83,16 @@ EOF
 
 hq_monitor_root() {
   local self_src="${BASH_SOURCE[1]:-$0}" self_dir
-  if [ -n "${HQ_ROOT:-}" ] && [ -f "$HQ_ROOT/.claude/hooks/hook-gate.sh" ]; then
+  if [ -n "${HQ_ROOT:-}" ] && [ -f "$HQ_ROOT/.claude/hooks/hook-registry.json" ]; then
     printf '%s' "$HQ_ROOT"
     return 0
   fi
-  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -f "$CLAUDE_PROJECT_DIR/.claude/hooks/hook-gate.sh" ]; then
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -f "$CLAUDE_PROJECT_DIR/.claude/hooks/hook-registry.json" ]; then
     printf '%s' "$CLAUDE_PROJECT_DIR"
     return 0
   fi
   self_dir="$(cd "$(dirname "$self_src")/../.." 2>/dev/null && pwd -P || true)"
-  [ -f "$self_dir/.claude/hooks/hook-gate.sh" ] && printf '%s' "$self_dir"
+  [ -f "$self_dir/.claude/hooks/hook-registry.json" ] && printf '%s' "$self_dir"
 }
 
 hq_monitor_log_once() {

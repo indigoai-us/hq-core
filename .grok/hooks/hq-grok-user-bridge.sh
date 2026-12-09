@@ -8,7 +8,7 @@ _hq_is_root() {
   if [ -f "$1/core/core.yaml" ] && [ -f "$1/companies/manifest.yaml" ]; then
     return 0
   fi
-  if [ -f "$1/.grok/hooks/hq-grok-hook-adapter.sh" ] && [ -f "$1/.claude/hooks/hook-gate.sh" ]; then
+  if [ -f "$1/.grok/hooks/hq-grok-hook-adapter.sh" ] && [ -f "$1/.claude/hooks/hook-registry.json" ]; then
     return 0
   fi
   return 1

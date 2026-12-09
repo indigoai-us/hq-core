@@ -96,7 +96,7 @@ Args arrive in `$ARGUMENTS`.
 | **List** | `GET {base}/outpost/jobs/status` |
 | **One job** | `GET {base}/outpost/jobs/status/{jobId}` |
 | **Base URL** | `$HQ_VAULT_API_URL` or `https://hqapi.hq.computer` (same plane as `hq outposts`) |
-| **Auth** | `Authorization: Bearer <Cognito accessToken>` from `~/.hq/cognito-tokens.json` (refresh via `hq auth refresh` / deploy `identity-resolve.sh` if expired) |
+| **Auth** | `Authorization: Bearer <Cognito accessToken>` from `~/.hq/cognito-tokens.json` (refresh via `hq auth refresh` / `hq core deploy-identity-resolve` if expired) |
 | **Cache** | ≤ **30s**; prefer a fresh GET after add/rm/enable/disable/probe |
 | **Public fields** | `job_id`, `readiness` (`pending_probe`\|`ready`\|`blocked`\|`unknown`), `last_probe_at`, `last_run_at`, `last_exit`, `failure_class`, `next_actions[]`, `updated_at`, `cache_guidance_seconds` |
 

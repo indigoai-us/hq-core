@@ -258,20 +258,16 @@ cmd_policies() {
     esac
   done
 
-  # Resolve the real HQ-root hooks dir locally: this file lives at
-  # core/scripts/, so the hooks are two levels up. (The global HOOKS_DIR derives
-  # from HQ_ROOT=core, which is correct for ${HQ_ROOT}/scripts/ siblings but
-  # points at a nonexistent core/.claude/hooks for hook scripts.)
-  local hooks_root; hooks_root="$(cd "${SCRIPT_DIR}/../.." && pwd)/.claude/hooks"
-  if [[ ! -f "${hooks_root}/inject-policy-on-trigger.sh" ]]; then
-    echo "skip: missing inject-policy-on-trigger.sh"
+  local hook_bin
+  if ! hook_bin="$(resolve_hq_hook)"; then
+    echo "skip: hq-hook not found" >&2
     return 0
   fi
 
-  # SessionStart policy surfacing is now the trigger hook's job — every
-  # on:[SessionStart] policy whose when: matches is injected. The standalone
-  # digest loader (load-policies-for-session.sh) was retired.
-  (cd "${cwd}" && printf '%s' '{"hook_event_name":"SessionStart","source":"startup","session_id":"'"${session}"'","cwd":"'"${cwd}"'"}' | bash "${hooks_root}/inject-policy-on-trigger.sh")
+  # SessionStart policy surfacing is handled natively by hq-hook.
+  local payload
+  payload="$(jq -nc --arg sid "${session}" --arg cwd "${cwd}" '{hook_event_name:"SessionStart", source:"startup", session_id:$sid, cwd:$cwd}')"
+  (cd "${cwd}" && printf '%s' "${payload}" | "${hook_bin}" run --host codex SessionStart --hq-root "${REPO_ROOT}")
 }
 
 # sandbox: probe whether Codex's OS sandbox can run HQ's workloads on THIS host,
