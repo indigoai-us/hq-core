@@ -49,6 +49,7 @@ $10 of usage included every month. Past the $10, they pay for what they use:
 
 <!-- pricing:meters:start -->
 - sync: $0.10 per moved file, per leg
+- Sync (new sync engine): $0.05
 - a call to a connected app or an outside MCP server through HQ: $0.10 per 100 calls
 - an HQ MCP call: $0.10 per 100 calls
 - an agent run: $0.05

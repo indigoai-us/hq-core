@@ -1,7 +1,7 @@
 ---
 name: prd
 description: "Create an execution-ready PRD (prd.json + README.md) with a light interview. For deep research use /deep-plan."
-allowed-tools: Read, Write, Edit, Grep, Glob, Task, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash(hq core register-project:*), Bash(bash core/scripts/work-mesh-project-registration-offer.sh:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
+allowed-tools: Read, Write, Edit, Grep, Glob, Task, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash(hq core register-project:*), Bash(hq core work-mesh-project-registration-offer:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -195,7 +195,7 @@ projects with no company board.
    never register or leave a board with a duplicate id or an empty title.
 2. Check and register:
    ```bash
-   bash core/scripts/work-mesh-project-registration-offer.sh --check {co} {board-project-id}
+   hq core work-mesh-project-registration-offer --check {co} {board-project-id}
    ```
    On `register`:
    ```bash

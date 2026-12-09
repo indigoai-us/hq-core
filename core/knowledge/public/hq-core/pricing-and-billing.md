@@ -213,13 +213,14 @@ checks.
 ## Current numbers
 
 <!-- pricing:numbers:start -->
-_Generated from pricing.json (statement generated 2026-11-19T14:01:56.348Z). Do not edit by hand; run core/scripts/refresh-pricing.sh._
+_Generated from pricing.json (statement generated 2026-12-09T06:40:08.550Z). Do not edit by hand; run core/scripts/refresh-pricing.sh._
 
-### Usage card (new signups from 2026-10-16, card version 2026-11-13)
+### Usage card (new signups from 2026-10-16, card version 2026-12-06)
 
 | Meter | Price | Per | Waived in trial |
 |---|---|---|---|
 | Sync | $0.10 | sync | no |
+| Sync (new sync engine) | $0.05 | sync | no |
 | Gateway call | $0.10 per 100 calls | call | no |
 | HQ MCP call | $0.10 per 100 calls | call | no |
 | Agent run | $0.05 | run | no |
