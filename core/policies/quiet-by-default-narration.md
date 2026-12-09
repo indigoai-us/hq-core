@@ -2,7 +2,7 @@
 id: quiet-by-default-narration
 title: Quiet by default — silent on routine ops, surface only when user must know
 when: write || message || reply || report || email || slack
-on: [SessionStart]
+on: [UserPromptSubmit]
 enforcement: soft
 version: 1
 created: 2026-05-12

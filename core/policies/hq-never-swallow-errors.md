@@ -2,7 +2,7 @@
 id: hq-never-swallow-errors
 title: Never Swallow Errors — All Failures Must Be Visible
 when: catch || error || try
-on: [SessionStart]
+on: [UserPromptSubmit, PreToolUse]
 enforcement: soft
 tier: 1
 version: 1

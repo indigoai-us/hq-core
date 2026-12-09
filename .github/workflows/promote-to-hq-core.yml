@@ -310,6 +310,7 @@ jobs:
             echo "::error::private leak-scan list still present in the promotion tree" >&2
             exit 1
           fi
+          bash staging/core/scripts/check-release-required-files.sh target
 
       - name: Detect promotable changes (auto mode)
         id: realchanges

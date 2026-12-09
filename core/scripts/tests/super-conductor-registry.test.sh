@@ -4,8 +4,8 @@
 #     rendered prefs read by super-conductor-prefs.mjs), via node --test in
 #     super-conductor-registry.test.mjs, all in throwaway directories;
 #   - the /super-conductor skill documents the start picker, the
-#     questionnaire, ownership between conductors, and the two decision
-#     settings (own-window mode, child asks in their window).
+#     questionnaire, ownership between conductors, inline decisions in the
+#     super-conductor, and child asks staying in their own window.
 set -uo pipefail
 
 ROOT="${HQ_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
@@ -13,8 +13,8 @@ SKILL="$ROOT/.claude/skills/super-conductor/SKILL.md"
 fail=0
 check() { if [[ "$2" -ne 0 ]]; then echo "FAIL: $1" >&2; fail=1; fi; }
 
-node --test "$ROOT/core/scripts/tests/super-conductor-registry.test.mjs"
-check "registry unit tests" $?
+node --test "$ROOT/core/scripts/tests/super-conductor-registry.test.mjs" "$ROOT/core/scripts/tests/super-conductor-inline-decisions.test.mjs"
+check "registry and inline decision unit tests" $?
 
 for needle in \
   "## Named conductors: profiles and the registry" \
@@ -22,7 +22,8 @@ for needle in \
   "### New conductor questionnaire" \
   "## Step 3b: Ownership between conductors" \
   "### Child asks in their window" \
-  "### Own-window mode" \
+  "### Inline decisions in the super-conductor" \
+  "local_decisions" \
   "super-conductor-registry.mjs claim" \
   "super-conductor-registry.mjs render-prefs" \
   "SC_PREFS_FILE=" \

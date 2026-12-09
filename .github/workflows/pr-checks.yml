@@ -49,10 +49,13 @@ jobs:
       - name: Scan workspace and personal directories for instance artifacts
         run: bash .leak-scan/scan.sh instance-artifacts
       - name: Instance artifacts leak scan regression test
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/leak-scan-instance-artifacts.test.sh
-      - name: No tracked references to deleted script paths
-        run: bash core/scripts/check-deleted-script-refs.sh
+      # "No tracked references to deleted script paths" removed in the CI guard rollout (2026-12-09): relies on the push rule
       - name: Stable release PRs open on hold, never auto-merge
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/release-pr-auto-merge.test.sh
       - name: PR review checkout stays cached, scoped and cleaned up
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
@@ -161,21 +164,7 @@ jobs:
       - name: .claude/settings.local.json must not be gitignored
         run: bash .leak-scan/scan.sh settings-local-not-ignored
 
-  skill-command-refs:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
-    # DEV-1716: a core skill must not instruct a slash-command that isn't
-    # resolvable on the install it is shown to. Engineering commands
-    # (/run-project, /execute-task, ...) live in the separately-installed
-    # hq-pack-engineering and must be allowlisted (+ referenced with their
-    # install line), never presented as always-available. Catches FUTURE
-    # dangling references, not just the originally-reported skills.
-    name: skill-command-refs
-    runs-on: ${{ github.repository == 'indigoai-us/hq-core-staging' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners'))) && vars.HQ_AWS_RUNNERS != 'off' && fromJSON(vars.HQ_STAGING_RUNNER_LINUX_ARM || '"ubuntu-24.04-arm"') || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Core skills only instruct resolvable commands
-        run: bash core/scripts/lint-skill-command-refs.sh
+  # skill-command-refs was removed in the CI guard rollout (2026-12-09): relies on the push rule.
 
   install-deps:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -230,7 +219,9 @@ jobs:
         if: ${{ false }}
 
   dm-people-resolve:
-    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+    # resume: if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
+    if: false
     # feature-dm-skill-email-confirm: the /dm skill must CONFIRM a recipient
     # via `hq who` (single-company, tenancy-safe) before sending — never send
     # to an unconfirmed name. Structural guard over the dm SKILL.md
@@ -265,6 +256,8 @@ jobs:
         with:
           mode: save
       - name: Hooks parse + no bash-3.2 nested-heredoc (DEV-1513f1f5)
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/hooks-heredoc-syntax.test.sh
 
   outpost-instance-token-argv:
@@ -289,6 +282,8 @@ jobs:
           "$RUNNER_TEMP/bin/yq" --version
           command -v jq >/dev/null
       - name: /hq-core-review one-command runner (scanners, marker, fail-closed, cleanup)
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         continue-on-error: true
         run: HQ_CORE_REVIEW_TEST_REQUIRE_DEPS=1 bash core/scripts/tests/hq-core-review-run.test.sh
       - uses: ./.github/actions/hq-cli-cache
@@ -303,6 +298,8 @@ jobs:
         with:
           mode: save
       - name: Run-token argv, xtrace, and cleanup regressions
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -463,22 +460,33 @@ jobs:
         if: ${{ false }}
         run: bash core/scripts/tests/check-hq-update-cli-probe-cache.test.sh
       - name: Every shipped perl call runs under LC_ALL=C (C.utf8 cannot panic Apple perl)
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/perl-locale-guard.test.sh
       - name: Git-mutation guard blocks a 10,000-line HQ-root commit well under the safety cap
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: timeout 600s bash core/scripts/tests/block-hq-root-git-mutation-long-command.test.sh
       - name: SessionStart refreshes stale vault access manifests without waiting
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/refresh-vault-access-session-start.test.sh
-      - name: All tracked .sh files are mode 100755 in the git index (US-004)
-        run: bash core/scripts/tests/exec-bit-all-scripts.test.sh
+      # "All tracked .sh files are mode 100755" removed in the CI guard rollout (2026-12-09): relies on the push rule
       - name: shell lexer reads ANSI-C strings and $$ like Bash
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/hook-lib-ansi-c-lexer.test.sh
       - name: shell lexer skips comments and shows words before an unterminated quote
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/hook-lib-comment-lexer.test.sh
       - name: shell lexer decodes ANSI-C escapes and reads backtick substitutions and heredoc bodies like Bash
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/hook-lib-lexer-escapes-backticks-heredocs.test.sh
       - name: hq_normpath stays fork-free and byte-identical to its awk contract
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/hook-lib-normpath.test.sh
       - name: ontology-candidate existing-file lookup drains find under pipefail
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
@@ -508,6 +516,8 @@ jobs:
         with:
           mode: save
       - name: Callers of twinned helpers run hq core, within the install floor (US-043)
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: |
           node --test core/scripts/tests/rewrite-core-callers.test.mjs
           node core/scripts/ci/rewrite-core-callers.mjs --check
@@ -520,6 +530,8 @@ jobs:
         if: ${{ false }}
         run: bash core/scripts/tests/check-hq-update-bounded-network.test.sh
       - name: Synthetic hook corpus integrity (US-003)
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: node --test core/scripts/hook-corpus/corpus.test.mjs
       - name: Local turn timing uses wrapper measurements and bounded private storage
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
@@ -559,6 +571,8 @@ jobs:
         if: ${{ false }}
         run: bash core/scripts/tests/perl-child-locale.test.sh
       - name: shell lexer reads command substitutions in double quotes and backticks at a word start as commands
+        # paused: all unit tests paused (indigo-pause-unit-test-ci-jobs-2026-12-03)
+        if: false
         run: bash core/scripts/tests/hook-lib-lexer-substitutions.test.sh
 
   # Required gate (main_protect). Green only when every shard above passed;

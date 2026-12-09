@@ -110,6 +110,7 @@ to `AGENTS.md`) references this file as the canonical directory map under its
 - [desktop-claude-code-integration.md](../../knowledge/public/hq-core/desktop-claude-code-integration.md) — Launch menu and local bots with Claude Code, Codex, Grok.
 - [desktop-company-isolation.md](../../knowledge/public/hq-core/desktop-company-isolation.md) — desktop company scope gate.
 - [desktop-rich-messages.md](../../knowledge/public/hq-core/desktop-rich-messages.md) — `hq-block` rich message contract.
+- [agent-ui-blocks.md](../../knowledge/public/hq-core/agent-ui-blocks.md) — `hq-ui` / `hq-block` Agent UI Kit catalog (23 blocks) and interactive reply contract.
 - [agents-and-bots.md](../../knowledge/public/hq-core/agents-and-bots.md) — local bots, hosted agents, external bots.
 - [external-agents-mcp.md](../../knowledge/public/hq-core/external-agents-mcp.md) — hq-mcp connector, `hq agent mcp`, Cowork plugin.
 - [hq-console.md](../../knowledge/public/hq-core/hq-console.md) — console pages by task.

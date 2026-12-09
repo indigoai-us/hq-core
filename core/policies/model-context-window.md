@@ -1,7 +1,7 @@
 ---
 name: model-context-window
 when: edit || compact || context
-on: [SessionStart]
+on: [UserPromptSubmit]
 description: The default model is the plain opus alias, which follows new Opus releases; the opus[1m] (1M context) variant is opt-in per command, not the global default
 enforcement: soft
 vendor_public_ok: true

@@ -168,13 +168,14 @@ score: all core hooks present + 4 categories = 10; 6-7 = 7; 4-5 = 5; 1-3 = 2;
 
 ---
 
-### Step 7: Cost Efficiency Check (0-10)
+### Step 7: Harness Efficiency & Cost Check (0-10)
 
 **What we check:**
-- MAX_THINKING_TOKENS is set to "10000" (not higher)
-- CLAUDE_CODE_SUBAGENT_MODEL is set to "haiku"
-- CLAUDE_AUTOCOMPACT_PCT_OVERRIDE is set to "50"
-- Model routing policy or documentation exists
+- No duplicate hook registrations across `.claude/settings.json` and `.claude/settings.local.json` (each event fires `hq-hook` once, not 2–4x)
+- Adaptive thinking is not forcibly disabled (`CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` unset) and no stale fixed `MAX_THINKING_TOKENS` ceiling is set
+- Auto-compaction is not throttled too early (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` unset or `>= 75`)
+- Policy injection stays lean (`policy-session-index.yaml` enabled or compact policy corpus, no `drift-append` contradictions in `personal/CLAUDE.md`, no leftover `.hq-rescue-*` backups)
+- Model / subagent routing config exists (`CLAUDE_CODE_SUBAGENT_MODEL` or `orchestrator.yaml` `child_defaults`)
 
 **Scoring:**
 - All 5 checks pass = 10 points
@@ -182,7 +183,7 @@ score: all core hooks present + 4 categories = 10; 6-7 = 7; 4-5 = 5; 1-3 = 2;
 - 3 of 5 checks pass = 5 points
 - 2 or fewer checks pass = 0 points
 
-**Implementation:** Read `.claude/settings.json`, check env vars, verify command and policy files exist.
+**Implementation:** Read `.claude/settings.json`, `.claude/settings.local.json`, `personal/CLAUDE.md`, `core/settings/policy-session-index.yaml`, and `personal/settings/policy-session-index.yaml` (if present). Check for duplicate hook commands per event, stale thinking/compaction overrides, and drift/rescue clutter.
 
 ---
 
@@ -212,17 +213,17 @@ CATEGORY SCORES:
 4. Session Persistence: 10/10  ✓ (185 threads, 42 checkpoints, all commands)
 5. Search Coverage:      10/10  ✓ (qmd installed, 6 collections, index fresh)
 6. Security Guardrails:  8/10  ✗ (missing one policy file)
-7. Cost Efficiency:       9/10  ✓ (tokens=10000, subagent=haiku, compaction=50)
+7. Cost Efficiency:      10/10 ✓ (adaptive thinking on, compaction=80, hooks deduped)
 
-TOTAL: 63/70 (A grade)
+TOTAL: 64/70 (A grade)
 
 TOP 3 IMPROVEMENTS:
-1. Add missing hook: /Users/{your-name}/Documents/HQ/.claude/hooks/observe-patterns.sh (S)
-2. Write security policy: /Users/{your-name}/Documents/HQ/core/policies/company-isolation-validation.md (M)
+1. Dedupe hook entries in .claude/settings.local.json (S)
+2. Enable personal/settings/policy-session-index.yaml (S)
 3. Add /tdd skill at .claude/skills/tdd/SKILL.md (S)
 
 NOTES:
-- Hook coverage: Missing observe-patterns.sh (needed for Stop hook)
+- Hook coverage: hq doctor reports 0 FAIL checks
 - All other infrastructure is robust and well-maintained
 ```
 
@@ -230,20 +231,20 @@ NOTES:
 
 ```json
 {
-  "audit_date": "2026-03-07T23:30:00Z",
-  "total_score": 63,
+  "audit_date": "2026-12-09T12:00:00Z",
+  "total_score": 64,
   "max_score": 70,
   "grade": "A",
   "categories": [
     {
       "name": "Hook Coverage",
-      "score": 8,
-      "passed": 7,
-      "total": 8,
-      "details": "Missing observe-patterns.sh",
+      "score": 10,
+      "passed": 10,
+      "total": 10,
+      "details": "hq doctor --json: 0 FAIL, >=80% fixture coverage",
       "files": [
-        ".claude/hooks/detect-secrets.sh",
-        ".claude/hooks/policy-enforcement-gate.sh"
+        ".claude/settings.json",
+        ".claude/hooks/master-hook.sh"
       ]
     },
     ...
@@ -251,10 +252,10 @@ NOTES:
   "improvements": [
     {
       "rank": 1,
-      "description": "Add missing hook",
-      "file": ".claude/hooks/policy-enforcement-gate.sh",
+      "description": "Remove duplicate hook entries in settings.local.json",
+      "file": ".claude/settings.local.json",
       "severity": "S",
-      "reason": "Needed for Stop hook in settings.json"
+      "reason": "Avoid firing hq-hook multiple times per tool call"
     }
   ]
 }
@@ -274,10 +275,11 @@ When running the audit, follow this process:
 
 ### Sample Improvements by Score Category
 
-**High Impact (Cost Efficiency + Security):**
-- If CLAUDE.md > 400 lines: Extract content to knowledge files and use pointers instead
-- If context diet non-compliant: Add notes to top of CLAUDE.md about lazy loading
-- If MAX_THINKING_TOKENS > 10000: Change to "10000" in settings.json for 70% cost savings
+**High Impact (Harness Efficiency + Security):**
+- If `.claude/settings.local.json` repeats `hq-hook` entries already in `.claude/settings.json`: remove the duplicate hook entries so every event runs once
+- If `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` or a stale `MAX_THINKING_TOKENS` cap is set: remove them so native adaptive thinking and effort controls work
+- If `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is `< 75`: raise to `80` or remove the override so prompt cache stays warm
+- If CLAUDE.md > 400 lines or has `drift-append` contradictions: prune stale drift blocks and extract reference material to knowledge files
 
 **Medium Impact (Infrastructure):**
 - If hooks missing: Copy from reference repo or recreate from policy templates

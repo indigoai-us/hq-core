@@ -2,7 +2,7 @@
 id: decision-queue-one-at-a-time
 title: Present decisions one question at a time, never batched
 when: decision || question || choose
-on: [SessionStart]
+on: [UserPromptSubmit]
 enforcement: soft
 public: true
 version: 3

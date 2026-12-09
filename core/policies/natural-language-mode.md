@@ -2,7 +2,7 @@
 id: natural-language-mode
 title: Natural Language Mode — infer intent, auto-route to the right HQ skill, confirm-then-run
 when: skill || command || how
-on: [SessionStart]
+on: [UserPromptSubmit]
 enforcement: soft
 version: 2
 created: 2026-05-22

@@ -28,12 +28,6 @@
       "on": "[PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]"
     },
     {
-      "path": "core/policies/chunked-reads-large-files.md",
-      "trigger_sha256": "f622ed2d17067df65d72a1c0f50facedd8fca56b01918d3eb8601e1a0166292b",
-      "when": "read || file",
-      "on": "[SessionStart]"
-    },
-    {
       "path": "core/policies/claude-bg-shell-pressure-reap.md",
       "trigger_sha256": "228fd38f9853876a8230e65ad86bc33b61f65e9bb6a79bc2c09397ad279467a3",
       "when": "run_in_background || ((oom || (low && memory)) && (background || poller || killed || stopped))",
@@ -59,9 +53,9 @@
     },
     {
       "path": "core/policies/decision-queue-one-at-a-time.md",
-      "trigger_sha256": "527cd77d3f27feb66cea91a0902218900d9aa39514bbaa1f398b66a550d4caae",
+      "trigger_sha256": "547abe418b6e18aa528cd227fdc64ed20a284bf6cbdebf731568642ebc93912f",
       "when": "decision || question || choose",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/deep-plan-skill-routing.md",
@@ -131,9 +125,9 @@
     },
     {
       "path": "core/policies/hq-audience-mode.md",
-      "trigger_sha256": "d7b904574c77a6bd426afb6312ff3d4c62f7d32263aade1142d2f6ae01eaa0b2",
+      "trigger_sha256": "877ffb55fdf403a23e683eaf9595b52c61b31ff38c3b2314349e0caa66c0eab1",
       "when": "write || message || reply || report || email || slack",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/hq-auth-middleware-whitelist-password-flow.md",
@@ -167,9 +161,9 @@
     },
     {
       "path": "core/policies/hq-check-dirty-tree-before-repo-edit.md",
-      "trigger_sha256": "3e10a542cd1bdefa4ca5394e8f3d89be4e17370db0cbc408edf108a2bb2a786a",
+      "trigger_sha256": "b946fcb3db0fedafb52977d35538024c795da9761b4398459ffa17afa9198800",
       "when": "repo",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit, PreToolUse]"
     },
     {
       "path": "core/policies/hq-classifier-own-labels-single-source.md",
@@ -515,9 +509,9 @@
     },
     {
       "path": "core/policies/hq-never-swallow-errors.md",
-      "trigger_sha256": "0d35785af0ae84a6c906d085625744a22caded36a6f656b649b17cc944a4e5d9",
+      "trigger_sha256": "e2421d133e0e6100598d717c80f57b39a9fd960bb88b69909e263f3000556e65",
       "when": "catch || error || try",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit, PreToolUse]"
     },
     {
       "path": "core/policies/hq-no-diff-q-in-parallel-bash.md",
@@ -695,9 +689,9 @@
     },
     {
       "path": "core/policies/hq-pull-before-work.md",
-      "trigger_sha256": "3e10a542cd1bdefa4ca5394e8f3d89be4e17370db0cbc408edf108a2bb2a786a",
+      "trigger_sha256": "b946fcb3db0fedafb52977d35538024c795da9761b4398459ffa17afa9198800",
       "when": "repo",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit, PreToolUse]"
     },
     {
       "path": "core/policies/hq-qmd-first-for-hq-search.md",
@@ -713,9 +707,9 @@
     },
     {
       "path": "core/policies/hq-reference-files-with-full-path.md",
-      "trigger_sha256": "a43834a7bb26c876370aead66f494622cb37f28877f3410c03d9c8dacd14b346",
+      "trigger_sha256": "cf0279a1f44b95c9436f19ed69c49fbfbf1a4873bc234d43ae3e8e4c7a2f912f",
       "when": "file || path",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit, PreToolUse]"
     },
     {
       "path": "core/policies/hq-rm-permission-allow-scope-paths.md",
@@ -755,9 +749,9 @@
     },
     {
       "path": "core/policies/hq-session-title-grammar.md",
-      "trigger_sha256": "838839fb303df8d444658a63e6ebb42001057eeee5869b45005b2f19cb0a5dd7",
+      "trigger_sha256": "1547c6e5ba018455b4ba2e12278b8d9657407aaf63a3afb3cb01abf2be8bf73c",
       "when": "session || title",
-      "on": "[SessionStart, UserPromptSubmit]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/hq-share-session-urls-are-capabilities.md",
@@ -941,9 +935,9 @@
     },
     {
       "path": "core/policies/humanize-generated-content.md",
-      "trigger_sha256": "d7b904574c77a6bd426afb6312ff3d4c62f7d32263aade1142d2f6ae01eaa0b2",
+      "trigger_sha256": "877ffb55fdf403a23e683eaf9595b52c61b31ff38c3b2314349e0caa66c0eab1",
       "when": "write || message || reply || report || email || slack",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/image-context-isolation.md",
@@ -989,9 +983,9 @@
     },
     {
       "path": "core/policies/model-context-window.md",
-      "trigger_sha256": "4b4d5ab9236e87235423f9bafcc6c402be7e41fe1fa0403be3552c7b298d5373",
+      "trigger_sha256": "648e95c564fc15d6dde63c1f1fbf846d4f5f3ef852612a97a48f26715e768867",
       "when": "edit || compact || context",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/native-knowledge-first.md",
@@ -1007,9 +1001,9 @@
     },
     {
       "path": "core/policies/natural-language-mode.md",
-      "trigger_sha256": "7bdfc2f6f68810215c974a3c53fa35f074b9cf38b7223dfed4e9cc068d303694",
+      "trigger_sha256": "1945047a57db48d85498475249f06190ce97de788e5a6147d5651fbf36cdc193",
       "when": "skill || command || how",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/never-echo-tokens-stdout.md",
@@ -1036,12 +1030,6 @@
       "on": "[UserPromptSubmit, AssistantIntent]"
     },
     {
-      "path": "core/policies/post-edit-verification.md",
-      "trigger_sha256": "3e10a542cd1bdefa4ca5394e8f3d89be4e17370db0cbc408edf108a2bb2a786a",
-      "when": "repo",
-      "on": "[SessionStart]"
-    },
-    {
       "path": "core/policies/prd-content-sources.md",
       "trigger_sha256": "cc5aff29bcc0e0b5990a95c8d0008542bba28d0a768d103e934e500ab5be6d6a",
       "when": "/plan || /prd",
@@ -1049,9 +1037,9 @@
     },
     {
       "path": "core/policies/prd-minimum-questions.md",
-      "trigger_sha256": "75fad3ccfdf31b0b25a6c97e3bb8b85e947f47609037be6c6eaa0e8202140e93",
+      "trigger_sha256": "d5695a11deed1815a37b30ec6fac4f1a8639c2c55dd08c49cdcffc6df88e692d",
       "when": "prd || plan",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/prd-story-sizing.md",
@@ -1079,9 +1067,9 @@
     },
     {
       "path": "core/policies/quiet-by-default-narration.md",
-      "trigger_sha256": "d7b904574c77a6bd426afb6312ff3d4c62f7d32263aade1142d2f6ae01eaa0b2",
+      "trigger_sha256": "877ffb55fdf403a23e683eaf9595b52c61b31ff38c3b2314349e0caa66c0eab1",
       "when": "write || message || reply || report || email || slack",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/ralph-orchestrator-context-discipline.md",
@@ -1102,12 +1090,6 @@
       "on": "[UserPromptSubmit, AssistantIntent]"
     },
     {
-      "path": "core/policies/reread-before-edit-long-sessions.md",
-      "trigger_sha256": "4b4d5ab9236e87235423f9bafcc6c402be7e41fe1fa0403be3552c7b298d5373",
-      "when": "edit || compact || context",
-      "on": "[SessionStart]"
-    },
-    {
       "path": "core/policies/reskin-separate-orchestration-from-visual.md",
       "trigger_sha256": "422e708d90d5dcbdf5b30acfc83496f3aa850bbe284fb8218dfbe98a39060692",
       "when": "reskin || design",
@@ -1121,9 +1103,9 @@
     },
     {
       "path": "core/policies/subagent-fanout-budget.md",
-      "trigger_sha256": "c7f564f598685ff903ff931d7f29266066ebae5ce526de28daa1b80cbcb1e000",
+      "trigger_sha256": "61868df8b053e0e18155af6920315e04f718d2e8c7f740826027c8ff5206243b",
       "when": "agent || subagent || spawn",
-      "on": "[SessionStart]"
+      "on": "[UserPromptSubmit]"
     },
     {
       "path": "core/policies/subagent-no-mcp.md",

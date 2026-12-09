@@ -87,6 +87,7 @@ if none match, the first group whose keywords match a word in its description; o
 
 | Command | Scope | Compatibility | Description |
 | --- | --- | --- | --- |
+| `/canvas` | core | All runtimes (`hq-cli`) | Post screenshots, /deploy previews, and pushes to HQ Desktop Work Canvas, and reply to pinned notes with updated versions. |
 | `/clean-worktree` | core | All runtimes (`git`) | Merge an HQ worktree branch back into local main, then remove the worktree and branch. Local only; never pushes. |
 | `/commit-main` | core | All runtimes (`git`) | Commit every dirty file in the current repo, only when on main. |
 | `/deploy` | core | All runtimes (`hq-cli`) | Deploy or share generated HQ artifacts through hq-deploy. |
@@ -161,7 +162,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/cleanup` | core | All runtimes | Audit and clean HQ structures, indexes, and stale content. |
 | `/convert-codex` | core | All runtimes | Add Codex support to older Claude-first HQ roots without breaking Claude setup. |
 | `/create-skill` | core | All runtimes (`hq-cli`) | Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills. |
-| `/decision-desk` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Owner decision desk for a /super-conductor link: opens one picker per queued decision and writes answers back. Triggers: '/decision-desk <link>', 'open the decision desk'. |
+| `/decision-desk` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Deprecated legacy owner decision desk for a /super-conductor link (super-conductor now asks decisions inline in its own window; manual use only). |
 | `/decision-queue` | core | All runtimes (`hq-cli`) | Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor. |
 | `/domain-modeling` | core | All runtimes | Sharpen a project's domain terms and maintain GLOSSARY.md as its glossary. Triggers: \\"what should we call this\\", \\"domain model\\". |
 | `/garden` | core | All runtimes | Audit HQ content for stale, duplicate, or inaccurate information. |
