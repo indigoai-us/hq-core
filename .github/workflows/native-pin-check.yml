@@ -151,10 +151,6 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-      - name: Self-test the check
-        # Paused 2026-12-07 (CI guard refactor): unit test of the checker, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. The check below still runs. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/native-pin-check.test.sh
       - name: Check changed files against the pins
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

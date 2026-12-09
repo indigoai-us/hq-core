@@ -50,10 +50,6 @@ jobs:
       - name: Build and validate plugin, marketplace, and Codex pack artifacts
         run: bash core/scripts/tests/hq-anywhere-release-assets.test.sh "$RUNNER_TEMP/hq-anywhere-release-assets"
 
-      - name: Verify runtime asset publishing stays disabled by default
-        # Paused 2026-12-07 (CI guard refactor): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Publishing still needs an explicit dispatch input. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/publish-hq-anywhere-runtime-assets.test.sh
 
       - name: Upload build outputs for this workflow run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

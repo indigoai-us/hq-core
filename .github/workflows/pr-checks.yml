@@ -50,58 +50,14 @@ jobs:
         run: bash .leak-scan/scan.sh instance-artifacts
       - name: Instance artifacts leak scan regression test
         run: bash core/scripts/tests/leak-scan-instance-artifacts.test.sh
-      - name: Assert cost-efficient Linux runner labels
-        # Paused 2026-12-07 (CI guard refactor): self-test of CI hygiene, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/runner-cost-arm-labels.test.sh
-      - name: Shell smoke platform path filter regression test
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/shell-smoke-macos-paths.test.sh
-      - name: Path gates run everything on CI, lockfile, unknown-path and empty diffs
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/ci-gate-full-run.test.sh
       - name: No tracked references to deleted script paths
         run: bash core/scripts/check-deleted-script-refs.sh
-      - name: Deleted script reference guard regression test
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/check-deleted-script-refs.test.sh
-      - name: Codex policy rubric batching workflow contract
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/cost-workflow-pr-checks.test.sh
-      - name: Workflow global npm installs pin exact versions
-        # Paused 2026-12-07 (CI guard refactor): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. It asserts on the deleted doctor-advisory.yml, so running it would stop this job before the denylist scan below. Test code stays (core/scripts is a frozen area).
-        if: ${{ false }}
-        run: bash core/scripts/tests/workflow-global-install-pins.test.sh
-      - name: Minimal GitHub Actions contract (tag-only push, no macOS/Windows on PRs)
-        # Paused 2026-12-07 (CI guard refactor): unit test of the CI contract this refactor changes, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/pr-checks-minimal-actions.test.sh
-      - name: ShellCheck installer never apt-installs on self-hosted runners
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/install-shellcheck.test.sh
-      - name: Release promotion checks gate regression test
-        # Paused 2026-12-07 (CI guard refactor): unit test of the polling release gate, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/release-pr-check-gate.test.sh
       - name: Stable release PRs open on hold, never auto-merge
         run: bash core/scripts/tests/release-pr-auto-merge.test.sh
-      - name: US-016 Tart VM harness stub regression test
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/anywhere-vm-test.test.sh
       - name: PR review checkout stays cached, scoped and cleaned up
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/review-checkout.test.sh
-      - name: Backmerge keeps staging changes made after the release cut
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/backmerge-apply.test.sh
       - name: Deploy API base comes from the HQ root manifest (callers and skill checks)
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -204,10 +160,6 @@ jobs:
           filter: blob:none
       - name: .claude/settings.local.json must not be gitignored
         run: bash .leak-scan/scan.sh settings-local-not-ignored
-      - name: .gitignore covers tokens/ and credential-shaped core/settings files
-        # Moved to the local runner: bash core/scripts/ci/local-guard-checks.sh (check gitignore-secret-paths). Paused 2026-12-04.
-        if: ${{ false }}
-        run: bash core/scripts/tests/gitignore-secret-paths.test.sh
 
   skill-command-refs:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -239,10 +191,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install surface installs no user-provided deploy CLI
         run: bash core/scripts/lint-install-deps.sh
-      - name: Regression test (fixture + live tree + fix present)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/install-deps.test.sh
 
   git-mutation-guard:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -263,26 +211,11 @@ jobs:
         if: ${{ false }}
         continue-on-error: true
         run: bash core/scripts/tests/block-hq-root-git-mutation.test.sh
-      - name: US-146 positional gh repository anchors
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        continue-on-error: true
-        run: bash core/scripts/tests/us146-gh-positional-repo-anchors.test.sh
-      - name: Bash guards collapse simulated jq.exe CRLF in the stdin fallback
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        continue-on-error: true
-        run: bash core/scripts/tests/hook-stdin-crlf-fallback.test.sh
       - name: Git-mutation guard blocks GIT_DIR, eval, sh -c, $VAR, and quote-split spellings
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         continue-on-error: true
         run: bash core/scripts/tests/block-hq-root-git-mutation-spellings.test.sh
-      - name: hq_crlf_to_lf avoids per-byte reads on Windows
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        continue-on-error: true
-        run: bash core/scripts/tests/hook-crlf-windows-no-byte-reads.test.sh
 
   auto-checkpoint-cmds:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -295,10 +228,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
-      - name: Planning commands auto-checkpoint on completion
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/auto-checkpoint-planning-cmds.test.sh
 
   dm-people-resolve:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -335,52 +264,8 @@ jobs:
         if: ${{ false }}
         with:
           mode: save
-      - name: Shell tests avoid Bash 4.4-only parameter transformations
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/bash32-parameter-expansion-guard.test.sh
-      - name: share-suggestion-state reader smoke test
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/auto-acl-suggest.test.sh
-      - name: /hq-share mints at delivery and re-mints stale links (feedback 1c1608cb)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hq-share-mint-at-delivery.test.sh
-      - name: US-066 forwarders refuse an old or missing hq and stop the shrink guard
-        # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/us066-forwarders.test.sh
-      - name: worktree-sweep.sh reports dirty and unpushed worktrees through hq core
-        # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/worktree-sweep.test.sh
-      - name: worktree-gc.sh --gated runs are report-only; manual --apply still removes
-        # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/worktree-gc-gated-report-only.test.sh
-      - name: worktree-gc.sh removes only provably safe worktrees through hq core
-        # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/worktree-gc.test.sh
-      - name: Pinned hq-cli floor and catalog checks
-        # Paused under indigo-pause-unit-test-ci-jobs-2026-12-03, like its neighbours. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/cli-hosted-pinned-cli.test.sh
       - name: Hooks parse + no bash-3.2 nested-heredoc (DEV-1513f1f5)
         run: bash core/scripts/tests/hooks-heredoc-syntax.test.sh
-      - name: Workers-registry quarantine semantics + pack-sourced remedy (DEV-1718, DEV-1796)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/generate-workers-registry.test.sh
-      - name: Pack scan host-wins collision + inline-copy refusal
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/scan-packages-engineering.test.sh
-      - name: Pack scan worker-id collision
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/scan-packages-id-collision.test.sh
 
   outpost-instance-token-argv:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -390,11 +275,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         continue-on-error: true
-      - name: yq asset matches the runner architecture
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        continue-on-error: true
-        run: bash core/scripts/tests/yq-linux-asset.test.sh
       - name: Install mikefarah/yq for the Outpost script fixtures
         continue-on-error: true
         run: |
@@ -574,15 +454,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/hq-autocommit-bash-sweep.test.sh
-      - name: Work Mesh scratch files live under workspace/ and are cleaned up
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        # Drainers finish in about a second; the bound is a hang guard.
-        run: timeout 90s bash core/scripts/tests/work-mesh-scratch-under-workspace.test.sh
-      - name: Hooks skip setsid on MSYS/Cygwin without forking uname
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: timeout 60s bash core/scripts/tests/hook-detach-msys-console.test.sh
       - name: check-hq-update gates repeated failed network checks
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -591,62 +462,16 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/check-hq-update-cli-probe-cache.test.sh
-      - name: hq-core source address resolves from HQ_CORE_SOURCE in the update path
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hq-core-source.test.sh
       - name: Every shipped perl call runs under LC_ALL=C (C.utf8 cannot panic Apple perl)
         run: bash core/scripts/tests/perl-locale-guard.test.sh
-      - name: hqd hook shim keeps working under LC_ALL=C.utf8
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: sh core/scripts/tests/hqd-hook-shim-locale.test.sh
       - name: Git-mutation guard blocks a 10,000-line HQ-root commit well under the safety cap
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: timeout 600s bash core/scripts/tests/block-hq-root-git-mutation-long-command.test.sh
-      - name: Parallel test runner keeps every log, exit code and HOME separate
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/run-tests-parallel.test.sh
-      - name: hq-anywhere hook and resolver regressions
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        # Independent scripts, each with its own mktemp tree and its own HOME
-        # (the runner gives every script an empty one), run four at a time.
-        # Each log prints whole under its own label with its exit code; the
-        # step fails if any script fails or passes the 600 s per-script bound.
-        # Slowest first, so the longest script does not start last.
-        # hqd-hook-shim.test.sh asserts sub-second shim budgets (a 500 ms
-        # budget plus a 250 ms hard-timer grace) and runs alone afterwards, so
-        # CPU load from the other scripts cannot push it past them. Both runs
-        # always execute; the step fails if either does.
-        run: |
-          rc=0
-          bash core/scripts/ci/run-tests-parallel.sh -j 4 -t 600 \
-            core/scripts/tests/resolve-hq-root.test.sh \
-            core/scripts/tests/hq-anywhere-runtime-flag.test.sh \
-            core/scripts/tests/nested-hq-root-isolation.test.sh \
-            core/scripts/anywhere-parity-test.test.sh || rc=1
-          bash core/scripts/ci/run-tests-parallel.sh -j 1 -t 600 \
-            sh:core/scripts/hqd-hook-shim.test.sh || rc=1
-          exit "$rc"
       - name: SessionStart refreshes stale vault access manifests without waiting
         run: bash core/scripts/tests/refresh-vault-access-session-start.test.sh
       - name: All tracked .sh files are mode 100755 in the git index (US-004)
         run: bash core/scripts/tests/exec-bit-all-scripts.test.sh
-      - name: hq-pr-create.sh appends the HQ-Fingerprint footer (US-008)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hq-pr-create.test.sh
-      - name: Output style task-specific prompt regression test
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/output-style-task-specific-prompts.test.sh
-      - name: new-hire CLI onboarding guidance regression
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/new-hire-cli-onboarding-guidance.test.sh
       - name: shell lexer reads ANSI-C strings and $$ like Bash
         run: bash core/scripts/tests/hook-lib-ansi-c-lexer.test.sh
       - name: shell lexer skips comments and shows words before an unterminated quote
@@ -659,18 +484,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/ontology-candidate.test.sh
-      - name: run-project work-mesh notes use options the hq CLI accepts (--session-id)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/run-project-mesh-note.test.sh
-      - name: run-project completion notes require branch delivery evidence (US-147)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/run-project-mesh-completion-evidence.test.sh
-      - name: run-project dry-run prints order without changing project state (US-108)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/run-project-dry-run-no-write.test.sh
 
   core-write-protection-2:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}
@@ -702,10 +515,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: bash core/scripts/tests/welcome-brief-ready.test.sh
-      - name: Hook path does not source BASH_ENV in child bash
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/hooks-bash-env-neutralize.test.sh
       - name: check-hq-update bounds GitHub network calls
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
@@ -716,10 +525,6 @@ jobs:
         # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
         if: ${{ false }}
         run: timeout 300s bash core/scripts/tests/turn-timing.test.sh
-      - name: hq-pr-create.sh fingerprint-only mode for the daemon's PR footer (US-008)
-        # Switched off 2026-12-04 (CI checks review): unit test, paused under indigo-pause-unit-test-ci-jobs-2026-12-03. Test code stays.
-        if: ${{ false }}
-        run: bash core/scripts/tests/pr-fingerprint-footer.test.sh
       - name: refresh-vault-access builds the manifest the write-access hook consumes
         run: bash core/scripts/tests/refresh-vault-access.test.sh
 
