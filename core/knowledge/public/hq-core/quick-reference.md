@@ -21,7 +21,7 @@ Map and "which surface for which task": [hq-product-model.md](hq-product-model.m
 | Bots and agents | [agents-and-bots.md](agents-and-bots.md), [external-agents-mcp.md](external-agents-mcp.md) |
 | Console pages | [hq-console.md](hq-console.md) |
 | Plans and billing (usage card for new signups from 2026-10-16; legacy plans for existing customers) | [plans-and-pricing.md](plans-and-pricing.md), [pricing.json](pricing.json) |
-| Desktop app | [hq-desktop-app.md](hq-desktop-app.md) |
+| Desktop app & Agent UI blocks | [hq-desktop-app.md](hq-desktop-app.md), [agent-ui-blocks.md](agent-ui-blocks.md) |
 | Deploy | [deploy SKILL.md](../../../../.claude/skills/deploy/SKILL.md) |
 
 ## Directory Structure
@@ -151,7 +151,7 @@ companies add more. The list below is the common set, not a full inventory.
 **System:** `/cleanup`, `/garden`, `/search`, `/search-reindex`, `/harness-audit`, `/model-route`, `/update-hq`
 **Company:** `/newcompany`, `/personal-interview`, `/onboard`, `/new-hire`, `/new-agent`
 **HQ services:** `/hq-sync`, `/hq-files`, `/hq-share`, `/hq-secrets`, `/hq-integrations`, `/dm`
-**Ship:** `/pr` (pull request operations), `/deploy` (publish an artifact; there is no `hq deploy` command)
+**Ship:** `/pr` (pull request operations), `/deploy` (publish an artifact; there is no `hq deploy` command), `/canvas` (post screenshots, `/deploy` previews, and pinned-note replies to HQ Desktop Work Canvas)
 
 ## Command: `hq core storage` (autosave history size, big files, prune)
 

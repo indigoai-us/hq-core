@@ -1280,6 +1280,7 @@ functions:
   - {"id": "core/scripts/check-hq-hooks.sh", "kind": "script", "owner": "core/scripts/check-hq-hooks.sh", "runtimes": ["all"], "hot_path": "hook-helper", "state": "live"}
   - {"id": "core/scripts/check-preflight-fixtures.sh", "kind": "script", "owner": "core/scripts/check-preflight-fixtures.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/check-pricing-drift.sh", "kind": "script", "owner": "core/scripts/check-pricing-drift.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
+  - {"id": "core/scripts/check-release-required-files.sh", "kind": "script", "owner": "core/scripts/check-release-required-files.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/check-skill-edit.sh", "kind": "script", "owner": "core/scripts/check-skill-edit.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/checkpoint-knowledge-repos.sh", "kind": "script", "owner": "core/scripts/checkpoint-knowledge-repos.sh", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "hq core checkpoint-knowledge-repos (hq-cli >=5.345.338)", "released_sha256": ["3e5335cd82825644a67b424e1ac24bacd8fa16b5de9f406e758f241724018dc6"]}
   - {"id": "core/scripts/checkpoint-recent-auto.sh", "kind": "script", "owner": "core/scripts/checkpoint-recent-auto.sh", "runtimes": ["all"], "hot_path": "hook-helper", "state": "live"}
@@ -1514,6 +1515,7 @@ functions:
   - {"id": "core/scripts/policy-session-index.sh", "kind": "script", "owner": "core/scripts/policy-session-index.sh", "runtimes": ["all"], "hot_path": "hook-helper", "state": "live"}
   - {"id": "core/scripts/prd-interview-check.sh", "kind": "script", "owner": "core/scripts/prd-interview-check.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/promote-release-pr-guard.sh", "kind": "script", "owner": "core/scripts/promote-release-pr-guard.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
+  - {"id": "core/scripts/prune-orphan-core-policies.sh", "kind": "script", "owner": "core/scripts/prune-orphan-core-policies.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/publish-hq-anywhere-runtime-assets.sh", "kind": "script", "owner": "core/scripts/publish-hq-anywhere-runtime-assets.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/push-guard.sh", "kind": "script", "owner": "core/scripts/push-guard.sh", "runtimes": ["all"], "hot_path": "hook-helper", "state": "live", "released_sha256": ["921420f1648e653630203019131265acb16bfc626f22ada1feb1806593c7a606"]}
   - {"id": "core/scripts/qmd-reindex-after-sync.sh", "kind": "script", "owner": "hq core qmd-reindex-after-sync", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "hq core qmd-reindex-after-sync (US-044).", "released_sha256": ["15dbb2544f5a61f35971fa4e063ea578cf0db5107324ea024bc31b89cbb737ce"], "allowed_refs": ["core/scripts/ci/rewrite-core-callers.mjs", "core/scripts/migrate-retired-core-callers.mjs"]}

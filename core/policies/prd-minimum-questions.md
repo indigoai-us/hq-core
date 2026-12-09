@@ -4,7 +4,7 @@ title: PRD skill must reach a minimum of 10 interview questions
 scope: command-scoped
 trigger: /prd, prd skill, SKILL.md prd execution
 when: prd || plan
-on: [SessionStart]
+on: [UserPromptSubmit]
 enforcement: hard
 public: true
 tags: [planning]

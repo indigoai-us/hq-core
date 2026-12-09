@@ -1,7 +1,7 @@
 ---
 id: humanize-generated-content
 when: write || message || reply || report || email || slack
-on: [SessionStart]
+on: [UserPromptSubmit]
 enforcement: hard
 tags: [content, writing, email, blog, social, marketing, copy, voice, humanize, deliverable]
 public: true

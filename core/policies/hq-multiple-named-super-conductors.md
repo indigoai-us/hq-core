@@ -7,16 +7,16 @@ on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 public: true
 status: active
-version: 2
+version: 3
 created: 2026-11-19
-updated: 2026-12-03
+updated: 2026-12-09
 source: owner-directive
 ---
 
 ## Rule
 
 1. Every `/super-conductor` run is one named conductor with a profile at `personal/settings/super-conductors/<name>.yaml`, read and written only through `core/scripts/super-conductor-registry.mjs`. Names are unique.
-2. Startup reuses a saved conductor by name, or sets up a new one through the skill's questionnaire (scope, when it may start sessions, which running sessions it adopts, cadence, channels and stats, decision desk or its own window, where child sessions ask, areas it must not watch, then a name). Each question is one card or one picker.
+2. Startup reuses a saved conductor by name, or sets up a new one through the skill's questionnaire (scope, when it may start sessions, which running sessions it adopts, cadence, channels and stats, where child sessions ask, areas it must not watch, project binding, then a name). Each question is one card or one picker. Decisions are handled inline in the super-conductor window (never spawn a separate decision-desk session), or locally inside a sub-session when configured (`stay_in_window`) or opted out (`local_decisions: true`).
 3. Each conductor has its own conduct link, heartbeat (its monitor description names the conductor), save file, decision queue, request ledger, overnight log, message-watch state and rendered prefs file. Two conductors never share any of them, and never share a cursor.
 4. Two conductors may share a company when their scopes do not overlap.
 5. A session is adopted by at most one conductor, recorded with `super-conductor-registry.mjs claim`. Only the holder messages, sweeps, nudges, archives or reports on it.

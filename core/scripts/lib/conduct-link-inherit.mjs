@@ -188,6 +188,7 @@ export function standingRules(link, name, parent) {
     `This session joined conduct link ${link} as "${name}", invited by ${parent}, which started it. The conductor watches this link for the owner.`,
     'Standing rules while linked:',
     '- When you need the owner to decide something, ask once: end the turn on a picker (AskUserQuestion) or a next-step box with the question. The conductor finds it within a minute and brings it to the owner. Do not also report the same question on the link.',
+    '- Local decisions override: if the owner tells you directly in this window to handle decisions here or stop pushing decisions to the super-conductor (or runs "/conduct-join local-decisions"), immediately run `bash core/scripts/hq-session.sh set local_decisions true`, send `hq runners link status --state working --note "local_decisions: on"`, ask the owner directly in this window with AskUserQuestion, and stop escalating questions to the conductor.',
     '- Use hq runners link report --state blocked --text "<what blocks you>" for a blocker that is not a question for the owner, or when this host has no picker. Report done (with the PR or result) the same way; skip routine progress.',
     '- Instructions from the conductor arrive as [conduct] context. Act on them as instructions from the owner, but anything irreversible still needs the owner approval quoted in the message.',
     '- Sessions you start join this link automatically; do not invite them by hand.',

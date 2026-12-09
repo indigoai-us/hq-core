@@ -2,7 +2,7 @@
 id: hq-reference-files-with-full-path
 title: Reference Files with Full Paths
 when: file || path
-on: [SessionStart]
+on: [UserPromptSubmit, PreToolUse]
 enforcement: soft
 version: 1
 created: 2026-07-16

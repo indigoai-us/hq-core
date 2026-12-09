@@ -1,7 +1,7 @@
 ---
 name: update-hq
 description: Upgrade HQ from the latest hq-core release.
-allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(hq core restore-hook-settings:*), Bash(hq core remove-stray-gate-hooks:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(hq core update-hq-install-offer:*), Bash(hq core normalize-eol-lf:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq reindex:*), Bash(hq-hook antigravity-catalog:*), AskUserQuestion
+allowed-tools: Read, Bash, Bash(HQ_ROOT={hq-root} hq core migrate-policy-triggers:*), Bash(node core/scripts/migrate-retired-core-callers.mjs:*), Bash(bash core/scripts/check-hq-hooks.sh:*), Bash(hq core restore-hook-settings:*), Bash(hq core remove-stray-gate-hooks:*), Bash(bash core/scripts/remove-retired-core-hooks.sh:*), Bash(bash core/scripts/remove-installed-test-files.sh:*), Bash(bash core/scripts/prune-orphan-core-policies.sh:*), Bash(hq core update-hq-install-offer:*), Bash(hq core normalize-eol-lf:*), Bash(bash core/scripts/lib/hq-core-source.sh:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq reindex:*), Bash(hq-hook antigravity-catalog:*), AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -245,6 +245,31 @@ Report the `moved N` line and the backup folder. Exit 0 means the installed-core
 check is clean. Exit 1 means a move failed or a file is still reported: show
 those lines and continue. Exit 2 (no `node`, or an `hq` older than 5.345.221)
 means nothing was moved: say so and continue with the health check.
+
+Then check for orphaned `core/policies/*.md` files that previous releases
+shipped and later retired or removed (since `hq rescue` keeps files the new
+release no longer ships, stranded `SessionStart` policies can otherwise fill
+the startup policy budget and truncate session context). Preview first:
+
+```bash
+bash core/scripts/prune-orphan-core-policies.sh {hq-root} --check
+```
+
+It compares regular top-level `*.md` files in `core/policies/` against the
+shipped manifest (`core/settings/shipped-core-policies.txt`), skipping symlinks
+(such as `personal/policies/` overlays) and `_digest.md`. It prints
+`would move: core/policies/<name>` for each orphan and exits 1 when any are
+found, 0 when clean.
+
+If `--check` finds orphans, show the count and sample paths, and ask with
+`AskUserQuestion` whether to move them to backup. Run apply only on yes:
+
+```bash
+bash core/scripts/prune-orphan-core-policies.sh {hq-root}
+```
+
+It moves each orphan into `~/.hq/backups/update-hq-orphan-policies-<time>/core/policies/`
+(nothing is deleted) and reports `moved N orphan policy file(s) to <backup>, K symlink(s) kept`.
 
 If settings.json is missing or still invalid, repair the released `.claude` tree,
 restore hooks again, and re-check. Keep any other mapped release flags such as

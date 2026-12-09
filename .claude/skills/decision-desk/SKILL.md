@@ -1,6 +1,6 @@
 ---
 name: decision-desk
-description: "Owner decision desk for a /super-conductor link: opens one picker per queued decision and writes answers back. Triggers: '/decision-desk <link>', 'open the decision desk'."
+description: "Deprecated legacy owner decision desk for a /super-conductor link (super-conductor now asks decisions inline in its own window; manual use only)."
 allowed-tools: Bash(node core/scripts/super-conductor-decisions.mjs:*), Bash(bash core/scripts/decision-queue.sh:*), Bash(hq decide:*), Bash(hq monitor:*), Bash(hq runners link send:*), Bash(bash core/scripts/hq-session.sh:*), Bash(cat:*), Bash(ls:*), Read, AskUserQuestion, PushNotification, mcp__ccd_session_mgmt__set_session_title, mcp__ccd_session_mgmt__send_message
 argument-hint: "<link>"
 compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
@@ -9,7 +9,13 @@ metadata:
   hq_requires: "mcp__ccd_session_mgmt,hq-cli"
 ---
 
-# /decision-desk — the only session that asks the owner
+# /decision-desk — deprecated (manual legacy fallback only)
+
+> **Deprecated:** `/super-conductor` no longer spawns a separate `/decision-desk`
+> session. Owner decisions are handled inline in the `/super-conductor` window
+> (or locally inside a sub-session when `local_decisions` is enabled). Only run
+> `/decision-desk <link>` if you explicitly want a manual standalone window for
+> an existing queue file.
 
 ## Runtime guard (Claude Desktop only)
 

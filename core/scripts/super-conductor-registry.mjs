@@ -229,12 +229,9 @@ export const QUESTIONS = [
     { label: 'Telemetry checks', value: 'telemetry', description: 'Follow-up asks which checks.' },
     { label: 'Calendar meetings', value: 'calendar', description: 'Follow-up asks which calendar and which meetings to join without asking.' },
     { label: 'Teammate work', value: 'teammates', description: 'Mesh threads and PRs of named teammates.' }] },
-  { key: 'decisions.mode', header: 'Decisions', multiSelect: false, question: 'Where should your decisions from this conductor be asked?', options: [
-    { label: 'Separate decision desk (Recommended)', value: 'desk_session', description: 'A desk session with this conductor\'s own queue asks you, one card at a time; the conductor keeps sweeping.' },
-    { label: 'In the conductor', value: 'own_queue', description: 'The conductor asks one picker per turn in its own window, after each sweep.' }] },
   { key: 'decisions.child_asks', header: 'Child asks', multiSelect: false, question: 'When a session this conductor adopted asks you something, where should it be asked?', options: [
-    { label: 'On the decision queue (Recommended)', value: 'queue', description: 'Every open question from an adopted session is queued and asked with the rest.' },
-    { label: 'In that session', value: 'stay_in_window', description: 'It stays in the session\'s own window; the conductor raises it only after it waits too long (follow-up asks how long, default 2 hours of work time).' }] },
+    { label: 'In the super-conductor (Recommended)', value: 'queue', description: 'Every open question from an adopted session is queued and asked in this super-conductor window. You can tell any sub-session to handle its own decisions locally at any time.' },
+    { label: 'In that sub-session', value: 'stay_in_window', description: 'Stays in the sub-session\'s own window; the super-conductor only nudges after it waits too long (follow-up asks how long, default 2 hours of work time).' }] },
   { key: 'scope.not_watching', header: 'Hands off', multiSelect: true, question: 'Which sessions or areas must it NOT watch?', options_from: 'other conductors\' scopes and open sidebar groups', hint: 'Items listed here are forwarded to their owner, never acted on.' },
   { key: 'project', header: 'Project', multiSelect: false, question: 'Which company project should track this conductor\'s lanes and handoff state?', options_from: 'active projects in the bound company, plus "Create sc-<name> (Recommended)"', hint: 'Defaults to companies/<company>/projects/sc-<name>/ so teammates and Outpost agents can inspect or take over the conductor.' },
   { key: 'name', header: 'Name', multiSelect: false, question: 'What should this conductor be called? Lowercase, unique, for example "acme" or "acme-infra".', options_from: 'suggested names from the scope answer, minus names already used' },
@@ -304,7 +301,7 @@ export function profileFromAnswers(a) {
     sweep: { channels: ['sessions', ...channels] },
     stats: {},
     decisions: {
-      mode: a.decisions?.mode || 'desk_session',
+      mode: 'own_queue',
       desk_session: a.decisions?.desk_session || null,
       queue: null,
       child_asks: a.decisions?.child_asks || 'queue',
@@ -446,7 +443,9 @@ export function renderPrefs(p, base = readBasePrefs()) {
   if (p.stats?.teammates && typeof p.stats.teammates === 'object') outp.teammates = p.stats.teammates;
   if (p.decisions?.child_asks === 'stay_in_window') outp.child_ask_escalate_minutes = p.decisions.child_ask_escalate_minutes ?? 120;
   outp.conductor_name = p.name;
-  outp.conductor_decisions = p.decisions?.mode || 'desk_session';
+  // Separate decision-desk sessions are retired: decisions are always asked
+  // inline in the super-conductor window (or locally inside a sub-session).
+  outp.conductor_decisions = 'own_queue';
   outp.conductor_child_asks = p.decisions?.child_asks || 'queue';
   outp.conductor_scope = asList(p.scope?.manages).join('; ');
   outp.conductor_not_watching = asList(p.scope?.not_watching);

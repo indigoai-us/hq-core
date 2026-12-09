@@ -76,6 +76,11 @@
 // recorded in --state (queued or relayed) are never announced. Only
 // transcripts whose size or mtime changed are read again. Exits at the next
 // poll once --parent-pid is gone.
+//   node core/scripts/super-conductor-open-asks.mjs local-decisions --session <id> on|off|status
+// Persist or inspect per-session local-decisions mode in workspace/sessions/<id>/meta.yaml.
+// While `local_decisions: true` is set in meta.yaml — or when an owner human turn in the
+// session's transcript says to stop pushing decisions up / handle decisions locally —
+// `scan` and `watch` skip that session so its pickers stay strictly in its own window.
 // Exit: 0 (also when nothing is waiting), 2 on bad arguments, 3 already recorded.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -94,6 +99,84 @@ const STALE_MS = (Number(process.env.SC_ASK_STALE_MINUTES) > 0 ? Number(process.
 const KEEP_MS = 7 * 24 * 3600e3;
 const TAIL_BYTES = 2 * 1024 * 1024;
 const HEAD_BYTES = 256 * 1024;
+const SAFE_SID = /^[A-Za-z0-9._-]+$/;
+
+// Owner phrases in a sub-session transcript that opt the session out of (or
+// back into) super-conductor decision escalation. Checked only on human user
+// turns, never on cross-session messages, system reminders, or tool output.
+const LOCAL_DECISIONS_ON_RE = new RegExp([
+  String.raw`\b(?:stop|quit|no\s+more)\s+(?:pushing|sending|escalating|routing|forwarding|queuing|queueing)\s+(?:my\s+|your\s+|all\s+|any\s+)?(?:decisions?|asks?|questions?)\b`,
+  String.raw`\b(?:don'?t|do\s+not|never)\s+(?:push|send|escalate|route|forward|queue)\s+(?:my\s+|your\s+|all\s+|any\s+)?(?:decisions?|asks?|questions?)(?:\s+up)?(?:\s+to\s+(?:the\s+)?(?:super[- ]?conductor|conductor|decision[- ]?queue))?\b`,
+  String.raw`\b(?:handle|keep|resolve|answer)\s+(?:my\s+|your\s+|all\s+|any\s+)?(?:decisions?|asks?|questions?)\s+(?:here|locally|in\s+this\s+(?:session|window|chat)|directly)\b`,
+  String.raw`\bask\s+me\s+(?:directly|here|locally|in\s+this\s+(?:session|window|chat))\b`,
+  String.raw`\b(?:local[-_ ]?decisions)\s*(?:=|:|\s+)\s*(?:on|true|1)\b`,
+  String.raw`/conduct-join\s+local-decisions(?:\s+on)?(?:\s|$)`,
+].join('|'), 'i');
+
+const LOCAL_DECISIONS_OFF_RE = new RegExp([
+  String.raw`\b(?:resume|start|re-?enable)\s+(?:pushing|sending|escalating|routing|forwarding|queuing|queueing)\s+(?:my\s+|your\s+|all\s+|any\s+)?(?:decisions?|asks?|questions?)\b`,
+  String.raw`\b(?:push|send|escalate|route|forward)\s+(?:my\s+|your\s+|all\s+|any\s+)?(?:decisions?|asks?|questions?)\s+(?:back\s+)?(?:up\s+)?to\s+(?:the\s+)?(?:super[- ]?conductor|conductor)\b`,
+  String.raw`\b(?:local[-_ ]?decisions)\s*(?:=|:|\s+)\s*(?:off|false|0)\b`,
+  String.raw`/conduct-join\s+local-decisions\s+off(?:\s|$)`,
+].join('|'), 'i');
+
+function sessionMetaPath(root, sid) {
+  return path.join(root, 'workspace', 'sessions', sid, 'meta.yaml');
+}
+
+export function isLocalDecisionsMeta(root, sid) {
+  if (!SAFE_SID.test(String(sid || ''))) return false;
+  let text;
+  try { text = fs.readFileSync(sessionMetaPath(root, sid), 'utf8'); } catch { return false; }
+  if (/^\s*local_decisions\s*:\s*['"]?(?:true|on|yes|1)['"]?\s*$/im.test(text)) return true;
+  if (/^\s*decisions_mode\s*:\s*['"]?local['"]?\s*$/im.test(text)) return true;
+  return false;
+}
+
+export function setLocalDecisionsMeta(root, sid, enabled) {
+  if (!SAFE_SID.test(String(sid || ''))) die('local-decisions: --session must be a session id');
+  const file = sessionMetaPath(root, sid);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch { text = ''; }
+  const val = enabled ? 'true' : 'false';
+  const line = `local_decisions: ${val}`;
+  let next;
+  if (/^\s*local_decisions\s*:/m.test(text)) {
+    next = text.replace(/^\s*local_decisions\s*:.*$/m, line);
+  } else {
+    next = text && !text.endsWith('\n') ? `${text}\n${line}\n` : `${text}${line}\n`;
+  }
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, next);
+  replaceFile(tmp, file);
+  return { session: sid, local_decisions: Boolean(enabled), file };
+}
+
+function isHumanUserEntry(entry) {
+  if (!entry || entry.type !== 'user') return false;
+  if (entry.isMeta) return false;
+  const text = userText(entry);
+  if (!text) return false;
+  if (/^(?:Another Claude session sent a message:\s*)?<cross-session-message\b/.test(text)) return false;
+  if (entry.turnOrigin) return entry.turnOrigin === 'human';
+  return !text.startsWith('<');
+}
+
+// True when the latest matching human owner turn in the transcript told this
+// session to keep decisions local (stop pushing decisions up to the conductor).
+export function localDecisionsFromTranscript(lines) {
+  let local = false;
+  for (const line of lines) {
+    let x;
+    try { x = JSON.parse(line); } catch { continue; }
+    if (!isHumanUserEntry(x)) continue;
+    const text = userText(x);
+    if (LOCAL_DECISIONS_OFF_RE.test(text)) local = false;
+    else if (LOCAL_DECISIONS_ON_RE.test(text)) local = true;
+  }
+  return local;
+}
 
 function die(msg) {
   process.stderr.write(`super-conductor-open-asks: ${msg}\n`);
@@ -194,6 +277,7 @@ export function isAnswer(entry, conductors) {
 
 // The open ask at the end of a transcript, or null.
 export function openAsk(lines, conductors, session = '') {
+  if (localDecisionsFromTranscript(lines)) return null;
   let open = null;
   let title = '';
   const answered = new Set();
@@ -284,9 +368,41 @@ function checkCmd(argv) {
   if (!file) die(`check: no transcript for ${o.session}`);
   const sid = o.session;
   const askId = o.askId;
-  const at = answeredAt(readTranscript(file), askId, new Set(o.conductors));
+  const lines = readTranscript(file);
+  if (isLocalDecisionsMeta(ROOT, sid) || localDecisionsFromTranscript(lines)) {
+    process.stdout.write(`${JSON.stringify({ session: sid, ask_id: askId, local_decisions: true })}\n`);
+    return;
+  }
+  const at = answeredAt(lines, askId, new Set(o.conductors));
   if (!at) process.exit(3);
   process.stdout.write(`${JSON.stringify({ session: sid, ask_id: askId, answered_at: at })}\n`);
+}
+
+function localDecisionsCmd(argv) {
+  let sid = '';
+  let action = '';
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--session') { sid = argv[++i] || ''; }
+    else if (!a.startsWith('-') && !action) { action = a; }
+    else die(`local-decisions: unexpected argument ${a}`);
+  }
+  if (!sid) die('local-decisions needs --session <id> [on|off|status]');
+  if (!SAFE_SID.test(sid)) die('local-decisions: --session must be a session id');
+  const mode = (action || 'status').toLowerCase();
+  if (mode === 'status') {
+    process.stdout.write(`${JSON.stringify({ session: sid, local_decisions: isLocalDecisionsMeta(ROOT, sid) })}\n`);
+    return;
+  }
+  if (mode === 'on' || mode === 'true') {
+    process.stdout.write(`${JSON.stringify(setLocalDecisionsMeta(ROOT, sid, true))}\n`);
+    return;
+  }
+  if (mode === 'off' || mode === 'false') {
+    process.stdout.write(`${JSON.stringify(setLocalDecisionsMeta(ROOT, sid, false))}\n`);
+    return;
+  }
+  die('local-decisions: action must be on, off, or status');
 }
 
 export const askKey = (session, askId) => `${session}:${askId}`;
@@ -374,6 +490,7 @@ export function scan(o, scope, conductors, recorded, now, cache = null) {
   for (const file of transcriptFiles(o)) {
     const sid = path.basename(file).replace(/\.jsonl$/, '');
     if (o.exclude.includes(sid)) continue;
+    if (isLocalDecisionsMeta(ROOT, sid)) continue;
     // The age check needs only the file's mtime, so it runs before the
     // session's meta.yaml is read.
     let st;
@@ -441,10 +558,25 @@ async function watch(argv) {
       let asksChanged = false;
       for (const rec of Object.values(asksState.asks)) {
         if (!rec || rec.status !== 'queued') continue;
+        if (isLocalDecisionsMeta(ROOT, rec.session)) {
+          if (markAsk(asksState, rec.session, rec.ask_id, 'answered_in_source', now)) {
+            asksChanged = true;
+            process.stdout.write(`SUPER-CONDUCTOR ASK-ANSWERED ${new Date(now).toISOString().replace(/\.\d+Z$/, 'Z')} | ${clip(rec.title || rec.session, 60)} switched to local_decisions | ask_id ${rec.ask_id} | Drop it from the queue; ask nothing, relay nothing.\n`);
+          }
+          continue;
+        }
         const file = transcriptOf(o.dirs, rec.session);
         if (!file) continue;
-        let at = null;
-        try { at = answeredAt(readTranscript(file), rec.ask_id, conductors); } catch { continue; }
+        let lines;
+        try { lines = readTranscript(file); } catch { continue; }
+        if (localDecisionsFromTranscript(lines)) {
+          if (markAsk(asksState, rec.session, rec.ask_id, 'answered_in_source', now)) {
+            asksChanged = true;
+            process.stdout.write(`SUPER-CONDUCTOR ASK-ANSWERED ${new Date(now).toISOString().replace(/\.\d+Z$/, 'Z')} | ${clip(rec.title || rec.session, 60)} switched to local_decisions | ask_id ${rec.ask_id} | Drop it from the queue; ask nothing, relay nothing.\n`);
+          }
+          continue;
+        }
+        const at = answeredAt(lines, rec.ask_id, conductors);
         if (!at) continue;
         if (markAsk(asksState, rec.session, rec.ask_id, 'answered_in_source', now)) {
           asksChanged = true;
@@ -476,6 +608,7 @@ function main() {
   if (process.argv[2] === 'watch') { watch(process.argv.slice(3)); return; }
   if (process.argv[2] === 'queued') { queued(process.argv.slice(3)); return; }
   if (process.argv[2] === 'check') { checkCmd(process.argv.slice(3)); return; }
+  if (process.argv[2] === 'local-decisions') { localDecisionsCmd(process.argv.slice(3)); return; }
   const o = parseArgs(process.argv.slice(2));
   const scope = makeScope(ROOT, o.companies);
   const recorded = o.state ? loadAsks(o.state).asks : {};

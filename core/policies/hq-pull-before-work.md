@@ -3,7 +3,7 @@ id: hq-pull-before-work
 title: Always pull latest main before starting repo work
 public: true
 when: repo
-on: [SessionStart]
+on: [UserPromptSubmit, PreToolUse]
 enforcement: soft
 tier: 1
 version: 1

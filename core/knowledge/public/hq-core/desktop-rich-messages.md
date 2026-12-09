@@ -3,7 +3,7 @@ type: reference
 domain: [engineering, product]
 status: canonical
 tags: [desktop-app, hq-desktop, messaging, hq-block, rich-content, agents, setup]
-relates_to: [knowledge/public/hq-core/hq-desktop-app.md, workers/public/setup/worker.yaml]
+relates_to: [knowledge/public/hq-core/hq-desktop-app.md, knowledge/public/hq-core/agent-ui-blocks.md, workers/public/setup/worker.yaml]
 verified_against:
   - repo: hq-desktop-app
     ref: origin/main@c621a6a1
@@ -17,6 +17,10 @@ An agent or bot can attach structured content to a message in HQ DMs and
 channels. The agent sends data; HQ Desktop renders it with its own
 components. Agents never send markup or script. This page is the contract as
 implemented by the desktop parser.
+
+For the full 23-block `hq-ui` / `hq-block` Agent UI Kit catalog (including the
+11 Desktop `v0.12.2+` interactive and diagnostic blocks), see
+[agent-ui-blocks.md](agent-ui-blocks.md).
 
 ## Rules
 

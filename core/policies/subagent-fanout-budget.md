@@ -1,7 +1,7 @@
 ---
 name: subagent-fanout-budget
 when: agent || subagent || spawn
-on: [SessionStart]
+on: [UserPromptSubmit]
 description: Commands that spawn Task subagents must batch, pre-filter deterministically, or require user confirmation past a threshold
 enforcement: soft
 vendor_public_ok: true
@@ -20,7 +20,7 @@ A command's published spec MUST state its expected typical and worst-case subage
 
 ## Rationale
 
-Subagent fanout is the steepest cost multiplier in HQ. Every subagent is an independent Opus invocation with its own prompt, thinking budget, and output — and `CLAUDE_CODE_SUBAGENT_MODEL=opus` (which is the right setting for HQ — see `~/.claude/projects/-Users-{user}-Documents-HQ/memory/feedback-no-haiku-subagents.md`) keeps each call at the top tier.
+Subagent fanout is the steepest cost multiplier in HQ. Every subagent is an independent Opus invocation with its own prompt, thinking budget, and output — and `CLAUDE_CODE_SUBAGENT_MODEL=opus` keeps each call at the top tier.
 
 The May 2026 weekly-limit exhaustion was driven primarily by `/promote-hq-core` spawning **429 subagents combined across two runs in one day**, against a spec that promised "3–15 calls." A 24× overshoot on the worst run.
 
@@ -40,5 +40,4 @@ The fanout audit script (`scripts/fanout-audit.sh`, planned follow-up) can run p
 
 - `workspace/reports/fanout-audit-2026-05.md` — most recent audit
 - `projects/hq-token-economy/prd.json` US-014 — origin of this policy
-- `~/.claude/projects/-Users-{user}-Documents-HQ/memory/feedback-no-haiku-subagents.md` — why "just use Haiku" is the wrong response to high subagent counts
 - `core/policies/model-context-window.md` — sibling policy on context-window defaults

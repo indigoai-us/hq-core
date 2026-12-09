@@ -3,10 +3,10 @@
 //
 // One durable row per thing only the owner can decide, from any source (a
 // ledger request, a child session's open ask, the conductor's own work),
-// until it is answered and the answer is relayed. The decision desk session
-// (`/decision-desk`) reads `next` and opens one picker per row; the conductor
-// never opens a picker itself, so its turn is never held by one. Append-only
-// JSON lines; a row with an existing id updates that decision, latest wins.
+// until it is answered and the answer is relayed. The super-conductor reads
+// `next` and asks rows directly in its own window (no separate decision desk
+// session). Append-only JSON lines; a row with an existing id updates that
+// decision, latest wins.
 //
 //   node core/scripts/super-conductor-decisions.mjs add --file <queue> \
 //       --source ledger|ask|conductor --ref <request id | session:ask_id | text> \
@@ -33,10 +33,10 @@
 //   claimed under one lock; critical rows come back on their own.
 //   node core/scripts/super-conductor-decisions.mjs claim --file <queue> --id <id> --desk <desk>
 //       [--conductor-asks]
-//   Claim one named open row (exit 3 when another desk holds it). The
-//   conductor claims only critical rows, unless --conductor-asks: the
-//   conductor is asking that row in its own window (watch --for conductor
-//   --ask), and may then answer it with --desk conductor at any priority.
+//   Claim one named open row (exit 3 when another asker holds it). Passing
+//   --desk conductor claims any open row (critical or normal) for inline
+//   asking in the super-conductor window; --conductor-asks is kept as a no-op
+//   compatibility flag.
 //   node core/scripts/super-conductor-decisions.mjs answer --file <queue> --id <id> --answer <text> --desk <desk> [--relay-by desk]
 //   --desk is required and must hold the row's fresh claim.
 //   `--relay-by desk` says the desk delivers this answer itself (a row with a
@@ -65,9 +65,9 @@
 //   seconds (default 300; the desk pushes a phone notification); `--for
 //   conductor` prints one SUPER-CONDUCTOR ANSWER line per newly answered
 //   decision the desk does not relay itself (the conductor relays it, then
-//   marks it relayed). `--for conductor --ask` (conductor asks) also prints
-//   the DECISION and STALE-DECISION lines for open rows no desk holds, so the
-//   conductor opens the picker itself; `--no-ask` is the default. Each line
+//   marks it relayed). `--for conductor` emits SUPER-CONDUCTOR DECISION and
+//   STALE-DECISION lines for open rows by default (inline asking in the
+//   super-conductor; pass `--no-ask` to suppress open-row wakes). Each line
 //   is printed once.
 //
 // Transitions: open → answered | dropped; answered → relayed | dropped.
@@ -317,19 +317,16 @@ export function setStatus(file, id, status, extra = {}, at = new Date().toISOStr
     if (!NEXT[cur.status].has(status)) throw new Error(`cannot move ${id} from ${cur.status} to ${status}`);
     if (status === 'answered' && !extra.answer) throw new Error('answered needs --answer');
     if (status === 'dropped' && !clean(extra.note)) throw new Error('drop needs --note <why>: a dropped decision always records why');
-    // An answer is the owner's pick in one desk's open picker. Every answer
-    // names that desk (--desk), and the row must hold that desk's fresh claim
-    // (`next --claim` or `claim --id`): an answer with no desk, from a desk
-    // that did not claim the row, or after the claim lapsed is refused. The
-    // conductor is a desk only for critical rows (a critical card asked in
-    // its own window), or for a row it claimed with --conductor-asks (the
-    // conductor-asks path: it opened that row's picker in its own window).
+    // An answer is the owner's pick in an open picker (inline in the
+    // super-conductor window with --desk conductor, or a legacy desk). Every
+    // answer names the asker (--desk), and the row must hold its fresh claim
+    // (`next --claim` or `claim --id`): an answer with no desk, from another
+    // asker, or after the claim lapsed is refused.
     if (status === 'answered') {
       const nowMs = Date.parse(at) || Date.now();
       const desk = clean(extra.desk, 40);
-      if (!desk) throw new Error(`answer needs --desk <desk name>: the desk whose picker the owner answered (claim the row first)`);
+      if (!desk) throw new Error(`answer needs --desk <desk name>: the asker whose picker the owner answered (claim the row first)`);
       if (cur.claimed_by !== desk || !freshClaim(cur, nowMs)) throw new Error(`${id} is not claimed by ${desk}${cur.claimed_by && freshClaim(cur, nowMs) ? ` (claimed by ${cur.claimed_by})` : ''}; claim it first with next --claim ${desk} or claim --id ${id} --desk ${desk}`);
-      if ((desk === 'conductor' || extra.by === 'conductor') && cur.priority !== 'critical' && !(desk === 'conductor' && cur.claim_mode === 'asks')) throw new Error('the conductor answers only critical rows, or a row it claimed with claim --conductor-asks; every other row is asked on the desk');
     }
     const row = { id, at, status };
     if (extra.answer) row.answer = clean(extra.answer, 2000);
@@ -420,7 +417,7 @@ export function claimNext(file, { lane, desk, now } = {}) {
 export function claimOpen(file, { lane, desk, now, count = 1 } = {}) {
   return withLockSync(file, () => {
     const nowMs = now ? Date.parse(now) : Date.now();
-    const open = fold(readRows(file)).filter((r) => r.status === 'open' && inLane(r, lane) && !claimedByOther(r, desk, nowMs) && (desk !== 'conductor' || r.priority === 'critical'));
+    const open = fold(readRows(file)).filter((r) => r.status === 'open' && inLane(r, lane) && !claimedByOther(r, desk, nowMs));
     const picked = [];
     while (picked.length < count) {
       const r = nextOpen(open.filter((x) => !picked.includes(x)));
@@ -429,18 +426,19 @@ export function claimOpen(file, { lane, desk, now, count = 1 } = {}) {
     }
     if (!desk) return picked;
     // A caller-supplied --now can move a claim back, never forward: a claim
-    // dated in the future would hide the row from every other desk.
+    // dated in the future would hide the row from every other asker.
     const at = new Date(Math.min(nowMs, Date.now())).toISOString();
+    const cleanDesk = clean(desk, 40);
+    const mode = cleanDesk === 'conductor' ? 'asks' : 'desk';
     return picked.map((r) => {
-      append(file, { id: r.id, at, claimed_by: clean(desk, 40), claimed_at: at, claim_mode: 'desk' });
-      return { ...r, claimed_by: clean(desk, 40), claimed_at: at, claim_mode: 'desk' };
+      append(file, { id: r.id, at, claimed_by: cleanDesk, claimed_at: at, claim_mode: mode });
+      return { ...r, claimed_by: cleanDesk, claimed_at: at, claim_mode: mode };
     });
   });
 }
 
-// Claim one named open row for a desk. Throws when the row is not open, or the
-// conductor asks for a normal row; returns {claimed:false, by} when another
-// desk holds a fresh claim.
+// Claim one named open row. Throws when the row is not open; returns
+// {claimed:false, by} when another asker holds a fresh claim.
 export function claimId(file, id, desk, { conductorAsks = false } = {}) {
   const d = clean(desk, 40);
   if (!d) throw new Error('claim needs --desk <desk name>');
@@ -449,11 +447,10 @@ export function claimId(file, id, desk, { conductorAsks = false } = {}) {
     if (!cur) throw new Error(`no decision ${id}`);
     if (cur.status !== 'open') throw new Error(`${id} is ${cur.status}, not open`);
     if (conductorAsks && d !== 'conductor') throw new Error('--conductor-asks is for --desk conductor');
-    if (d === 'conductor' && cur.priority !== 'critical' && !conductorAsks) throw new Error('the conductor claims only critical rows (or pass --conductor-asks when it asks the row in its own window)');
     const nowMs = Date.now();
     if (claimedByOther(cur, d, nowMs)) return { claimed: false, by: cur.claimed_by };
     const at = new Date(nowMs).toISOString();
-    append(file, { id, at, claimed_by: d, claimed_at: at, claim_mode: conductorAsks ? 'asks' : 'desk' });
+    append(file, { id, at, claimed_by: d, claimed_at: at, claim_mode: d === 'conductor' || conductorAsks ? 'asks' : 'desk' });
     return { claimed: true };
   });
 }
@@ -562,7 +559,7 @@ function standing(argv) {
     return;
   }
   if (!['add', 'remove', 'disable'].includes(sub)) die('usage: standing add|list|remove|disable ...');
-  if (o.by !== 'desk') die(`standing ${sub} needs --by desk: only the decision desk writes rules, on the owner's words`);
+  if (!['desk', 'conductor'].includes(o.by)) die(`standing ${sub} needs --by conductor (or --by desk): only the owner-facing asker writes rules, on the owner's words`);
   if (sub === 'add') {
     if (!o.match || !o.answer) die('standing add needs --match <regex> and --answer <label>');
     if (!clean(o.note)) die('standing add needs --note: who set the rule, when, and their words');
@@ -579,7 +576,7 @@ function standing(argv) {
     if (all.some((r) => r.id === id)) { process.stdout.write(`${id}\n`); process.exit(3); }
     all.push(rule);
     writeStanding(file, all);
-    log({ op: 'add', by: 'desk', rule });
+    log({ op: 'add', by: o.by, rule });
     process.stdout.write(`${id}\n`);
     return;
   }
@@ -588,7 +585,7 @@ function standing(argv) {
   if (i < 0) die(`no standing rule ${o.id}`);
   if (sub === 'remove') all.splice(i, 1); else all[i].disabled = true;
   writeStanding(file, all);
-  log({ op: sub, by: 'desk', id: o.id, note: clean(o.note, 200) || undefined });
+  log({ op: sub, by: o.by, id: o.id, note: clean(o.note, 200) || undefined });
   process.stdout.write(`${o.id} ${sub === 'remove' ? 'removed' : 'disabled'}\n`);
 }
 
@@ -666,7 +663,7 @@ export const STALE_AFTER_MS = 300_000;
 // notifications carry counts only, never the question text.
 const ASK_HINT = {
   desk: 'Send the owner one push notification (PushNotification) with the open count only (never the question text), then run /decision-desk now: up to four rows per picker, answer, repeat until next exits 3.',
-  conductor: 'Finish this wakeup\'s sweep and dispatch first, then ask it in this window: claim --id <id> --desk conductor --conductor-asks, show --id for the full body, one picker, answer --desk conductor, relay the pick in the same turn, end the turn.',
+  conductor: 'Finish this wakeup\'s sweep and dispatch first, then ask it inline in this window: claim --id <id> --desk conductor (or next --claim conductor), show --id for the full body, one picker, answer --desk conductor, relay the pick in the same turn, end the turn.',
 };
 const STALE_HINT = {
   desk: 'Send the owner one push notification (PushNotification) with the waiting count only (never the question text), then run Step 3.',
@@ -676,7 +673,7 @@ const STALE_HINT = {
 export function wakeLines(reqs, forWhom, seen, opts = {}) {
   const out = [];
   const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
-  const asks = forWhom === 'desk' || (forWhom === 'conductor' && opts.ask && !opts.noAsk);
+  const asks = forWhom === 'desk' || (forWhom === 'conductor' && !opts.noAsk);
   if (asks) {
     const mine = forWhom === 'desk'
       ? reqs.filter((r) => inLane(r, opts.lane) && !claimedByOther(r, opts.desk, nowMs))

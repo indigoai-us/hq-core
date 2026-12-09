@@ -2,7 +2,7 @@
 id: hq-audience-mode
 title: Two audiences — quiet plain-language by default, technical play-by-play on request
 when: write || message || reply || report || email || slack
-on: [SessionStart]
+on: [UserPromptSubmit]
 enforcement: soft
 version: 1
 created: 2026-05-30

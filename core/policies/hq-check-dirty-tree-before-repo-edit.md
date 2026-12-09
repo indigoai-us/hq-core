@@ -2,7 +2,7 @@
 id: hq-check-dirty-tree-before-repo-edit
 title: Check working tree for uncommitted changes before editing repo source
 when: repo
-on: [SessionStart]
+on: [UserPromptSubmit, PreToolUse]
 enforcement: soft
 public: true
 version: 1

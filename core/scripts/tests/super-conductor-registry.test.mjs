@@ -57,7 +57,7 @@ test('questions cover every questionnaire topic and end with the name', () => {
   const { ok } = sandbox();
   const q = ok('questions');
   const keys = q.map((x) => x.key);
-  for (const k of ['scope.manages', 'spawn.mode', 'adopt.mode', 'cadence.present', 'cadence.away', 'sweep.channels', 'stats', 'decisions.mode', 'scope.not_watching']) assert.ok(keys.includes(k), k);
+  for (const k of ['scope.manages', 'spawn.mode', 'adopt.mode', 'cadence.present', 'cadence.away', 'sweep.channels', 'stats', 'decisions.child_asks', 'scope.not_watching']) assert.ok(keys.includes(k), k);
   assert.equal(keys[keys.length - 1], 'name');
 });
 
@@ -208,12 +208,14 @@ test('no_forward_to: the asker leaves a peer item alone instead of forwarding it
   assert.equal(own.forward, false, 'an item the asker owns is handled, not forwarded');
 });
 
-test('decision defaults: desk session and queued child asks; stay_in_window renders the escalation time', () => {
+test('decision defaults: inline own_queue (never spawns desk_session) and queued child asks; stay_in_window renders the escalation time', () => {
   const { ok, env, answers } = sandbox();
   const plain = ok('create', '--answers', answers({ ...ALPHA, decisions: undefined })).profile;
-  assert.equal(plain.decisions.mode, 'desk_session');
+  assert.equal(plain.decisions.mode, 'own_queue');
+  assert.equal(plain.decisions.desk_session, null);
   assert.equal(plain.decisions.child_asks, 'queue');
-  ok('create', '--answers', answers({ ...BETA, decisions: { mode: 'own_queue', child_asks: 'stay_in_window', child_ask_escalate_minutes: 90 } }));
+  ok('create', '--answers', answers({ ...BETA, decisions: { mode: 'desk_session', child_asks: 'stay_in_window', child_ask_escalate_minutes: 90 } }));
+  assert.equal(ok('show', 'beta').decisions.mode, 'own_queue', 'legacy desk_session answers normalize to own_queue');
   const f = ok('render-prefs', 'beta');
   const prefs = JSON.parse(execFileSync('node', [PREFS, 'get'], { env: { ...env, SC_PREFS_FILE: f }, encoding: 'utf8' }));
   assert.equal(prefs.child_ask_escalate_minutes, 90);
@@ -221,13 +223,15 @@ test('decision defaults: desk session and queued child asks; stay_in_window rend
   assert.equal(prefs.conductor_child_asks, 'stay_in_window');
   const fa = ok('render-prefs', 'alpha');
   const pa = JSON.parse(execFileSync('node', [PREFS, 'get'], { env: { ...env, SC_PREFS_FILE: fa }, encoding: 'utf8' }));
+  assert.equal(pa.conductor_decisions, 'own_queue');
   assert.equal(pa.child_ask_escalate_minutes, undefined, 'queued child asks carry no escalation time');
 });
 
-test('questions ask where child asks go, right after the decisions question', () => {
+test('questions drop separate decision-desk prompt and keep child_asks right after stats', () => {
   const { ok } = sandbox();
   const keys = ok('questions').map((x) => x.key);
-  assert.equal(keys.indexOf('decisions.child_asks'), keys.indexOf('decisions.mode') + 1);
+  assert.equal(keys.includes('decisions.mode'), false, 'separate decision desk question is removed');
+  assert.equal(keys.indexOf('decisions.child_asks'), keys.indexOf('stats') + 1);
 });
 
 test('project defaults to sc-<name> and accepts --project on create and bind', () => {
