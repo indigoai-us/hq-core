@@ -119,8 +119,11 @@ is_explicitly_allowed_cli_source() {
     core/scripts/ci/install-pinned-hq-cli.sh) return 0 ;;
     # setup.sh calls hq core restore-hook-settings directly when hq is on PATH.
     core/scripts/setup.sh) return 0 ;;
-    # run-project.sh calls hq core worktree-backend when creating worktrees.
+    # Thin compat forwarders for /run-project and /super-conductor -> native hq core.
     .claude/scripts/run-project.sh) return 0 ;;
+    core/scripts/run-project-state.sh) return 0 ;;
+    .claude/scripts/monitor-project.sh) return 0 ;;
+    core/scripts/super-conductor-heartbeat.sh) return 0 ;;
     # Thin compat forwarder for company-jobs / systemd callers -> hq core agent-session.
     core/scripts/hq-agent-session.sh) return 0 ;;
     # check-skill-edit.sh verifies intent-index freshness via hq core build-intent-index.
