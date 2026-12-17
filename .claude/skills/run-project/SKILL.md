@@ -1,7 +1,7 @@
 ---
 name: run-project
 description: "Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent."
-allowed-tools: Read, Agent, spawn_agent, wait_agent, Bash(hq core conduct-runner-resolve:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(hq runners questions:*), Bash(hq runners story:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/run-project-state.sh:*), Bash(node core/scripts/workflow-runner.mjs:*), Bash(bash core/scripts/hq-detach.sh:*), Bash(ps:*), Bash(grep:*), Bash(bash:*), Bash(jq:*), Bash(cat:*), Bash(tail:*), Bash(kill:*), Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(sleep:*), Bash(qmd:*), Bash(test:*), Bash(hq core work-mesh-bind-trusted:*), Bash(sh core/scripts/pipeline-lane-rows.sh:*), Bash(hq core pipeline conductor:*), Bash(hq core pipeline workers:*), Bash(hq core pipeline driver:*), Bash, Write, AskUserQuestion, Task, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Read, Agent, SendMessage, TaskStop, spawn_agent, wait_agent, Bash(hq core worktree-backend:*), Bash(hq core conduct-runner-resolve:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(hq runners questions:*), Bash(hq runners story:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/run-project-state.sh:*), Bash(node core/scripts/workflow-runner.mjs:*), Bash(bash core/scripts/hq-detach.sh:*), Bash(ps:*), Bash(grep:*), Bash(bash:*), Bash(jq:*), Bash(cat:*), Bash(tail:*), Bash(kill:*), Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(sleep:*), Bash(qmd:*), Bash(test:*), Bash(hq core work-mesh-bind-trusted:*), Bash(sh core/scripts/pipeline-lane-rows.sh:*), Bash(hq core pipeline conductor:*), Bash(hq core pipeline workers:*), Bash(hq core pipeline driver:*), Bash, Write, AskUserQuestion, Task, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "{project} [--status] [--resume] [--dry-run] [--inline] [--interactive] [--ralph-mode] [--pipeline] [--in-place] [--timeout N]"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
@@ -71,8 +71,8 @@ Extract from `$ARGUMENTS`:
 - `--interactive` or `--session-mode` — parent-driven Codex execution
 - `--ralph-mode` — the same story loop as default, run unattended: skip the preflight approval, auto-advance through every story without between-story pauses, and report once at the end
 - `--pipeline` — opt-in pipeline mode (Step 3P, advanced mode only): one persistent loop-mode lane per worker for the whole run, plus a detached driver script (`hq core pipeline driver`) that routes story phases through them. Without this flag nothing in Step 3P applies and the default story path runs unchanged.
-- `--in-place` — (ralph) skip feature-branch pre-creation; work on the current checkout
-- `--timeout N` — (ralph) per-story wall-clock budget in minutes before a story is marked `blocked: TIMEOUT`. This is the waiter's `deadline` file (dispatch protocol §4-§5), not the runner's `timeoutSecs` — that one only warns and never kills, so it cannot bound anything on its own.
+- `--in-place` — skip story worktrees and (ralph) feature-branch pre-creation; work on the current checkout
+- `--timeout N` — hard per-story wall-clock limit in minutes before a story is marked `blocked: TIMEOUT` (default mode: "Stuck stories" in Step 3b). In advanced mode it applies to ralph runs and is the waiter's `deadline` file (dispatch protocol §4-§5), not the runner's `timeoutSecs` — that one only warns and never kills, so it cannot bound anything on its own.
 - `--resume` continues from the next incomplete story (read from `state.json`)
 
 If no execution mode is supplied, route to `--inline`. Each story runs through `/execute-task` on its own subagent (default mode) or in its own HQ worker lane (advanced mode), so the parent holds coordination state only.
@@ -171,9 +171,9 @@ bash core/scripts/run-project-state.sh init {project} --company {company} \
 
 On resume, run the same `init`. It keeps the original `started_at`, session
 id and finished tasks, and drops the earlier session's running entries. Then
-read `workspace/orchestrator/conduct-subagents/{session-id}/runs.json` (when
-present) for story subagents this session still has open, and do not dispatch
-a story again while its subagent is running.
+read `workspace/orchestrator/conduct-subagents/{session-id}/runs.json` and the
+project's `executions/*/run.json` (when present), and do not dispatch a story
+again while the host confirms its subagent is running.
 
 ### 3b. Story Loop
 
@@ -182,15 +182,44 @@ For each approved incomplete story:
 1. Announce the story id, title, and worker sequence. Keep the existing branch
    setup and best-effort Linear sync. Record the story as running:
    `bash core/scripts/run-project-state.sh start {project} {story-id}`.
-2. Write the story brief to a file. It tells the subagent to run
+2. Unless `--in-place`, or `repoPath` is empty, not in a git repo, or has the
+   HQ root as its git top level, work in worktrees under `{hq_root}/workspace/worktrees/{project}/`, made with
+   `hq core worktree-backend add --repo {repoPath} --path {path} --new-branch {branch} --base {ref} --no-track`:
+   - Run worktree `{repo-name}`, once per repo: the run branch
+     (`metadata.branchName`, else `feature/{project}`), cut from
+     `origin/{baseBranch}` after a fetch, else local. If that branch is already
+     checked out, use that checkout; if it is dirty (ignore
+     `.file-locks.json`), stop and ask. Never merge stories into the base branch.
+   - Story worktree `{repo-name}-{story-id}`, one per repo the story touches:
+     `story/{project}-{story-id}`, cut from the run branch.
+
+   A new worktree holds tracked files only, so install its dependencies first
+   (the repo's setup script, else its lockfile). On a resume or retry, reuse
+   either worktree, or re-add its surviving branch with `--branch`.
+
+   Write the story brief to a file. It tells the subagent to run
    `/execute-task {project}/{story-id}` in default mode and includes
-   `RETURN CONTRACT: json`, the bound company, applicable policies, the target
-   repo, and the `hq core verify-story-deliverables` evidence gate.
+   `RETURN CONTRACT: json`, "Do NOT write passes to prd.json", the bound company,
+   applicable policies, the target repo, and the
+   `hq core verify-story-deliverables` evidence gate. With a story worktree, the
+   brief says it replaces the target repo everywhere in `/execute-task`
+   (`repoPath`, `repo`, `target_repo`, `target_repo_path`), except for
+   `.file-locks.json`, which stays in the repo checkout.
 3. Dispatch one subagent for the story with the brief file path as its
-   prompt and wait for its final message. In Claude Code, use `Agent` with
+   prompt. In Claude Code, use `Agent` with
    `name: "story-{story-id}"` and a subagent type that has the `Agent` tool;
    in Codex, `spawn_agent` then `wait_agent`. The parent dispatches the
-   story, never its phases.
+   story, never its phases. Record it under `runs` in
+   `workspace/orchestrator/conduct-subagents/{session-id}/runs.json`
+   (`{"runs":[{"story","agent_id","worktree","since","state"}]}`), updated on
+   every return, question, and stop. Only the top-level session writes this
+   file; keep its other rows, such as `/conduct` lanes. A nested `/run-project`
+   uses `workspace/orchestrator/{project}/executions/{story-id}/run.json`.
+   Where the host wakes this session when a subagent finishes (Claude Code with
+   `run_in_background: true`), dispatch in the background and end the turn so
+   the user can keep working. Do not poll. Dispatch in the foreground and wait
+   when ending the turn would end the work: a headless run, a session that is
+   itself a subagent or standing lane, or a host with no wake.
    Nested-subagent fallback: if the host forbids nested subagents (no
    subagent type has the `Agent` tool, or the story subagent returns
    `NEEDS_RUNNER` before any phase ran), the parent runs `/execute-task
@@ -206,13 +235,20 @@ For each approved incomplete story:
    phase that ran has one line. Retry malformed JSON exactly once with the
    existing stricter reminder (`SendMessage` to `story-{story-id}`, or a new
    `spawn_agent` in Codex); if the second result is malformed, mark the story
-   blocked with `INVALID_RETURN_FORMAT` and stop the queue.
+   blocked with `INVALID_RETURN_FORMAT` and stop the queue. A return with
+   `question` follows "Story questions" below. Check evidence with the story
+   worktree as `--repo`. Then merge the story branch in the run worktree, where
+   regression gates also run, and remove the story worktree with
+   `hq core worktree-backend remove` (never `--force`). On a merge conflict,
+   run `git merge --abort` and block the story. Keep the worktree of any story
+   that did not land.
 5. Preserve the one-line story narration and bounded parent reads. Keep
    detailed logs and long notes on disk.
 6. Update story status through the board wherever the skill already updates
    status. Do not add status fields to local `prd.json`; `passes` remains spec
    acceptance data. Mark `passes: true` only after the existing evidence and
-   quality gates pass.
+   quality gates pass and any story branch is merged, then run the Linear
+   steps the story skipped (`/execute-task` 7a.5 and 7a.6).
 7. Update state.json after every story, before dispatching the next one, with
    the same `complete`, `fail` (`--blocked` for `INVALID_RETURN_FORMAT`,
    `NEEDS_INTERACTION`, `NEEDS_RUNNER`, `TIMEOUT` and other blocks) and
@@ -222,6 +258,33 @@ Stories are dispatched one at a time by default. Independent stories may run
 concurrently, one subagent each, only when their worker ids differ and they
 have no dependency or file conflict. The nested-subagent fallback never runs
 stories concurrently.
+
+**Story questions.** When a story returns `question`, do not record a failure.
+Ask the user with the decision gate, then send the answer to the same subagent
+(`SendMessage` to its agent id). If the host cannot resume it, dispatch the story
+again with the answer in the brief. A session that itself reports to a conductor
+sends the question up instead. In `--ralph-mode`, block the story with
+`NEEDS_INTERACTION`.
+
+**Stuck stories.** A hung subagent cannot report its own timeout, so the parent
+times it. Whenever a story starts or resumes, start a timer (a background `sleep`
+in Claude Code, the `wait_agent` timeout in Codex); cancel it on return. With
+`--timeout N`, stop the story at N minutes. Otherwise check every 20 minutes:
+
+- A new commit, changed file, `handoffs.jsonl` line, or a test or build still
+  running means slow, not stuck.
+- First check with none of those: ask the subagent for status. Second in a row:
+  stop it.
+
+To stop: end the subagent (`TaskStop` in Claude Code) and that story's phase
+subagents in `runs.json` and `phases/*.run.json`, keep its worktree, mark it `blocked` with `TIMEOUT`, and
+tell the user. If the stop is not confirmed, say so and do not dispatch that story
+again. A foreground wait cannot check progress, so it has no default limit; if
+the host gives it no timeout, put any `--timeout N` in the brief.
+
+When the parent blocks a story for good and its stop is confirmed, it releases
+that story's locks and checkout (`/execute-task` 7.0, matching
+`current_task.id` instead of the PID).
 
 ### 3c. Regression Gates
 
@@ -241,8 +304,6 @@ existing user decision path.
 - A story's result comes from its subagent's final JSON (in the fallback,
   `/execute-task`'s final JSON) and the story's `handoffs.jsonl`, not from
   local process state.
-- Keep one story active by default. Independent stories overlap only under
-  the constraints in 3b.
 - Read bounded output only. Use compact JSON returns and short tails, not raw
   test logs or full output files.
 
@@ -893,7 +954,7 @@ The operational differences from default inline are then:
 2. **Auto-advance.** Run the Step 3b story loop (Step 3L.b in advanced mode) for every approved incomplete story back to back. Do not pause between stories (the story loop already auto-advances; ralph-mode also skips the >10-story and session-mode pauses). All per-story invariants still hold: JSON-validate the worker return, enforce the worker-proof gate, verify parent-visible commits, mark `passes: true` only after verification, and update `state.json` after each story with `core/scripts/run-project-state.sh` (Step 3b.7 or Step 3L.b.7).
 3. **Run regression gates on cadence.** Apply Step 3c (Step 3L.c in advanced mode) every 3 completed stories exactly as in inline mode.
 4. **Report once.** Emit one compact line per story to the transcript (`[{story_id}] {status} · {files_changed} files · {first_commit_short_sha}`); send anything longer to `workspace/threads/journal/<date>/<story-id>.md`. Surface a single summary at the end rather than pausing throughout.
-5. **Bound wedge time.** In default mode, put the per-story budget (default ~20 min; honor `--timeout N` minutes if passed) in the story brief; a story subagent that reports the budget exceeded is marked `blocked` with reason `TIMEOUT`, and the run stops and surfaces it. In advanced mode, a lane that never returns must not stall the run forever. Set the waiter's `deadline` file from the per-story budget (default ~20 min; honor `--timeout N` minutes if passed) — **not** the runner's `timeoutSecs`, which only prints a repeating warning and never kills, so on its own it bounds nothing and the waiter would loop for a `CONDUCT_EXIT` marker that never arrives. When the waiter returns `outcome: deadline`, the lane is **still running**: ask the runner to stop and wait for its `CONDUCT_EXIT` marker (dispatch protocol §5 — signalling the wrapper group never reaches the engine, which the runner spawns detached into a group of its own). Mark the story `blocked` with reason `TIMEOUT`, stop, and surface it either way. Retire the slot with `recycle --force` **only if the lane stopped cleanly and §5's confirmation reported `engine_gone=yes`** — that confirmation runs on every outcome, not just this one, so a `died` or `never-started` lane with a surviving engine group is held back the same way; if the marker never arrived or the group still has members, leave the slot `running`, say the engine may still be live, and let the user decide — reusing an unconfirmed slot puts the next worker in a lane the old one is still writing to. Do not silently move on. Slow back-pressure (e.g. heavy E2E) is the usual cause.
+5. **Bound wedge time.** In default mode, apply "Stuck stories" (Step 3b). In advanced mode, a lane that never returns must not stall the run forever. Set the waiter's `deadline` file from the per-story budget (default ~20 min; honor `--timeout N` minutes if passed) — **not** the runner's `timeoutSecs`, which only prints a repeating warning and never kills, so on its own it bounds nothing and the waiter would loop for a `CONDUCT_EXIT` marker that never arrives. When the waiter returns `outcome: deadline`, the lane is **still running**: ask the runner to stop and wait for its `CONDUCT_EXIT` marker (dispatch protocol §5 — signalling the wrapper group never reaches the engine, which the runner spawns detached into a group of its own). Mark the story `blocked` with reason `TIMEOUT`, stop, and surface it either way. Retire the slot with `recycle --force` **only if the lane stopped cleanly and §5's confirmation reported `engine_gone=yes`** — that confirmation runs on every outcome, not just this one, so a `died` or `never-started` lane with a surviving engine group is held back the same way; if the marker never arrived or the group still has members, leave the slot `running`, say the engine may still be live, and let the user decide — reusing an unconfirmed slot puts the next worker in a lane the old one is still writing to. Do not silently move on. Slow back-pressure (e.g. heavy E2E) is the usual cause.
 
 Stop and surface to the user mid-run only on a hard blocker: a story that lands `blocked` (including `INVALID_RETURN_FORMAT`, `NEEDS_INTERACTION`, or `TIMEOUT`), a failed regression gate (coarse 3-story gate or a per-story `all_story_tests_pass: false`), or a worker that cannot run `/execute-task`. Do not silently skip past a blocked story to the next one — auto-advance applies to *passed* stories only.
 
@@ -925,7 +986,7 @@ Progress also lives in `state.json` and `progress.txt`, which the loop updates a
 After either mode completes:
 
 1. Confirm all intended stories have `passes: true`.
-2. Confirm commits exist for completed stories.
+2. Confirm commits exist for completed stories, and name each run branch and its worktree.
 3. Run project quality gates or report why they were skipped.
 4. Run `qmd update 2>/dev/null || true`.
 5. **Auto-checkpoint** <!-- AUTO-CHECKPOINT-ON-COMPLETION -->. Save a lightweight checkpoint so a fresh session can resume without a manual handoff. Codex does **not** use the `/checkpoint` primitive — write the thread file DIRECTLY: `workspace/threads/T-{UTC YYYYMMDD-HHMMSS}-auto-run-project-{project}.json` with `thread_id`, `version: 1`, `type: "auto-checkpoint"`, `created_at`, `updated_at`, `workspace_root`, `cwd`, `git: { branch, current_commit, dirty }`, `conversation_summary` (stories passed / blocked this run), `files_touched`, `next_steps`, and `metadata: { title: "Auto: run-project {project}", tags: ["auto-checkpoint", "run-project"], trigger: "run-project-complete" }`. **Dedup:** if an auto-checkpoint thread (`workspace/threads/T-*-auto-*.json`) was already written for this run, upgrade/reuse it instead of writing a duplicate. Cheap only — no INDEX/`recent.md`/`qmd` rebuild.

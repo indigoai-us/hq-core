@@ -2,7 +2,7 @@
 
 The small always-on part of `/conduct`. It is what a fresh session gets when
 conduct mode is the HQ default, and what every runtime (Claude, Codex, Grok,
-hosted agents) reads before deciding how to handle a message. Lane mechanics,
+Antigravity, hosted agents) reads before deciding how to handle a message. Lane mechanics,
 engine choice, lanes, and briefs live in `SKILL.md` and load only when work
 actually leaves the session.
 
@@ -51,6 +51,17 @@ can be rebuilt with `--scope local --company <slug>` to add personal and
 company skills plus the cached list of connected apps. The
 `.claude/hooks/intent-hint.sh` prompt hook prints the closest two or three
 entries for each message, so routing does not depend on remembering the index.
+
+## Earned promotion to Project Super-Conductor
+
+Stay in lightweight `/conduct` until complexity earns a vault-backed control
+plane: `prd.json` or `brainstorm.md` created, >=2 active lanes/worktrees, >=2
+repos touched, or recurring watch intent (signals, KPIs, PR/CI, channels).
+Detection runs across `SessionStart`, `Stop`, and `hq core` verbs — working on
+Claude, Codex, Grok, and Antigravity without `UserPromptSubmit` — and prompts
+at most once per project. Offer a 1-click promotion via
+`hq conductor promote --company <co> --project <slug> --plan` -> confirm once
+-> `/super-conductor <slug>`.
 
 ## Always-on safety
 

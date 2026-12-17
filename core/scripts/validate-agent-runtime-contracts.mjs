@@ -23,13 +23,11 @@ const ALLOWED_METADATA_HQ_KEYS = new Set([
 ]);
 const CLAUDE_DESKTOP_ONLY_SKILLS = new Set([
   "archive-finished",
-  "decision-desk",
   "handoff-all",
   "handoff-and-archive",
   "overnight",
   "restart-sessions",
   "resume-all",
-  "super-conductor",
 ]);
 const CLAUDE_DESKTOP_GUARD_HEADING = "## Runtime guard (Claude Desktop only)";
 const CODEX_CLEANED_SKILLS = new Set([
@@ -51,6 +49,7 @@ const ANTIGRAVITY_OPAQUE_TOOL_CHECK_SKILLS = new Set([
   "join-meeting",
   "dm-bind",
   "setup",
+  "super-conductor",
 ]);
 const ANTIGRAVITY_OPAQUE_TOOL_PROHIBITION_PATTERN =
   /\b(?:do not|don't|never|avoid|blocked|fail-closed|fails closed|forbidden|unavailable)\b/i;
@@ -1302,6 +1301,54 @@ function validateCrossRuntimeFallbacks(metadata) {
   }
 }
 
+function validateSuperConductorGuard(metadata) {
+  const reject = (field, message) => {
+    throw new ValidationError(`super-conductor: ${message}`, {
+      filePath: metadata.filePath,
+      field,
+      rule: "super-conductor-runtime-guard",
+      remediation:
+        'Set metadata.hq_runtimes to "claude,codex,grok,antigravity", metadata.hq_requires to "hq-cli", keep mcp__ccd_* out of allowed-tools, remove any Claude-Desktop-only refusal guard, and document all 4 runtimes + hq conductor.',
+    });
+  };
+  if (metadata.hqRuntimes?.join(",") !== "claude,codex,grok,antigravity") {
+    reject("metadata.hq_runtimes", "expected claude,codex,grok,antigravity");
+  }
+  if (metadata.hqRequires?.join(",") !== "hq-cli") {
+    reject("metadata.hq_requires", "expected hq-cli only (no host-specific mcp__ccd_* requirement)");
+  }
+  const tools = Array.isArray(metadata.allowedTools)
+    ? metadata.allowedTools
+    : typeof metadata.allowedTools === "string"
+      ? metadata.allowedTools.split(",").map((t) => t.trim()).filter(Boolean)
+      : [];
+  if (tools.some((t) => t.includes("mcp__ccd_"))) {
+    reject(
+      "allowed-tools",
+      "must not list mcp__ccd_* tools (hq-hook antigravity-catalog classifies skills with mcp__ccd_* as Claude-Desktop-only)",
+    );
+  }
+  if (
+    metadata.body.includes(CLAUDE_DESKTOP_GUARD_HEADING) ||
+    metadata.body.includes("## Runtime guard (desktop apps)")
+  ) {
+    reject("body", "must not contain a Claude-Desktop-only or desktop-apps refusal guard");
+  }
+  for (const token of [
+    "Claude",
+    "Codex",
+    "Grok",
+    "Antigravity",
+    "hq conductor state",
+    "hq conductor drain",
+    "hq conductor promote",
+  ]) {
+    if (!metadata.body.includes(token)) {
+      reject("body", `missing required 4-runtime contract token "${token}"`);
+    }
+  }
+}
+
 function validateSkillCrossRuntimeContracts(metadata, surface, collisionRegistry) {
   const isUnscopedRootSkill =
     surface.id === "root" && !isScopedMirror(metadata.filePath, metadata.name);
@@ -1351,6 +1398,10 @@ function validateSkillCrossRuntimeContracts(metadata, surface, collisionRegistry
         );
       }
     }
+  }
+
+  if (isUnscopedRootSkill && metadata.name === "super-conductor") {
+    validateSuperConductorGuard(metadata);
   }
 
   // Claude-Desktop-only runtime guard check.

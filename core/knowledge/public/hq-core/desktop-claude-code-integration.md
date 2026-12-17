@@ -109,7 +109,7 @@ Guided setup is a conversation with **your assistant**, a personal local bot
 named `setup` created from `core/workers/public/setup`
 (`packages/ui/src/chat/setup-bot.ts`). It runs under whichever coding tool is
 signed in (Claude first, then Codex, then Grok). The bot works through the
-same phases as `.claude/skills/setup/SKILL.md`, asks in plain words, and uses
+same phases as `.claude/skills/setup/reference.md`, asks in plain words, and uses
 `hq-block` `suggestions` and `setupDone` blocks for reply buttons and the
 finish card (`desktop-rich-messages.md`).
 

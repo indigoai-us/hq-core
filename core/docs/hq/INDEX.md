@@ -115,3 +115,4 @@ to `AGENTS.md`) references this file as the canonical directory map under its
 - [external-agents-mcp.md](../../knowledge/public/hq-core/external-agents-mcp.md) — hq-mcp connector, `hq agent mcp`, Cowork plugin.
 - [hq-console.md](../../knowledge/public/hq-core/hq-console.md) — console pages by task.
 - [plans-and-pricing.md](../../knowledge/public/hq-core/plans-and-pricing.md) — plans, limits, billing.
+- [people-registry.md](../../knowledge/public/hq-core/people-registry.md) — generated per-company people directory (`hq people sync`) and how agents resolve a name.

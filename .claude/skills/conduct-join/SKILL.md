@@ -1,7 +1,7 @@
 ---
 name: conduct-join
 description: "Join this session to a /conduct session as a child worker so the conductor can send instructions and receive reports. Triggers: '/conduct-join <link>', 'join the conductor', 'cl-...', or 'leave'."
-allowed-tools: Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Bash(node core/scripts/super-conductor-open-asks.mjs:*), Read
+allowed-tools: Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Read
 argument-hint: "<link id> [name] | local-decisions [on|off] | leave | status"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -26,11 +26,10 @@ and nothing else.
   "ask me directly", "don't escalate") → keep this session on the link for
   coordination, but stop pushing decisions up to the super-conductor:
   1. Persist the opt-out so it survives turns and compaction and makes
-     `super-conductor-open-asks.mjs` skip this session:
+     `hq conductor` and `/v1/decisions` routing keep decisions in this session:
      ```bash
      bash core/scripts/hq-session.sh set local_decisions true
      ```
-     (or `node core/scripts/super-conductor-open-asks.mjs local-decisions --session "<this session id>" on`).
   2. Notify the conductor once on the link so it drops any queued open-ask row
      for this session:
      ```bash
@@ -119,7 +118,7 @@ host has a session-messaging tool (`SendMessage`, or
 a wake-up, not the report: the content stays in the mailbox, which is the record
 both sides read from.
 
-When `local_decisions` is NOT enabled (`bash core/scripts/hq-session.sh get local_decisions` is empty or `false`), questions for the operator go to the conductor (end the turn on a picker so the open-ask watcher picks it up, or send a `blocked` report if this host has no picker).
+When `local_decisions` is NOT enabled (`bash core/scripts/hq-session.sh get local_decisions` is empty or `false`), questions for the operator go to the conductor (route them through `hq conductor` / `/v1/decisions` or send a `blocked` report on the link).
 
 When `local_decisions` IS enabled (or the operator tells you in this window to handle decisions here / stop pushing decisions to the super-conductor), **never** push questions or decisions up to the conductor: persist `bash core/scripts/hq-session.sh set local_decisions true`, ask the operator directly in this window with `AskUserQuestion`, and keep link traffic strictly to coordination/collision updates and `done` reports.
 

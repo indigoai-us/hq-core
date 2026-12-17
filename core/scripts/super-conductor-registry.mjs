@@ -180,7 +180,7 @@ function load(name) {
 }
 const loadAll = () => listNames().map((n) => { try { return parseYaml(fs.readFileSync(profilePath(n), 'utf8')); } catch { return null; } }).filter(Boolean);
 
-const HEADER = (name) => `# /super-conductor profile "${name}". One file per named conductor.\n# Edit with personal/scripts/super-conductor-registry.mjs (set/add/remove/bind)\n# so cross-conductor checks run; hand edits are read but not validated.\n`;
+const HEADER = (name) => `# /super-conductor profile "${name}". One file per named conductor.\n# Edit with core/scripts/super-conductor-registry.mjs (set/add/remove/bind)\n# so cross-conductor checks run; hand edits are read but not validated.\n`;
 function save(p) {
   fs.mkdirSync(REG, { recursive: true });
   const file = profilePath(p.name);
@@ -443,7 +443,7 @@ export function renderPrefs(p, base = readBasePrefs()) {
   if (p.stats?.teammates && typeof p.stats.teammates === 'object') outp.teammates = p.stats.teammates;
   if (p.decisions?.child_asks === 'stay_in_window') outp.child_ask_escalate_minutes = p.decisions.child_ask_escalate_minutes ?? 120;
   outp.conductor_name = p.name;
-  // Separate decision-desk sessions are retired: decisions are always asked
+  // Separate standalone decision sessions are retired: decisions are always asked
   // inline in the super-conductor window (or locally inside a sub-session).
   outp.conductor_decisions = 'own_queue';
   outp.conductor_child_asks = p.decisions?.child_asks || 'queue';

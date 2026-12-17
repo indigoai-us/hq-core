@@ -215,7 +215,7 @@
     },
     {
       "name": "canvas",
-      "description": "Post screenshots, /deploy previews, and pushes to HQ Desktop Work Canvas, and reply to pinned notes with updated versions.",
+      "description": "Post verified screenshots, short clips, /deploy previews, and pushes to HQ Desktop Work Canvas as you work, and reply to pinned notes with updated versions.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -223,13 +223,13 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/canvas/SKILL.md",
-      "hash": "sha256:5ee32d0bf1b09b02880a546be38fc974957664e1cdae59bb612633698dffc781",
+      "hash": "sha256:358bfff0813c907e1ab1dfe4c634bf0ac5fd256b24157bb6ca818db2ed05a4c6",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
       },
-      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI.",
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI; ffmpeg only for clip capture.",
       "runtimes": [
         "claude",
         "codex",
@@ -279,7 +279,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/checkpoint/SKILL.md",
-      "hash": "sha256:72c8d0b970cd4ffa1359742ba36e83ca498696d65a34fa28260b4c508721d1c2",
+      "hash": "sha256:946da5a009e51c2d6b931dbdca2e4588a5b5cd2a4b08bd62d2c8e6331ff10fae",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -413,7 +413,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/conduct/SKILL.md",
-      "hash": "sha256:915f7ad30a3cd29f80553781483f1d38cd0ac34a6a6ec88562fdf61826285803",
+      "hash": "sha256:c431c62c354f561fe68903438454e24cab0481d042d5391a9fc58ed98b278d74",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -441,7 +441,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/conduct-join/SKILL.md",
-      "hash": "sha256:63234aad0bb42849deeee79009c00a88c54ca72992b62dd46e5b8623cb1745af",
+      "hash": "sha256:8ab25b2077f66e9b71353d7165603992c1089d3e39e8ceb49b8e04c5e29dac6a",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -570,32 +570,6 @@
       "collisions": []
     },
     {
-      "name": "decision-desk",
-      "description": "Deprecated legacy owner decision desk for a /super-conductor link (super-conductor now asks decisions inline in its own window; manual use only).",
-      "scope": "core",
-      "tags": [],
-      "searchTerms": [],
-      "invoke": "/decision-desk",
-      "skillUid": null,
-      "group": "other",
-      "source": ".claude/skills/decision-desk/SKILL.md",
-      "hash": "sha256:6b4dd7c09f4b38d1b40215619f53320d3ea9f7518b49cb06efde6454a8c5d813",
-      "duplicates": {
-        "exact": [],
-        "drifted": [],
-        "near": []
-      },
-      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
-      "runtimes": [
-        "claude-desktop"
-      ],
-      "requires": [
-        "mcp__ccd_session_mgmt",
-        "hq-cli"
-      ],
-      "collisions": []
-    },
-    {
       "name": "decision-queue",
       "description": "Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor.",
       "scope": "core",
@@ -605,7 +579,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/decision-queue/SKILL.md",
-      "hash": "sha256:b385f3fadeac0cf0f6976f57f535522f308b202001619777cb81a27bed5cea06",
+      "hash": "sha256:cdb3764ccae5a69bb5a49b174cb014dbd92c9f9f21a7e97125ef19695a5d482f",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -659,7 +633,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/delegate/SKILL.md",
-      "hash": "sha256:bcbc3e6c0dd588c769f27911cb2bdb9a5482417f6516e76c7fb76e133de5e338",
+      "hash": "sha256:ba7bbe444dab9371d7ac4d867ac98afff52f9f05049b07e4587961505ec8f9d4",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -795,7 +769,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/dm/SKILL.md",
-      "hash": "sha256:40ea243a37fbdc03ba3da4321fa91cce84cb8758b60f67283edbb48385a10486",
+      "hash": "sha256:59505a1141c556a8285a670fdd269f475d01438ff33fbac60bae9dadf84ebd84",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -903,7 +877,7 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/execute-task/SKILL.md",
-      "hash": "sha256:3389b1676fe140ad2d3ccbc9f519c1277582d5d92d4ecec343e1638808b0e9b5",
+      "hash": "sha256:7625a56778cb4f60f132b4f1c182b931ab195d208d86e5865c938d9c151055bf",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1339,7 +1313,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-heal/SKILL.md",
-      "hash": "sha256:620c2a8d5102a102f088537893c6f7619e72ddc33d3340680b7bed2cbf3be80b",
+      "hash": "sha256:74f65b9531f7036400e32e34737e49b0bcb94fa5433a98f0af770a1b5c6e3590",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1569,7 +1543,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/hq-sync/SKILL.md",
-      "hash": "sha256:6abda14f75d74e32424a07a0259900db16bd15b1c91da0fa16190b5502ecacfd",
+      "hash": "sha256:86273e695bd63c9449793bfd89ca5eb2753fe2e0577d5b0a90cd693f80d708f0",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1942,7 +1916,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/learn/SKILL.md",
-      "hash": "sha256:94962e051365517c614bcb3d2c38b580996758064802b04170244aca5b50556c",
+      "hash": "sha256:a0d8b096965e65a948f19e90c4306fae0ac2f441c80c7615ac4227e4fd935eeb",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2003,7 +1977,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/new-agent/SKILL.md",
-      "hash": "sha256:05ddd9c013151a89e3f24bd7a23fba962e7197961e9aadf185a6ab9625a3ef2c",
+      "hash": "sha256:37ca81e76bc23f0132f1695d5905f67061be4bb046d869335f0df6eae2808355",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2141,7 +2115,7 @@
       "skillUid": null,
       "group": "capture",
       "source": ".claude/skills/ontology/SKILL.md",
-      "hash": "sha256:94720538531ce0445dc07c542a488b38562cb5853cfebb4c7198f4ab9d995908",
+      "hash": "sha256:7dfbe011285f3ed08c91e6b0d90c413459c6fba21243519d2ea324576bd0e09a",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2763,7 +2737,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/run-project/SKILL.md",
-      "hash": "sha256:56165dcc377e83d18a99831ff4546031472a9ff2ab414f1adc1626654bbf0feb",
+      "hash": "sha256:1b254f8eab5cf8c44f32558e25d10b83f97983b73609fc740d0f767d5b0a8854",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2868,7 +2842,7 @@
     },
     {
       "name": "setup",
-      "description": "Run the HQ Starter Kit setup wizard.",
+      "description": "Set up HQ with someone, bring in what they already have, and start real work. Use when they say \"set up my HQ\", \"get me started\", or open HQ for the first time.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -2876,7 +2850,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/setup/SKILL.md",
-      "hash": "sha256:6ef6a0a62754ca3af3d84fd7644bf9faa76b3d6942082edc44c1d303d72f048d",
+      "hash": "sha256:eab0fecba48a8ac6f3eb404ca1f531e478051824749de6cc8a1bcb536648897c",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2930,7 +2904,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/startwork/SKILL.md",
-      "hash": "sha256:a0e32c12eb45aff20416698a6641b43fda62701888ec2940bf90993d21b984cf",
+      "hash": "sha256:e6a3157656a06cff38914efff775645604b58c53b7230c3066381a7e5ebbb08a",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -3000,7 +2974,7 @@
     },
     {
       "name": "super-conductor",
-      "description": "Run a named super-conductor that adopts open Claude Desktop sessions, watches team comms, resolves collisions, and queues owner decisions. Triggers: '/super-conductor', 'manage all my sessions'.",
+      "description": "Run a vault-native Project Super-Conductor across Claude, Codex, Grok, and Antigravity: monitors, lanes, topologies, inline decisions, shared Desktop Messages rooms, and co-pilot handoff. Triggers: '/super-conductor'.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -3008,18 +2982,20 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/super-conductor/SKILL.md",
-      "hash": "sha256:bdcfc69f2afd174d938c9f0bb222ff437d8ac9b8f647641dea838b54a278d596",
+      "hash": "sha256:de5cd540d8e1d9b140d841b12b43a6276f2f0c780b2e50f9dd0d78d9929bd41e",
       "duplicates": {
         "exact": [],
         "drifted": [],
         "near": []
       },
-      "compatibility": "Requires Claude Desktop (mcp__ccd_session_mgmt) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity.",
+      "compatibility": "Works across Claude Code, Codex CLI, Grok Build, and Google Antigravity.",
       "runtimes": [
-        "claude-desktop"
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
       ],
       "requires": [
-        "mcp__ccd_session_mgmt",
         "hq-cli"
       ],
       "collisions": []

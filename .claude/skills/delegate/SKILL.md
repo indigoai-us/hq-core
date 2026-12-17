@@ -41,7 +41,9 @@ If the check fails, stop. Upgrade hq-cli to 5.345.263 or newer with
 - `[project]` — the project slug under `companies/<co>/projects/`. Defaults to
   the session's active project (`bash core/scripts/hq-session.sh get project`).
 - `--share` — grant access and send the brief but keep ownership (board, PRD,
-  work mesh untouched). Default is a full transfer.
+  work mesh untouched). Default is a full transfer for PRD/brainstorm projects,
+  and **co-pilot `--share` is the default** for promoted Project Super-Conductor
+  projects (`conductor.yaml` present — see "Conductor stage" below).
 - `--no-secrets` — skip the credential handover entirely. Escape hatch only:
   honoured when the user types it, never proposed or asked about by the skill.
 - `--dry-run` — print the full plan and change nothing.
@@ -58,10 +60,12 @@ questions are missing company or project context and an ambiguous recipient.
 Company from `--company` or `bash core/scripts/hq-session.sh get company_slug`;
 project from the argument or `bash core/scripts/hq-session.sh get project`.
 If either is still unknown, ask — one structured question, not a guess. Verify
-the project has a source of truth: `companies/<co>/projects/<project>/prd.json`
-(PRD stage), or, when there is no PRD yet, `brainstorm.md` (brainstorm stage,
-policy `hq-brainstorm-leaves-handoffable-project-folder`). If neither exists,
-stop and say so plainly — the project needs `/brainstorm` or `/prd` first.
+the project has a source of truth: `companies/<co>/projects/<project>/conductor.yaml`
+(conductor stage), `prd.json` (PRD stage), or, when there is no PRD yet,
+`brainstorm.md` (brainstorm stage, policy
+`hq-brainstorm-leaves-handoffable-project-folder`). If none exists, stop and
+say so plainly — the project needs `/brainstorm`, `/prd`, or
+`hq conductor promote` first.
 
 A brainstorm-stage delegation hands over `brainstorm.md`, every note under
 `research/`, and the newest journal entry; the brief and pickup prompt say
@@ -70,6 +74,39 @@ transfer updates the board's `status: exploring` entry (matched by
 `brainstorm_path`) and writes `owner` / `delegated_from` / `delegated_at` into
 the brainstorm.md frontmatter instead of PRD metadata. The native command
 applies the transfer for the manifest's `project.stage`.
+
+### Conductor stage (co-pilot `--share` default and atomic handoff)
+
+When `companies/<co>/projects/<project>/conductor.yaml` exists, `hq core delegate run`
+auto-detects `stage: "conductor"` and defaults to **co-pilot share**
+(`mode: "co_pilot_share"`, equivalent to `--share`):
+
+- **Bundle & checksums:** SHA-256-verifies `conductor.yaml`,
+  `conductor/decisions.jsonl`, `conductor/events.jsonl`, `LANES.md`,
+  `HANDOFF.md`, `prd.json`/`brainstorm.md` (when present), repo branches, and
+  scoped `.env.schema` secret names (names only — fail-closed secret and
+  `share-session/` URL scans run before writing or sending anything).
+- **Direct vault ACLs & live sender preservation:** grants direct vault ACLs
+  (`projects/<project>/` write + referenced knowledge/policy prefixes read),
+  automatically wraps `agt_*` fleet/bot recipients in a single-member
+  `grp_dlg*` group, **keeps the sender's live sessions and fenced monitor lease
+  running untouched**, and delivers a conductor pickup DM so the co-pilot can
+  inspect history/decisions and spawn or steer project lanes right away.
+- **Explicit ownership & lease handoff:** when ready to transfer monitor
+  ownership and the fenced lease completely, run:
+
+```bash
+hq conductor handoff --company <co> --project <project> --to "<recipient>" [--dry-run] [--grant-rule <id>]
+```
+
+`hq conductor handoff` drains the local mailbox/outbox and pauses sender
+monitors, atomically advances the fenced lease on `hq-pro` (`epoch -> epoch + 1`,
+preventing double-sweeps), **attenuates authority** by stripping
+`authority.owner_personal` entries (personal email accounts, personal DM
+cursors) and downgrading owner-only standing approvals to `ask` unless
+explicitly re-granted via `--grant-rule`, reassigns Work Mesh ownership, runs
+fail-closed secret and `share-session/` scans, and wakes the recipient on their
+chosen harness, personal Outpost, or fleet bot.
 
 ### 2. Run the native delegation
 
@@ -172,6 +209,7 @@ no jargon. Example:
 
 ## See also
 
+- `/super-conductor` — vault-native Project Super-Conductor v2 (monitors, lanes, co-pilot delegation)
 - `/handoff` — session-state freeze without an ownership change
 - `/dm` — the delivery channel this skill sends through
 - `/hq-share` — one-off vault path shares (link or single grant)

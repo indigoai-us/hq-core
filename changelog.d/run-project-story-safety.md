@@ -1,0 +1,1 @@
+Changed (`/run-project` default story loop): the session stays free while a story runs, each story gets its own git worktree, a story's question reaches the user and the answer goes back to the same worker, and the session stops a story that hangs. Story subagents are now recorded in `runs.json`, which a resumed run already reads.

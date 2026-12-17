@@ -25,13 +25,11 @@ const DEFAULT_ROOT = path.resolve(SCRIPT_DIR, "../../..");
 
 const CLAUDE_DESKTOP_ONLY_SKILLS = [
   "archive-finished",
-  "decision-desk",
   "handoff-all",
   "handoff-and-archive",
   "overnight",
   "restart-sessions",
   "resume-all",
-  "super-conductor",
 ];
 
 const SESSION_ENV_CASES = [
@@ -721,7 +719,8 @@ function checkBuiltinCollisions(root, collector) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Fail-fast runtime guard verification on all 8 claude-desktop-only skills
+// 4. Fail-fast runtime guard verification on all 6 claude-desktop-only skills
+//    + 4-runtime parity verification for super-conductor (US-013)
 // ---------------------------------------------------------------------------
 function checkClaudeDesktopGuards(root, collector) {
   const section = "claude-desktop-guards";
@@ -762,6 +761,33 @@ function checkClaudeDesktopGuards(root, collector) {
       );
     } else {
       collector.fail(section, `${skill} fail-fast guard`, problems.join("; "));
+    }
+  }
+
+  // Verify super-conductor is 4-runtime (no Claude-Desktop-only refusal guard).
+  const scPath = path.join(root, ".claude", "skills", "super-conductor", "SKILL.md");
+  if (!fileExists(scPath)) {
+    collector.fail(section, "super-conductor 4-runtime contract", `missing ${scPath}`);
+  } else {
+    const content = fs.readFileSync(scPath, "utf8");
+    const { frontmatter, body } = extractFrontmatterAndBody(content);
+    const runtimes = extractFlatMetadataField(frontmatter, "hq_runtimes");
+    const hasOldGuard = body.includes("## Runtime guard (Claude Desktop only)");
+    const scProblems = [];
+    if (runtimes !== "claude,codex,grok,antigravity") {
+      scProblems.push(`hq_runtimes=${JSON.stringify(runtimes)}`);
+    }
+    if (hasOldGuard) {
+      scProblems.push("still contains Claude-Desktop-only refusal guard");
+    }
+    if (scProblems.length === 0) {
+      collector.pass(
+        section,
+        "super-conductor 4-runtime contract",
+        "hq_runtimes=claude,codex,grok,antigravity, no Claude-Desktop-only refusal",
+      );
+    } else {
+      collector.fail(section, "super-conductor 4-runtime contract", scProblems.join("; "));
     }
   }
 }

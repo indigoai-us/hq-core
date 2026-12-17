@@ -180,6 +180,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install surface installs no user-provided deploy CLI
         run: bash core/scripts/lint-install-deps.sh
+      - name: /setup learns what is true in one read-only command
+        run: bash core/scripts/tests/setup-facts.test.sh
+      - name: /setup only counts past AI work before a yes, and never shows a key
+        run: bash core/scripts/tests/setup-past-work.test.sh
 
   git-mutation-guard:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}

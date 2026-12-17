@@ -1,7 +1,7 @@
 ---
 name: conduct
 description: "Orchestrator mode: coordinate only; worker areas go to standing lanes on subagents or child sessions, small tasks to one-off subagents. Triggers: /conduct, run everything in the background."
-allowed-tools: Agent, SendMessage, Bash, Bash(hq runners link:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(hq core conduct-standing:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Agent, SendMessage, Bash, Bash(hq conductor:*), Bash(hq runners link:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(hq core conduct-standing:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "[--workers <roles>] [--engine e] [--model m] [--effort f] | [--runner runner] | [engine] [task description] | adopt [session] | tell <child> <message> | status | off"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -58,6 +58,32 @@ in `personal/settings/orchestrator.yaml`, then
 `/conduct-runners`. When the runner resolves to `runner`, read
 `.claude/skills/conduct-runners/SKILL.md` whole and follow it instead of
 this file.
+
+### Earned promotion: /super-conductor
+
+Sessions stay lightweight in `/conduct` until real project complexity earns a
+full control plane. Offer a 1-click promotion to `/super-conductor` when any
+trigger fires:
+
+- `prd.json` or `brainstorm.md` is created for the project
+- 2 or more active lanes or worktrees are running in parallel
+- 2 or more repositories are touched in the same effort
+- Recurring external watch intent appears (signals, KPIs, PR/CI, or team channels)
+
+`hq-hook` evaluates these triggers across `SessionStart`, `Stop`, and `hq core`
+verbs (never relying solely on `UserPromptSubmit`), so promotion cues work
+identically on Claude, Codex, Grok, and Antigravity and prompt at most once per
+project unless manually invoked. When the trigger fires (or the owner asks to
+promote), preview once and confirm in a single picker:
+
+```bash
+hq conductor promote --company <co> --project <slug> --plan
+hq conductor promote --company <co> --project <slug> --yes
+```
+
+Once promoted, hand off to `/super-conductor <slug>` — existing worktrees,
+standing lanes, and session pin carry straight into `conductor.yaml` and
+`LANES.md` under fenced lease epoch 1.
 
 ## Step 1: Parse the argument
 
@@ -152,6 +178,7 @@ loaded for questions, lookups, status, or `/conduct off`.
 - `.claude/skills/conduct/dispatch.md` — default dispatch
 - `.claude/skills/_shared/conduct-dispatch-core.md` — steps shared with `/conduct-runners`
 - `.claude/skills/conduct/conductor-core.md` — always-on routing rule
+- `.claude/skills/super-conductor/SKILL.md` — Project Super-Conductor v2 (earned promotion)
 - `.claude/skills/conduct-runners/SKILL.md` — advanced mode (runners)
 - `hq core conduct-standing` — routing and agent types
 - `.claude/skills/conduct/adopt.md` — linked sessions

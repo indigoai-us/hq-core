@@ -25,7 +25,7 @@ It does the Work Mesh trusted bind for this session (company and mode, with the 
 
 **B. No prefetch block, the first word looks like a company slug, and §1.0/§1.0b do not apply.** Run `orient` with that word as your first tool call, before §0.5. On exit 3, continue with the normal process below.
 
-After A or B, the trusted bind, §0.5, §1 resolution, §1.2, §2.4, Company Mode steps 1–3 and the handoff read are done. Do not run `resolve-company.sh`, `hq core startwork-context resolve` or `block`, `hq-session.sh set company_slug` or `set mode`, or `hq core work-mesh-bind-trusted`, and do not read `handoff.json` or the Board cache files. Then:
+After A or B, the trusted bind, §0.5, §1 resolution, §1.2, §2.4, Company Mode steps 1–3 and the handoff read are done. Do not run `resolve-company.sh`, `hq core startwork-context resolve` or `block`, `hq-session.sh set company_slug` or `set mode`, or `hq core work-mesh-bind-trusted`, and do not read `handoff.json` or the Board cache files. The people-registry refresh in Company Mode is not part of that prefetch. Run it once before you present options. Then:
 
 1. No remaining args → go straight to §3 Present Options in Company mode. Show the block verbatim, its Board line included. Only run Company Mode step 4 when the block's Integrations line reads "not cached". Take the Worker route from the block's Workers line and skip the §2.5 policy counts; the digest already surfaced the company's hard rules.
 2. Remaining args → treat them as the focus inside `{co}`: a `{co}` project name continues in Project Mode from step 3, anything else is Task Mode starting at step 2. If they resolve to a project or repo owned by a different company, stop and ask which company the user means.
@@ -130,6 +130,8 @@ Session metadata writes require the caller’s harness session identity. If the 
 
 Skip this step when the fast path already ran `orient` for `{co}`.
 
+When this step binds `{co}`, run the people-registry refresh in Company Mode once. A bounded-action short-circuit never reaches this step.
+
 For Project or Repo mode, first resolve the project's owning company or the
 repo's company mapping when it is not already known, then run this bind before
 any Git command or project scan. A bounded-action short-circuit does not enter
@@ -191,13 +193,27 @@ keep that title and make no title call.
 #### Company Mode (arg = company slug)
 
 1. The `orient` call (fast path or §1.2) already printed the capability block: no network, about 3 KB. It carries the company's repos, knowledge and source folders, the cached list of usable integrations with the flag for each, the five most recently touched projects with local open-story counts, the Board line, the company's workers, and the path of the skill intent index. Do not grep the manifest, run the qmd/grep project scan, read `core/workers/registry.yaml`, or run git over the first manifest repo by hand; the block replaces those reads (HP-12 traced every one of them as a lookup startwork should have answered).
+1a. **People registry (fail-soft).** Once `{co}` is bound, refresh the people registry without waiting on it. Run this once per company in the session, including from the fast path and from §1.2. Do not run it on a bounded-action short-circuit (§1.0b). Do not spawn an agent.
+
+   Other quick commands in this skill stay in the foreground because orientation reads their output. This sync does not, so detach it. A non-zero `hq people sync --help` means this CLI has no such command. The block then skips quietly.
+
+   ```bash
+   if hq people sync --help >/dev/null 2>&1; then
+     reg="companies/{co}/people/registry.yaml"
+     if [ ! -f "$reg" ] || [ -n "$(find "$reg" -mmin +1440 -print 2>/dev/null)" ]; then
+       bash core/scripts/hq-detach.sh -- hq people sync --company "{co}" || true
+     fi
+   fi
+   ```
+
+   Ignore a non-zero exit. Do not read a log. Do not tell the user it failed. An older CLI, an offline host, or a logged-out session leaves the file as it is. Continue with whatever registry is already on disk. Spec: `core/knowledge/public/hq-core/people-registry.md`.
 2. The `Last thread:` line from `orient` is the handoff check, already filtered to this company. Do not read `workspace/threads/handoff.json` yourself.
 3. Board status comes from the work mesh, never local prd.passes. For each matching project, load the live Board from cache / Desktop live read: `orient` already did the cache read, and the block's `Board (work mesh cache):` line has the queued / in progress / review / done counts and the next queued story for each listed project, from this company's cache only. Do not read the cache files one by one. A project marked `no board` has no cache entry. If the Board block is absent, use local prd only for project description and acceptance; never as live Board columns. The Projects line's open counts are local too.
    - `queued` = available next work
    - `in_progress` / `review` = already claimed; do not offer as free next work
    - `done` = done
    Summarize the company totals from the Board line.
-4. If the block's Integrations line reads "not cached", run `hq core usable-integrations show --company {co}` once. That is the only network call startwork may make, and it is skipped when the cache is fresh
+4. If the block's Integrations line reads "not cached", run `hq core usable-integrations show --company {co}` once. That is the only network call startwork waits on, and it is skipped when the cache is fresh. The people-registry refresh in step 1a is detached and its failure is ignored.
 5. Git state only for a repo the user named (or the `via: repo` resolution in §1.1): `git -C {repo} branch --show-current` and `git -C {repo} log --oneline -3`
 6. For that same repo, run `hq core startwork-context edit-target --repo "{repo}"` and show its lines in the orientation block (see "Edit target" below).
 #### Project Mode (arg = project name)

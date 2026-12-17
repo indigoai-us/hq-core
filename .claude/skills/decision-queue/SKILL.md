@@ -45,7 +45,7 @@ Outside conductor mode, each decision = **one** `AskUserQuestion` call with **on
 `/super-conductor` routes everything that needs the owner through the link's
 decision queue (`workspace/reports/conduct/<link>-decisions.jsonl`) and asks
 rows directly in the super-conductor window (never spawning a separate
-`/decision-desk` session):
+standalone decision session):
 
 - Run for any number of items, including one.
 - Each item comes with its source (child session, channel, CI) and its relay target. Append every owner item to the queue the moment it is found, in the same turn: `node core/scripts/super-conductor-decisions.mjs add --file <queue> --source ledger|ask|conductor --ref <id> --question "<who asked and what happens on each answer>" --option "<label>::<description>"... [--recommended <label>] --priority critical|normal --relay-session <local_ id> --relay-child <child> --relay-link <link> [--company <slug>] [--asked-by <who>]`. `add` exits 3 with the existing id when the same source and ref is already queued; the same question is never queued twice.

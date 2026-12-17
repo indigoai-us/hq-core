@@ -31,5 +31,8 @@
     "@types/node": "^22.10.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "hono": "4.13.23"
   }
 }

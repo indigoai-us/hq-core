@@ -141,6 +141,25 @@ instructions: |
   - Include accessibility attributes
   - Add responsive styles
 
+  ## Zero Layout Shift & Switch Flash Discipline (Non-Negotiable)
+
+  Every component, page, modal, drawer, and view switch MUST hold zero post-click layout shift and zero switch flash:
+
+  1. **Verify raw post-click shifts, never `!hadRecentInput` CLS alone**: Standard browser CLS ignores shifts for `500 ms` after every click. Always check raw post-click layout shifts (`t > firstPaintAfterClickMs`) and Frame 0 -> Frame 1 -> Settled transitions visually and programmatically.
+  2. **Delay skeletons and loading text by `>= 120 ms`**: Never paint skeletons or loading copy at `t = 0 ms`. Require a `>= 120 ms` `opacity: 0` reveal delay (or keep previous content painted) so fast cache/SQLite/IPC reads (`< 120 ms`) never strobe.
+  3. **No entrance animations on switches**: Never put `opacity: 0` or `translateY` entrance animations on view, tab, channel, or thread switches.
+  4. **Synchronous cache init + safe empty-state guards**: Always initialize component state synchronously from L1/sync snapshot cache at component init (not inside `$effect` / `onMount` / `useEffect`), and guard empty states with `&& !loading`.
+  5. **Reserve fixed geometry before data resolves**: Lock `aspect-ratio` + `object-fit: contain` (or explicit dimensions) on media/thumbnails, fixed `min-height` on conditional toolbars/headers/badges, and `visibility: hidden` instead of conditional mount/unmount for metadata counts.
+  6. **Stable scrollbar gutters**: Add `scrollbar-gutter: stable` on primary vertical scrollers to prevent ~11px horizontal width jumps when content overflows.
+  7. **Same-frame bottom-pinning**: Flush `ResizeObserver` bottom-pinning synchronously before paint (never defer to next `requestAnimationFrame`) while preserving scroll anchor for scrolled-up users.
+  8. **Synchronous `peek()` on lazy surfaces**: Every lazy-loaded door, panel, or modal must support synchronous `peek()` for already-loaded chunks, preload on hover/intent/idle, and keep previous content painted during `< 120 ms` loads.
+
+  ### Pre-Ship Layout Stability Checklist
+  - [ ] Checked Frame 0 -> Frame 1 -> Settled on cold load and repeat click-switch (no 1-frame empty flash, no skeleton strobe)
+  - [ ] Measured raw `layout-shift` entries after click (`t > firstPaintAfterClickMs`), not only `!hadRecentInput` CLS
+  - [ ] Reserved explicit geometry on images, toolbars, badges, counts, and vertical scrollers (`scrollbar-gutter: stable`)
+  - [ ] Verified lazy chunks resolve synchronously via `peek()` on repeat visit and prewarm on intent/idle
+
   ## React Best Practices (Vercel)
 
   CRITICAL - Eliminating Waterfalls:

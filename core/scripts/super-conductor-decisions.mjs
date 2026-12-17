@@ -662,7 +662,7 @@ export const STALE_AFTER_MS = 300_000;
 // What the asker does on a DECISION or STALE-DECISION line. Push
 // notifications carry counts only, never the question text.
 const ASK_HINT = {
-  desk: 'Send the owner one push notification (PushNotification) with the open count only (never the question text), then run /decision-desk now: up to four rows per picker, answer, repeat until next exits 3.',
+  desk: 'Send the owner one push notification (PushNotification) with the open count only (never the question text), then ask open rows inline via /decision-queue: one picker per item, answer, repeat until next exits 3.',
   conductor: 'Finish this wakeup\'s sweep and dispatch first, then ask it inline in this window: claim --id <id> --desk conductor (or next --claim conductor), show --id for the full body, one picker, answer --desk conductor, relay the pick in the same turn, end the turn.',
 };
 const STALE_HINT = {
