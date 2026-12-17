@@ -227,7 +227,7 @@ test('decision defaults: inline own_queue (never spawns desk_session) and queued
   assert.equal(pa.child_ask_escalate_minutes, undefined, 'queued child asks carry no escalation time');
 });
 
-test('questions drop separate decision-desk prompt and keep child_asks right after stats', () => {
+test('questions drop separate decision-session prompt and keep child_asks right after stats', () => {
   const { ok } = sandbox();
   const keys = ok('questions').map((x) => x.key);
   assert.equal(keys.includes('decisions.mode'), false, 'separate decision desk question is removed');

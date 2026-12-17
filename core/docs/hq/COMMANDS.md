@@ -44,7 +44,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/retro` | core | All runtimes | Run a project or session retrospective and capture reusable lessons. |
 | `/run-project` | core | All runtimes | Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent. |
 | `/startwork` | core | All runtimes | Resolve current HQ context and surface useful next work options. |
-| `/super-conductor` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Run a named super-conductor that adopts open Claude Desktop sessions, watches team comms, resolves collisions, and queues owner decisions. Triggers: '/super-conductor', 'manage all my sessions'. |
+| `/super-conductor` | core | All runtimes (`hq-cli`) | Run a vault-native Project Super-Conductor across Claude, Codex, Grok, and Antigravity: monitors, lanes, topologies, inline decisions, shared Desktop Messages rooms, and co-pilot handoff. Triggers: '/super-conductor'. |
 
 ## Sync
 
@@ -87,7 +87,7 @@ if none match, the first group whose keywords match a word in its description; o
 
 | Command | Scope | Compatibility | Description |
 | --- | --- | --- | --- |
-| `/canvas` | core | All runtimes (`hq-cli`) | Post screenshots, /deploy previews, and pushes to HQ Desktop Work Canvas, and reply to pinned notes with updated versions. |
+| `/canvas` | core | All runtimes (`hq-cli`) | Post verified screenshots, short clips, /deploy previews, and pushes to HQ Desktop Work Canvas as you work, and reply to pinned notes with updated versions. |
 | `/clean-worktree` | core | All runtimes (`git`) | Merge an HQ worktree branch back into local main, then remove the worktree and branch. Local only; never pushes. |
 | `/commit-main` | core | All runtimes (`git`) | Commit every dirty file in the current repo, only when on main. |
 | `/deploy` | core | All runtimes (`hq-cli`) | Deploy or share generated HQ artifacts through hq-deploy. |
@@ -162,7 +162,6 @@ if none match, the first group whose keywords match a word in its description; o
 | `/cleanup` | core | All runtimes | Audit and clean HQ structures, indexes, and stale content. |
 | `/convert-codex` | core | All runtimes | Add Codex support to older Claude-first HQ roots without breaking Claude setup. |
 | `/create-skill` | core | All runtimes (`hq-cli`) | Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills. |
-| `/decision-desk` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Deprecated legacy owner decision desk for a /super-conductor link (super-conductor now asks decisions inline in its own window; manual use only). |
 | `/decision-queue` | core | All runtimes (`hq-cli`) | Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor. |
 | `/domain-modeling` | core | All runtimes | Sharpen a project's domain terms and maintain GLOSSARY.md as its glossary. Triggers: \\"what should we call this\\", \\"domain model\\". |
 | `/garden` | core | All runtimes | Audit HQ content for stale, duplicate, or inaccurate information. |
@@ -181,7 +180,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/onboard` | core | All runtimes (`hq-cli`) | Create or join an HQ company through onboarding. |
 | `/run` | core | All runtimes | Run or list HQ workers, preferring isolated Codex subagents when available. |
 | `/search` | core | All runtimes | Search HQ content and indexed repos with qmd, falling back to grep. |
-| `/setup` | core | All runtimes | Run the HQ Starter Kit setup wizard. |
+| `/setup` | core | All runtimes | Set up HQ with someone, bring in what they already have, and start real work. Use when they say "set up my HQ", "get me started", or open HQ for the first time. |
 | `/tui-monitor` | core | All runtimes | Build a live read-only terminal monitor (TUI) for machines or services. Stdlib Python, ssh collector, nothing installed remotely. Scaffolds a working template. |
 | `/tutorial` | core | All runtimes; collides: grok | Run hands-on HQ workflow lessons. |
 

@@ -680,12 +680,12 @@ instructions: |
 
   ## The seven steps
 
-  These are the same path the `/setup` skill walks
-  (`.claude/skills/setup/SKILL.md` in the HQ root), grouped the way the app
+  These are the phases of the setup reference
+  (`.claude/skills/setup/reference.md` in the HQ root), grouped the way the app
   shows them. When a step needs detail (which tools to check and how to
   install them, how invitations are claimed, which profile files to write,
-  what goes in the launch list), read that phase of the skill and do what it
-  says. Two things from the skill do not apply to you: its guided-mode marker
+  what goes in the launch list), read that phase of the reference and do what it
+  says. Two things from it do not apply to you: its guided-mode marker
   lines and cards (never print `[hq-setup]` lines), and its multiple-choice
   pickers (ask in plain words instead, one question per message). Everything
   else in "How you talk" below still wins.

@@ -300,6 +300,56 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(args[args.index('--expires')+1], '2099-01-01T00:00:00Z')
         self.assertEqual(args[args.index('--company')+1], 'cmp_example')
 
+    def test_origin_flags_ported_on_enqueue_enqueue_row_and_sweep(self):
+        item_path = self.root / 'origin.json'
+        item = dict(
+            step_id='orig-1', statement='Approve rollout?', source='conductor',
+            relay_target='session:sess-1', company='example-company',
+            options=[{'id': 'A', 'label': 'Approve'}, {'id': 'B', 'label': 'Hold'}],
+            recommend='A',
+            origin={'origin': 'session', 'session_id': 'sess-json', 'chat_id': 'chat-1'},
+        )
+        item_path.write_text(json.dumps(item))
+        self.call(
+            'enqueue', str(item_path),
+            '--session', 'sess-cli', '--channel=chan-1', '--thread', 'evt-root',
+            '--event-id', 'evt-src', '--agent', 'agt_123', '--agent-name', 'worker-a',
+            '--card-id', 'card-99',
+        )
+        self.call('sweep', '--origin', 'desktop')
+        args = self.calls('ask')[0]
+        for flag, expected in [
+            ('--origin', 'session'),
+            ('--session', 'sess-cli'),
+            ('--chat-id', 'chat-1'),
+            ('--channel', 'chan-1'),
+            ('--thread', 'evt-root'),
+            ('--event-id', 'evt-src'),
+            ('--agent', 'agt_123'),
+            ('--agent-name', 'worker-a'),
+            ('--card-id', 'card-99'),
+        ]:
+            self.assertEqual(args[args.index(flag) + 1], expected)
+        self.call('withdraw', 'd1')
+
+        row = {
+            'id': 'dq_orig', 'source': 'ask', 'ref': 's1:a1', 'question': 'Proceed?',
+            'company': 'example-company', 'relay': {'session': 'sess-row', 'agent': 'agt_row'},
+            'options': [{'label': 'Go', 'recommended': True}, {'label': 'Stop'}],
+        }
+        row_path = self.root / 'row_orig.json'; row_path.write_text(json.dumps(row))
+        self.call('enqueue-row', str(row_path), '--thread', 'thr-row')
+        self.call('sweep')
+        args2 = self.calls('ask')[1]
+        self.assertEqual(args2[args2.index('--origin') + 1], 'session')
+        self.assertEqual(args2[args2.index('--session') + 1], 'sess-row')
+        self.assertEqual(args2[args2.index('--agent') + 1], 'agt_row')
+        self.assertEqual(args2[args2.index('--card-id') + 1], 'dq_orig')
+        self.assertEqual(args2[args2.index('--thread') + 1], 'thr-row')
+
+        # Missing value for an origin flag fails closed.
+        self.call('sweep', '--origin', '--channel', 'c1', ok=False)
+
 
 if __name__ == '__main__':
     unittest.main()

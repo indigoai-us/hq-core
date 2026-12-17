@@ -151,7 +151,7 @@ companies add more. The list below is the common set, not a full inventory.
 **System:** `/cleanup`, `/garden`, `/search`, `/search-reindex`, `/harness-audit`, `/model-route`, `/update-hq`
 **Company:** `/newcompany`, `/personal-interview`, `/onboard`, `/new-hire`, `/new-agent`
 **HQ services:** `/hq-sync`, `/hq-files`, `/hq-share`, `/hq-secrets`, `/hq-integrations`, `/dm`
-**Ship:** `/pr` (pull request operations), `/deploy` (publish an artifact; there is no `hq deploy` command), `/canvas` (post screenshots, `/deploy` previews, and pinned-note replies to HQ Desktop Work Canvas)
+**Ship:** `/pr` (pull request operations), `/deploy` (publish an artifact; there is no `hq deploy` command), `/canvas` (post verified screenshots, short GIF clips, `/deploy` previews, and pinned-note replies to HQ Desktop Work Canvas; on by default for every company)
 
 ## Command: `hq core storage` (autosave history size, big files, prune)
 

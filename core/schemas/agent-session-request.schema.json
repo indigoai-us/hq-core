@@ -98,6 +98,11 @@
       "pattern": "^[a-z0-9-]{1,64}$",
       "description": "Optional project slug for durable writes under companies/{co}/projects/{project}/."
     },
+    "task": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "description": "Optional task or story id (e.g. US-023, T-1) propagated as HQ_SPAWN_TASK into session environment and meta.yaml."
+    },
     "directMention": {
       "type": "boolean",
       "description": "True when THIS inbound message directly @-mentioned the agent. This is literal mention metadata, not whether the message was addressed; a verified Slack direct message is addressed without an @mention. Optional; absent means unknown."

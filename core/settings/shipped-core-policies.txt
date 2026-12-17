@@ -25,6 +25,7 @@ hq-auto-acl-suggest.md
 hq-bash-discipline.md
 hq-bash-non-subshell-cd-cwd-leak-cross-repo.md
 hq-bugfix-requires-tests.md
+hq-capture-ui-work-to-canvas.md
 hq-check-dirty-tree-before-repo-edit.md
 hq-classifier-own-labels-single-source.md
 hq-claude-code-default-mode-plan-not-auto.md

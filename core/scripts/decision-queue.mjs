@@ -7,6 +7,66 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const now = () => new Date().toISOString();
+const ORIGIN_FIELDS = [
+  ['kind', '--origin', 'origin'],
+  ['sessionId', '--session', 'session_id'],
+  ['chatId', '--chat-id', 'chat_id'],
+  ['channelId', '--channel', 'channel_id'],
+  ['threadRootEventId', '--thread', 'thread_root_event_id'],
+  ['sourceEventId', '--event-id', 'source_event_id'],
+  ['agentUid', '--agent', 'agent_uid'],
+  ['agentName', '--agent-name', 'agent_name'],
+  ['cardId', '--card-id', 'card_id'],
+];
+function normalizeOrigin(raw) {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('origin must be an object');
+  const out = {};
+  for (const [key, , snake] of ORIGIN_FIELDS) {
+    const val = raw[key] !== undefined ? raw[key] : raw[snake];
+    if (val !== undefined) {
+      if (typeof val !== 'string' || !val.trim()) throw new Error(`origin.${key} must be a non-empty string`);
+      out[key] = val.trim();
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+function parseOriginFlags(argv) {
+  const origin = {};
+  for (const [key, flagName] of ORIGIN_FIELDS) {
+    for (let i = 0; i < argv.length; i++) {
+      if (argv[i] === flagName) {
+        const val = argv[i + 1]?.trim();
+        if (!val || val.startsWith('--')) throw new Error(`${flagName} requires a non-empty value`);
+        origin[key] = val;
+        i++;
+      } else if (argv[i].startsWith(`${flagName}=`)) {
+        const val = argv[i].slice(flagName.length + 1).trim();
+        if (!val) throw new Error(`${flagName} requires a non-empty value`);
+        origin[key] = val;
+      }
+    }
+  }
+  return Object.keys(origin).length ? origin : undefined;
+}
+function mergeOrigin(...parts) {
+  const out = {};
+  for (const part of parts) {
+    if (!part) continue;
+    for (const [key] of ORIGIN_FIELDS) {
+      if (part[key] !== undefined) out[key] = part[key];
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+function originArgv(origin) {
+  if (!origin) return [];
+  const argv = [];
+  for (const [key, flagName] of ORIGIN_FIELDS) {
+    if (origin[key]) argv.push(flagName, origin[key]);
+  }
+  return argv;
+}
 function run(argv) {
   const r = spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   if (r.error || r.signal) throw Object.assign(new Error(r.error?.message || `command terminated: ${r.signal}`), { uncertain: true });
@@ -61,6 +121,7 @@ function validate(i) {
   for (const k of ['context', 'commitment_id']) {
     if (i[k] !== undefined && typeof i[k] !== 'string') throw new Error(`${k} must be a string`);
   }
+  if (i.origin !== undefined) normalizeOrigin(i.origin);
 }
 function main() {
   const args = process.argv.slice(2);
@@ -79,15 +140,19 @@ function main() {
     const current = items.find(i => !['relayed', 'withdrawn', 'dropped'].includes(i.status));
     let output = { status: 'idle' };
     if (cmd === 'enqueue') {
-      const item = JSON.parse(fs.readFileSync(rest[0], 'utf8')); validate(item);
+      const item = JSON.parse(fs.readFileSync(rest[0], 'utf8'));
+      const origin = mergeOrigin(normalizeOrigin(item.origin), parseOriginFlags(rest.slice(1)));
+      if (origin) item.origin = origin;
+      else delete item.origin;
+      validate(item);
       if (items.some(i => i.step_id === item.step_id)) output = { status: 'already_queued', step_id: item.step_id };
       else {
-        const safe = Object.fromEntries(['step_id', 'statement', 'source', 'relay_target', 'options', 'recommend', 'context_links', 'context', 'commitment_id', 'company', 'expires'].filter(k => item[k] !== undefined).map(k => [k, item[k]]));
+        const safe = Object.fromEntries(['step_id', 'statement', 'source', 'relay_target', 'options', 'recommend', 'context_links', 'context', 'commitment_id', 'company', 'expires', 'origin'].filter(k => item[k] !== undefined).map(k => [k, item[k]]));
         items.push({ ...safe, status: 'queued', created_at: now() });
         output = { status: 'queued', step_id: item.step_id };
       }
     } else if (cmd === 'enqueue-row') {
-      // Build a step from one decision-desk queue row (super-conductor-decisions.mjs next --json).
+      // Build a step from one decision queue row (super-conductor-decisions.mjs next --json).
       const parsed = JSON.parse(fs.readFileSync(rest[0], 'utf8'));
       const row = Array.isArray(parsed) ? parsed[0] : parsed;
       if (!row || typeof row.id !== 'string' || !row.id) throw new Error('row needs an id');
@@ -96,11 +161,24 @@ function main() {
       const rec = opts[Math.max(0, (row.options || []).findIndex(o => o.recommended))];
       const askedBy = row.asked_by || [row.source, row.ref].filter(Boolean).join(':');
       const details = opts.filter(o => o.description).map(o => `${o.label}: ${o.description}`).join('\n');
+      const derivedOrigin = {};
+      if (typeof row.relay?.session === 'string' && row.relay.session.trim()) {
+        derivedOrigin.kind = 'session';
+        derivedOrigin.sessionId = row.relay.session.trim();
+      }
+      if (typeof row.relay?.agent === 'string' && row.relay.agent.trim()) {
+        const agentRef = row.relay.agent.trim();
+        if (agentRef.startsWith('agt_')) derivedOrigin.agentUid = agentRef;
+        else derivedOrigin.agentName = agentRef;
+      }
+      derivedOrigin.cardId = row.id;
+      const origin = mergeOrigin(derivedOrigin, normalizeOrigin(row.origin), parseOriginFlags(rest.slice(1)));
       const item = {
         step_id: row.id, statement: askedBy ? `${askedBy}: ${row.question}` : row.question,
         source: `${row.source}:${row.ref}`, relay_target: `decision-row:${row.id}`,
         options: opts.map(({ id, label }) => ({ id, label })), recommend: rec?.id, company,
         ...(details ? { context: details } : {}), ...(row.expires ? { expires: row.expires } : {}),
+        ...(origin ? { origin } : {}),
       };
       validate(item);
       const prior = items.find(i => i.step_id === item.step_id);
@@ -124,6 +202,7 @@ function main() {
       Object.assign(step, { status: 'dropped', cancel_reason: reason, cancelled_at: now() });
       output = { status: 'dropped', step_id: step.step_id };
     } else if (cmd === 'sweep') {
+      const sweepOrigin = parseOriginFlags(rest);
       // An open list omits answered records; show the owned active id below.
       // A failed list before this queue owns a card (for example the decisions
       // API returning 404 before it is deployed) is an ask failure: the queued
@@ -149,6 +228,8 @@ function main() {
           queue.failures.push({ at: now(), step_id: current.step_id, operation: 'list', error: listError.message });
           output = { status: current.status, step: current };
         } else if (current.status === 'queued') {
+          const origin = mergeOrigin(sweepOrigin, normalizeOrigin(current.origin));
+          if (origin) current.origin = origin;
           validate(current); // Recheck saved links before any outbound ask.
           const argv = ['ask', '--to', 'me', '--company', current.company, '--expires', current.expires ?? '72h', '--json'];
           for (const o of current.options) argv.push('--option', `${o.id}|${o.label}`);
@@ -156,6 +237,7 @@ function main() {
           for (const link of current.context_links ?? []) argv.push('--context-link', link);
           if (current.context) argv.push('--context', current.context);
           if (current.commitment_id) argv.push('--commitment', current.commitment_id);
+          argv.push(...originArgv(origin));
           argv.push('--', current.statement);
           current.status = 'asking'; persist(file, state);
           let raw;

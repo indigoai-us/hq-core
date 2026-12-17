@@ -1,7 +1,7 @@
 ---
 name: checkpoint
 description: Save a lightweight session checkpoint.
-allowed-tools: Write, Bash, Read, Bash(bash core/scripts/checkpoint-recent-auto.sh:*), Bash(hq core checkpoint-knowledge-repos:*)
+allowed-tools: Write, Bash, Read, Bash(bash core/scripts/checkpoint-recent-auto.sh:*), Bash(hq core checkpoint-knowledge-repos:*), Bash(hq core rebuild-index:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -125,8 +125,8 @@ Save current work state as a thread to survive context loss.
 8. **Update INDEX files and recent threads**
    - Update `workspace/threads/recent.md` with last 15 threads (table format)
    - Update `INDEX.md` timestamp only (do NOT regenerate full content — it's now slim)
-   - Regenerate `workspace/threads/INDEX.md` (all threads, full table)
-   - Check files_touched for any `companies/*/knowledge/` paths — if found, regenerate that company's `knowledge/INDEX.md`
+   - Regenerate `workspace/threads/INDEX.md` (all threads, full table) with `hq core rebuild-index threads`. If it refuses to overwrite a hand-edited index, report that and leave the file as it is; do not pass `--accept` unless the user asks.
+   - Check files_touched for any `companies/*/knowledge/` paths — if found, regenerate that company's `knowledge/INDEX.md` with `hq core rebuild-index company-knowledge --company <slug>`
    - See `core/knowledge/public/hq-core/index-md-spec.md` for INDEX format
 
 8b. **Document release**

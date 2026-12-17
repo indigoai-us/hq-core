@@ -2,4 +2,4 @@ interface:
   display_name: >-
     Super Conductor
   short_description: >-
-    Coordinate open sessions and team comms on one link
+    Run a vault-native Project Super-Conductor across Claude, Codex, Grok, and Antigravity

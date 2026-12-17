@@ -60,7 +60,8 @@ Lanes are advanced mode: when `conduct.runner` is `runner` (set with
   },
   "workers_run": ["<worker-id>", ...],
   "evidence": ["repo-path:<relative to repo>", "path:<hq-relative>", "branch:<name>", "url:<https://…>", ...],
-  "notes": "<=240 chars; on non-passed status, name the blocker concisely>"
+  "notes": "<=240 chars; on non-passed status, name the blocker concisely>",
+  "question": {"question": "...", "context": "...", "options": ["..."]}
 }
 ```
 
@@ -77,6 +78,7 @@ Field semantics:
 - `files_changed`: total files touched across those commits (`git diff --stat` count).
 - `workers_run`: real HQ worker IDs in execution order — placeholder values like `worker`, `general-purpose`, `commit` are rejected by the orchestrator proof gate.
 - `notes`: 1-2 sentences; on non-`passed`, the blocker description must be specific enough for the orchestrator to decide retry/skip/halt.
+- `question`: default mode only (advanced-mode lanes ask through the lane envelope). Omit it unless only the user can unblock the story. Then, instead of `AskUserQuestion`, return `status: "blocked"` with `question`, skip step 8, and keep locks and execution state so the answer can resume the story. A phase worker raises one as `question` in its handoff JSON; send the answer back to that worker.
 
 All normal execute-task behavior still runs (task classification, worker sequence, back pressure, commits, prd.json `passes:true` on success). Only the shape of the final output message changes.
 
@@ -657,6 +659,9 @@ Construct the sub-agent prompt as a single markdown block:
 ## You are: {worker.name}
 ## Task: {task.id} - {task.title}
 
+### Working Directory (only if the brief names story worktrees)
+{every story worktree}. Make repo edits and commits only in these; write handoff files where told.
+
 ### Description
 {task.description}
 
@@ -707,7 +712,8 @@ When complete, provide JSON:
     "typecheck": "pass|fail",
     "build": "pass|fail"
   },
-  "issues": ["any blocking issues"]
+  "issues": ["any blocking issues"],
+  "question": "omit unless the user must decide; then the return contract's question object"
 }
 ```
 
@@ -727,9 +733,10 @@ the runner recorded in step 5: 6c-default for `subagent`, 6c-lanes for `runner`.
    and return the same JSON as its final message.
 2. If this worker already ran an earlier phase of this story, resume that
    subagent with `SendMessage` to its agent id instead of starting another one.
-3. Record the run in
-   `workspace/orchestrator/conduct-subagents/{session-id}/runs.json`
-   (story, worker, phase, agent id, status) so a resumed session can find it.
+3. Record the run (story, worker, phase, agent id, status) so a resumed session
+   can find it: a top-level session in
+   `workspace/orchestrator/conduct-subagents/{session-id}/runs.json`, a story
+   subagent beside the brief in `phases/{phase}-{worker.id}.run.json`.
 4. Wait for the subagent to finish and read its handoff from the handoff file.
    If the file is missing, use the JSON in its final message. Validate it
    before continuing.
@@ -918,8 +925,7 @@ Also run ALL existing story tests to verify no regressions:
 
 In default mode, read the phase handoff from the subagent's handoff file
 (`phases/{phase}-{worker.id}.handoff.json`, written in 6c-default) or, if the
-file is missing, from the subagent's final message. Update its row in
-`conduct-subagents/{session-id}/runs.json`.
+file is missing, from the subagent's final message. Update its run record.
 
 <!-- advanced-mode:start -->
 In advanced mode, read the completed lane's latest envelope from
@@ -1134,6 +1140,9 @@ Run each command in the target repo. If any fail, do NOT mark the story complete
 
 #### 7a.5 Sync to Linear (if configured)
 
+Skip 7a.5 and 7a.6 when the prompt contains "Do NOT write passes to prd.json";
+the orchestrator runs them after it accepts the story.
+
 If the story has `linearIssueId` and prd metadata has `linearCredentials`:
 
 1. **Cross-company guard**: Same validation as step 5.5.5.
@@ -1321,7 +1330,7 @@ If any phase fails after retry:
 
 #### 8.0 Release Locks and Checkout on Failure
 
-Same as step 7.0 — release all file locks for this story from both `.file-locks.json` and state.json. Also release the story checkout: read state.json, verify `current_task.checkedOutBy.pid` matches the PID acquired in step 5.0.5, and if so set `current_task.checkedOutBy = null` and write state.json back. Never orphan locks or checkouts on failure.
+Same as step 7.0 — release all file locks for this story from both `.file-locks.json` and state.json. Also release the story checkout: read state.json, verify `current_task.checkedOutBy.pid` matches the PID acquired in step 5.0.5, and if so set `current_task.checkedOutBy = null` and write state.json back. Never orphan locks or checkouts on failure. A pending `question` is not a failure.
 
 #### 8.0.5 Auto-Capture Failure as Learning
 

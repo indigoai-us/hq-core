@@ -1,0 +1,3 @@
+- Fixed `/hq-sync`: the single-company note now shows `hq sync push --company <slug> <path>`. The old example passed the company as a positional argument, which `hq sync push` reads as a path, so the push failed with no company specified.
+- Fixed `/checkpoint` step 8: it now names `hq core rebuild-index threads` for `workspace/threads/INDEX.md` and `hq core rebuild-index company-knowledge --company <slug>` for a company knowledge index, and allows `hq core rebuild-index` in its tool list. Agents were guessing command names that do not exist.
+- Added `core/scripts/tests/skill-doc-cli-examples.test.sh` (run by `core/scripts/check-skill-edit.sh`) to catch both regressions.

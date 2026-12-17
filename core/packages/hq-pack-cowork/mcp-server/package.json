@@ -16,6 +16,11 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0"
   },
+  "pnpm": {
+    "overrides": {
+      "hono": "4.13.23"
+    }
+  },
   "files": [
     "index.mjs",
     "command-runner.mjs",

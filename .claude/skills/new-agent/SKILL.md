@@ -18,8 +18,8 @@ Ask where the agent should run before anything paid happens. Reference:
 | The user wants | Route |
 |---|---|
 | A bot on their own computer, using their own Claude/Codex/Grok login | Local bot: `hq bot create <name>` (personal, acts as them) or `hq bot create <name> --kind company --company <slug>`. No hosted box. Stop here; this skill's layers do not apply |
-| An agent they already run elsewhere (OpenClaw, grokbot, Muse, any MCP-capable agent) | External bot: console Bots page → Add bot → External bot → Create and get code, then on its host `hq agent enroll <code>`, `hq agent kit install`, register `hq agent mcp`, `hq agent probe`. See `core/knowledge/public/hq-core/external-agents-mcp.md`. On legacy Starter an external bot counts toward the 5-member cap. No per-agent charge |
-| Their own Claude/ChatGPT/Codex/Grok chat app reading HQ | Console Integrations → Connect an agent. Not an agent identity |
+| An agent they already run elsewhere (OpenClaw, grokbot, Muse, any MCP-capable agent) | External bot: `hq agents create-external <name> --company <slug>` prints a one-time code (the web console is deprecated; do not send people there), then on its host `hq agent enroll <code>`, `hq agent kit install`, register `hq agent mcp`, `hq agent probe`. See `core/knowledge/public/hq-core/external-agents-mcp.md`. On legacy Starter an external bot counts toward the 5-member cap. No per-agent charge |
+| Their own Claude/ChatGPT/Codex/Grok chat app reading HQ | Console Integrations → Connect an agent. This is still console-only today; tell the user so and offer to build it in the desktop app. Not an agent identity |
 | An always-on company agent hosted by HQ | This skill (create mode) |
 | An existing agent that is blocked on access | This skill (repair mode) |
 
@@ -84,13 +84,16 @@ produces the exact bootstrap block and verifies via probe instead.
   needs, grant only the gaps.
 - If not → **create mode**: provision the paid agent box through the billing
   gate — `hq agents provision {name} --company {co} [--model <model>] [--size small|medium|large|xlarge]` (legacy `basic|power|dev` is still accepted).
-  Every new managed agent is an agents-v2 box with a Codex, Grok, or Claude
-  brain (pick the model from `hq agents models`). Omit `--provider`: with
-  `--model` the CLI sends `agents-v2`, and with neither the server defaults
-  to `agents-v2`. The CLI still accepts `--provider codex|grok|claude` for
-  script compatibility, but the server rejects them for new agents with
-  `LEGACY_MANAGED_PROVIDER_RETIRED`. Claude brains need the account enabled
-  for Claude. See §Agents v2 branch for the setup steps and the human gates.
+  Every new managed agent is an agents-v2 box with a Codex or Grok brain
+  (pick the model from `hq agents models`, or omit `--model` for the
+  default). Claude is not a cloud bot brain: never pick a Claude model, and
+  never ask the person to activate, enable, or sign in to Claude for a cloud
+  bot. Someone who wants a bot on their own Claude login gets a local bot
+  (`hq bot create`) instead. Omit `--provider`: with `--model` the CLI sends
+  `agents-v2`, and with neither the server defaults to `agents-v2`. The CLI
+  still accepts `--provider codex|grok` for script compatibility, but the
+  server rejects them for new agents with `LEGACY_MANAGED_PROVIDER_RETIRED`.
+  See §Agents v2 branch for the setup steps and the human gates.
   The command prints the quote and requires `--yes`; approve it with the
   operator first. Exit status 3 means payment is required: pass on the
   checkout URL it printed (see the billing gate above). (If an agent email
@@ -254,7 +257,7 @@ Done when: agent confirms probe checklist in {channel}.
 Every new managed agent runs the pinned **v2 runtime** — a full HQ citizen with
 hook enforcement, policy injection, HQ memory, the HQ DM adapter, and Slack. It
 is available to every cloud-backed company; there is no allowlist. The brain is
-chosen by `--model` (a Codex, Grok, or Claude model).
+chosen by `--model` (a Codex or Grok model; Claude is not a cloud bot brain).
 
 1. **Provision** (billing-gated, as in §1 create mode):
    ```bash
@@ -266,28 +269,54 @@ chosen by `--model` (a Codex, Grok, or Claude model).
 2. **Watch setup** with `hq agents status {name} --company {co} --json`. The
    plain output is raw JSON on single lines, so read `setupState.steps`. Steps
    run in order: identity → membership → vault → runtime → codex-auth → sync →
-   channels → audit → runtime-install. Two of them wait on a human:
-   - **codex-auth — brain sign-in.** The box asks for a device sign-in. The URL
-     and code are in `.pairing` (and in the step's `lastError`). Hand them to
-     the person who owns the brain account; nobody else can complete it.
-   - **channels — Slack.** Two console paths exist; a per-company rollout
-     flag decides which one the Add bot wizard shows.
-     - *Customer-created app (guided):* the console page
-       `/companies/{co}/agents/{agentUid}/slack-setup` opens Slack's
-       create-app screen with the full-scope manifest pre-filled (Socket
-       Mode on, token rotation off), or shows the manifest to copy. The
-       customer creates the app, installs it to the workspace (a Slack admin
-       may need to approve), generates an app-level token with
-       `connections:write`, copies the `xoxb-` Bot User OAuth Token, and
-       pastes both tokens on that page. HQ validates the scopes and Socket
-       Mode before storing anything; a rotating token (`xoxe.xoxb-`) is
-       rejected until rotation is turned off.
-     - *Factory app (older path):* `FACTORY_ROOT_MISSING` means an owner or
-       admin must connect the company's Slack workspace once from the console
-       Bots page. After that, `hq agents status` shows a `slack-install`
-       action (someone in the workspace clicks Install) and possibly a
-       `slack-app-token` action (generate a `connections:write` app-level
-       token at the app's Basic Information page and paste it on the console).
+   channels → audit → runtime-install. Two of them wait on a human.
+
+   **Every open human gate comes with two links.** `hq agents provision` and
+   `hq agents status` (plain: "Finish on the web:" and "Or in the HQ desktop
+   app:" lines; `--json`: `pendingActions[].links.console` and
+   `.links.desktop`) print them for each gate. Hand the person both, as
+   clickable links, and let them pick:
+   - the **console page** (`https://hq.computer/resolve/agents/<agt_uid>`,
+     `/slack-token` for the Slack app-level token, `/slack` for the install
+     approval): a signed-in, single-purpose page where they paste the token,
+     then watch setup finish;
+   - the **desktop link** (`hq-desktop://bot/<agt_uid>/channels/slack` for
+     Slack, `/brain` for model sign-in): opens the HQ desktop app straight on
+     that bot's Channels pane (with Connect Slack ready to press) or Brain
+     pane, no hunting for the bot. Nothing is created until they press.
+   Only a company owner or admin can act on either surface; the CLI says so
+   under the links. If the person who asked for the bot is not an owner or
+   admin, send the links to one who is. Tokens are entered only on those
+   surfaces, never in chat or on a command line. Do not hand-build the links
+   from memory; copy them from the command output.
+
+   - **codex-auth — brain sign-in.** The box asks for a device sign-in. Hand
+     the person who owns the brain account the sign-in URL and the code from
+     the CLI output (the "Open" and "Code:" lines; also `.pairing` and the
+     step's `lastError`); nobody else can complete it. During first setup the
+     console page may send them to the setup screen rather than show the code,
+     so always pass the code itself along with the two links.
+   - **channels — Slack.** Give the person the two links from the
+     `slack-app-token` or `slack-install` action.
+     - *App-level token (`slack-app-token` action):* generate a
+       `connections:write` app-level token at the app's Basic Information
+       page (the action's "Get token" link), then paste it on the console
+       page or in the desktop Connect Slack dialog the desktop link opens. HQ
+       verifies the token and resumes setup.
+     - *Factory app:* `FACTORY_ROOT_MISSING` means an owner or admin must
+       connect the company's Slack workspace once. That step is still
+       console-only today: the desktop app's Connect Slack dialog links the
+       admin out to the console's Integrations page. Tell the user so, and
+       offer to build it in the desktop app. After that,
+       `hq agents status` shows a `slack-install` action (someone in the
+       workspace clicks Install) and possibly a `slack-app-token` action.
+     - *Customer-created app (guided):* Slack's create-app screen with the
+       full-scope manifest (Socket Mode on, token rotation off), then both
+       the app-level token and the `xoxb-` Bot User OAuth Token. HQ validates
+       the scopes and Socket Mode before storing anything; a rotating token
+       (`xoxe.xoxb-`) is rejected until rotation is turned off. The guided
+       manifest page is still console-only today, and the desktop app links
+       out to it. Tell the user so, and offer to build it in the desktop app.
      Never paste a token into chat. To reuse an existing Slack app from the
      CLI, pass `--slack-tokens-stdin` (bot token line, then app token line;
      agents-v2 needs both).

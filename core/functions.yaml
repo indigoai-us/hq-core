@@ -1579,7 +1579,7 @@ functions:
   - {"id": "core/scripts/super-conductor-heartbeat.sh", "kind": "script", "owner": "core/scripts/super-conductor-heartbeat.sh", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/super-conductor-merge-gate.mjs", "kind": "script", "owner": "core/scripts/super-conductor-merge-gate.mjs", "runtimes": ["all"], "hot_path": "hook-helper", "state": "live"}
   - {"id": "core/scripts/super-conductor-message-watch.mjs", "kind": "script", "owner": "core/scripts/super-conductor-message-watch.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
-  - {"id": "core/scripts/super-conductor-open-asks.mjs", "kind": "script", "owner": "core/scripts/super-conductor-open-asks.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
+  - {"id": "core/scripts/super-conductor-open-asks.mjs", "kind": "script", "owner": "core/scripts/super-conductor-open-asks.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "removed", "replaced_by": "hq conductor / /v1/decisions (Project Super-Conductor v2, US-016).", "released_sha256": ["66e44024d4381148f1b2f8e3952dabacac3b1d985669476ecdc6cf0cc746998c"], "allowed_refs": ["core/docs/hq/CHANGELOG.md", "core/docs/hq/MIGRATION.md"]}
   - {"id": "core/scripts/super-conductor-prefs.mjs", "kind": "script", "owner": "core/scripts/super-conductor-prefs.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/super-conductor-requests.mjs", "kind": "script", "owner": "core/scripts/super-conductor-requests.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "core/scripts/super-conductor-state.mjs", "kind": "script", "owner": "core/scripts/super-conductor-state.mjs", "runtimes": ["all"], "hot_path": "cold", "state": "live"}

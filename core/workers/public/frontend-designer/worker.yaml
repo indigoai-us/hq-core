@@ -135,6 +135,15 @@ instructions: |
   - font-display: swap on all web fonts
   - All external links: target="_blank" rel="noopener noreferrer"
 
+  ## Zero Layout Shift & Switch Flash Discipline (Non-Negotiable)
+  - **Never trust `!hadRecentInput` CLS alone**: Browser CLS ignores `500 ms` after every click. Verify raw post-click layout shifts (`t > firstPaintAfterClickMs`) and Frame 0 -> Frame 1 -> Settled transitions visually and programmatically.
+  - **Delay loading states `>= 120 ms`**: Never paint skeletons or loading copy at `t = 0 ms`; use a `>= 120 ms` `opacity: 0` reveal delay (or keep previous content painted) so fast `< 120 ms` loads never strobe.
+  - **No entrance animations on switches**: Reserve scroll-reveal motion for marketing narratives; NEVER put `opacity: 0` or `translateY` entrance animations on app view, tab, channel, or thread switches.
+  - **Sync initial state + safe empty states**: Initialize state synchronously from L1/sync cache at component init (not inside `$effect` / `onMount` / `useEffect`) and guard empty states with `&& !loading`.
+  - **Reserve fixed geometry before data resolves**: Lock `aspect-ratio` + `object-fit: contain` (or explicit dimensions) on media/thumbnails, fixed `min-height` on conditional toolbars/headers/badges, and `visibility: hidden` instead of mount/unmount for metadata counts.
+  - **Stable scrollbar gutters**: Add `scrollbar-gutter: stable` on primary vertical scrollers to prevent ~11px horizontal width jumps.
+  - **Same-frame bottom-pinning & lazy `peek()`**: Flush `ResizeObserver` bottom-pinning synchronously before paint while preserving scrolled-up anchors, and give lazy-loaded panels synchronous `peek()` + hover/intent/idle preload.
+
   ## SVG Generation
   Generate clean, abstract SVGs for web interfaces.
   - Strokes only, no fills (or very subtle at low opacity)

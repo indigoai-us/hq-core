@@ -289,4 +289,56 @@ SHORT_DESCRIPTION_LINE="$(awk '/short_description: >-/{getline; sub(/^    /, "")
 [ "${#SHORT_DESCRIPTION_LINE}" -le 140 ] || fail "generated short description should be bounded to 140 chars"
 pass "convert-codex emits valid bounded openai metadata"
 
+echo "[11] super-conductor enforces 4-runtime contract and rejects Claude-Desktop-only refusal or mcp__ccd_* allowed-tools"
+BAD_SC_ROOT="$SUITE_DIR/bad-super-conductor"
+write_hq_root "$BAD_SC_ROOT"
+mkdir -p "$BAD_SC_ROOT/.claude/skills/super-conductor"
+cat > "$BAD_SC_ROOT/.claude/skills/super-conductor/SKILL.md" <<'EOF'
+---
+name: super-conductor
+description: "Stale Claude-Desktop-only super-conductor fixture."
+allowed-tools: Read, mcp__ccd_session_mgmt__list_sessions
+compatibility: "Claude Desktop only."
+metadata:
+  hq_runtimes: "claude-desktop"
+  hq_requires: "mcp__ccd_session_mgmt,hq-cli"
+---
+
+# /super-conductor
+
+## Runtime guard (Claude Desktop only)
+Stop immediately outside Claude Desktop.
+EOF
+if run_validator --root "$BAD_SC_ROOT" >"$SUITE_DIR/bad-sc.out" 2>"$SUITE_DIR/bad-sc.err"; then
+  fail "stale Claude-Desktop-only super-conductor should fail validation"
+fi
+assert_contains "$SUITE_DIR/bad-sc.err" "super-conductor-runtime-guard"
+assert_contains "$SUITE_DIR/bad-sc.err" "expected claude,codex,grok,antigravity"
+
+BAD_SC_MCP_ROOT="$SUITE_DIR/bad-super-conductor-mcp"
+write_hq_root "$BAD_SC_MCP_ROOT"
+mkdir -p "$BAD_SC_MCP_ROOT/.claude/skills/super-conductor"
+cat > "$BAD_SC_MCP_ROOT/.claude/skills/super-conductor/SKILL.md" <<'EOF'
+---
+name: super-conductor
+description: "Super-conductor with mcp__ccd_* in allowed-tools."
+allowed-tools: Bash(hq conductor:*), Read, mcp__ccd_session_mgmt__list_sessions
+compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Google Antigravity."
+metadata:
+  hq_runtimes: "claude,codex,grok,antigravity"
+  hq_requires: "hq-cli"
+---
+
+# /super-conductor
+Claude Codex Grok Antigravity
+hq conductor state
+hq conductor drain
+hq conductor promote
+EOF
+if run_validator --root "$BAD_SC_MCP_ROOT" >"$SUITE_DIR/bad-sc-mcp.out" 2>"$SUITE_DIR/bad-sc-mcp.err"; then
+  fail "super-conductor with mcp__ccd_* in allowed-tools should fail validation"
+fi
+assert_contains "$SUITE_DIR/bad-sc-mcp.err" "must not list mcp__ccd_* tools"
+pass "super-conductor 4-runtime guard enforces all 4 runtimes and rejects mcp__ccd_* leaks"
+
 echo "PASS: agent-runtime-skill-metadata"

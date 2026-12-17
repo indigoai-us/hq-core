@@ -110,6 +110,7 @@ Optional fields:
 | `rehydration` | string \| null | Prefill block; null when unavailable |
 | `rehydrationTurnCount` | integer ≥ 0 | Turn count for the prefill |
 | `project` | string | Pattern `^[a-z0-9-]{1,64}$` |
+| `task` | string | Pattern `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; propagated as `HQ_SPAWN_TASK` |
 
 `additionalProperties` is **false** on the request schema: undeclared fields
 are rejected rather than silently ignored.

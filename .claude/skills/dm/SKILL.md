@@ -124,9 +124,8 @@ rules as send). The read path only accepts email / personUid / agentUid.
    messages instead, skip to the Read commands above.
 
 2. **Resolve recipients with one `hq who` call — never search.** Do not read
-   manifests, people folders, policies or qmd to guess an email or a channel
-   slug. One command resolves every name and team in the request (hq-cli with
-   `hq who`):
+   manifests, policies, or qmd to guess an email or a channel slug. One command
+   resolves every name and team in the request (hq-cli with `hq who`):
 
    ```bash
    hq who "Jacob and the GTM team"          # session company
@@ -154,6 +153,14 @@ rules as send). The read path only accepts email / personUid / agentUid.
    with the candidate list when a name is ambiguous; add `--dry-run` to see
    where a message would go without sending it. A team that a session should
    be able to name goes in the company's `dm-directory.yaml`, not in a policy.
+
+   **People registry.** Resolve with `hq who`. When it refuses, show the
+   candidates from the `hq who` output and ask the user. Never pick. When
+   `companies/<co>/people/registry.yaml` is present, read it for names,
+   nicknames, and handles. Do not send to an address you found only in that
+   file. Never guess a recipient from ontology person entities. Never DM a uid
+   listed in `otherAccounts`. The registry is generated. Do not hand-edit it.
+   Spec: `core/knowledge/public/hq-core/people-registry.md`.
 
    After this step you hold confirmed recipients: one for a 1:1 DM, a group
    list, or a channel.

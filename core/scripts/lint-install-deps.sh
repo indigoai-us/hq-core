@@ -40,6 +40,7 @@ surface_files=(
   "core/scripts/setup.sh"
   "core/core.yaml"
   ".claude/skills/setup/SKILL.md"
+  ".claude/skills/setup/reference.md"
   ".claude/skills/onboard/SKILL.md"
 )
 

@@ -1,5 +1,5 @@
 // super-conductor-scope.mjs — the company boundary for /super-conductor's
-// message watcher, open-asks checker and HQ channel sweep.
+// message watcher and HQ channel sweep.
 //
 // A conductor runs inside one session's locked company set
 // (`hq-session.sh get company_slugs`, `personal` when no company is bound). It

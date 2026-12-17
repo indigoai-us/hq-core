@@ -160,6 +160,12 @@
       "on": "[PreToolUse, UserPromptSubmit, AssistantIntent]"
     },
     {
+      "path": "core/policies/hq-capture-ui-work-to-canvas.md",
+      "trigger_sha256": "43c591dbf6f40fbae77ae5babf2d852ca3ed8065f17274581db648d9749dc10f",
+      "when": "(screenshot || playwright || simulator || preview || visual || polish || ship || merge) && (ui || frontend || screen || page || component || css || tsx || svelte || swiftui || animation)",
+      "on": "[PostToolUse, UserPromptSubmit, AssistantIntent]"
+    },
+    {
       "path": "core/policies/hq-check-dirty-tree-before-repo-edit.md",
       "trigger_sha256": "b946fcb3db0fedafb52977d35538024c795da9761b4398459ffa17afa9198800",
       "when": "repo",
