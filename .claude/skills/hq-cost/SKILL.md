@@ -1,6 +1,6 @@
 ---
 name: hq-cost
-description: Show HQ usage, projected bill and allowance left; preview fixes to cut it.
+description: Show HQ cloud cost (Prepaid Rollover Credits balance, burn and runway, or a legacy bill); preview fixes to cut it.
 allowed-tools: Bash(hq:*), Bash(jq:*), Bash(du:*), Bash(test:*), Read, Grep, Edit
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -8,17 +8,87 @@ metadata:
   hq_requires: "hq-cli"
 ---
 
-# /hq-cost — stay under the monthly allowance
+# /hq-cost — see what HQ cloud costs and cut it
 
-Shows what HQ cloud use costs this month, names the biggest drivers in plain
-words, and walks the user through one fix at a time. Every fix is previewed
-first and runs only after the user says yes. HQ core, the CLI, DMs and deploys
-keep working whatever the user picks.
+Shows what HQ cloud use costs, names the biggest drivers in plain words, and
+walks the user through one fix at a time. Every fix is previewed first and
+runs only after the user says yes. HQ core, the CLI, DMs and deploys keep
+working whatever the user picks.
 
 **Args:** `$ARGUMENTS` — optional `--company <slug>` or `--personal`. Pass
 them through as the scope flag in the commands below (`<scope>`).
 
-## Rates come from the live card, never from this file
+## Step 0 — Check the CLI is new enough
+
+HQ bills cloud use with **Prepaid Rollover Credits**. Only hq-cli 5.345.364
+or later reads the credits account; an older CLI reads a retired usage
+statement and prices it with retired meter rates (a per-sync fee, per-GB
+storage, per-secret and per-vault fees, a monthly allowance). Those numbers
+are wrong for a credits account and can be several times too high. The cost
+drivers and fixes this skill shows (`drivers[]`, `fixes[]`, including cloud
+machines) arrived later, in hq-cli 5.345.382, so that is the floor.
+
+```bash
+hq --version
+```
+
+If the version is below 5.345.382, do not run Step 1 and do not show any
+dollar figure. Tell the user the CLI is out of date, ask them to update it
+(`hq daemon service self-update`, or update the HQ app, which brings the CLI
+with it), and start again once `hq --version` shows 5.345.382 or later.
+
+## Two kinds of report
+
+Step 1 returns one of two JSON shapes. Check `kind` first:
+
+- `kind` is `"prepaid"`: the account is on Prepaid Rollover Credits. Follow
+  **Prepaid credits** below and skip the legacy sections (the price card,
+  Step 2 and the legacy fixes). This is every new account and most existing
+  ones.
+- No `kind` field: a legacy account still on an older monthly plan. Use the
+  legacy sections.
+
+Never mix the two. Never price a prepaid account with the legacy card's
+meters (`card.meters[]`, `card.includedUsd`, `card.trial`) or with any rate
+in this file, and never add a legacy "projected bill" to a credits account.
+
+## Prepaid credits
+
+1,000 credits are $1. Everything below comes from the report; compute
+nothing from rates.
+
+- Balance: `summary.balance.netBalanceCredits` (negative means the account
+  has gone past zero). `summary.cloudState` is `active` or
+  `paused_zero_credits`; when paused, `summary.pauseReason` says why and
+  `summary.banner.message` has the plain wording to show.
+- Pace and runway: `summary.avgDailyBurnCredits` per day and
+  `summary.estimatedDaysRemaining` days left (`null` means no burn yet, so no
+  runway estimate). When `summary.burnPaceSource` is `today_hourly`, say the
+  pace is from today's hours so far.
+- When `summary.enterpriseExempt` is true, say the company is on an
+  Enterprise plan and is not charged for cloud use, and stop unless the user
+  asks for detail.
+- Drivers: `drivers[]`, biggest first, each with `category`, `credits`,
+  `sharePct` and a plain `summary`. Cloud machines (Cloud Bots and Outposts,
+  billed hourly while running) are the `cloud_bots` driver; always show it
+  when it is present, since it is usually the biggest.
+- Fixes: `fixes[]`, each with `title`, `detail`, and a `command` or `url`.
+  Show them under their driver (`driverId`). Treat a `command` like a legacy
+  fix: explain what it changes, ask one yes/no question, and run it only on a
+  clear yes. A `url` is for the user to open (for example billing, auto-reload
+  or stopping a machine in the app).
+- Who sees what: `summary.viewerRole` is `owner`, `admin` or `member`. Only
+  owners and admins buy packs or change billing (`summary.canManageBilling`);
+  a member gets the numbers and is told to ask an owner for billing changes.
+- Buying credits: packs and auto-reload are set up in the app
+  (`summary.deepLinks.billingUrl`). This skill never buys a pack or turns on
+  auto-reload.
+
+After any change, re-run `hq billing usage --json --fresh <scope>` and show
+the new daily pace next to the old one. A stopped machine shows up as a lower
+hourly pace within the hour.
+
+## Legacy accounts: rates come from the live card, never from this file
 
 This skill quotes no prices. Every rate, the monthly allowance, the trial and
 what is free come from the HQ pricing endpoint (`GET /v1/pricing`), read
@@ -98,7 +168,8 @@ hq billing usage --json <scope>
   the user wants it faster, re-run with `--no-storage-scan` (no old-versions
   split).
 
-The JSON is a `UsageReport`:
+When the JSON has `kind: "prepaid"`, go to **Prepaid credits** above. Otherwise
+it is a legacy `UsageReport`:
 
 - `scope`: `kind` (`company` or `person`), `companySlug`, `role`.
 - `bill`: `meters[]` (per meter: `key`, `displayName`, `unit`, `unitUsd`,
@@ -240,7 +311,12 @@ Then offer the next driver, or stop.
 
 ## Notes
 
-- `hq billing usage` (hq-cli 5.345.144 or later) reads rates from
+- hq-cli 5.345.364 and later read `GET /v1/billing/prepaid/summary` first and
+  return `kind: "prepaid"` for every credits account, so a credits account
+  never reaches the legacy readings below. 5.345.382 and later also return
+  `drivers[]` and `fixes[]`. Older CLIs miss one or both, which is why Step 0
+  stops them.
+- Legacy accounts: `hq billing usage` (hq-cli 5.345.144 or later) reads rates from
   `GET /v1/pricing`, storage and secrets from `GET /v1/billing/usage-limits`,
   and the live cloud version listing. Call-count meters (syncs, gateway calls,
   HQ MCP calls, agent runs) come from the daily usage rollup
