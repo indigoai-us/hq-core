@@ -1,8 +1,8 @@
 ---
 name: orchestrate
 description: "Take an idea to a finished deliverable: brainstorm, PRD, then execute every story. --gated pauses at decisions; --plan-only stops at the PRD."
-allowed-tools: Read, Write, Grep, Glob, Bash, Bash(node:*), Bash(bash:*), Bash(nohup:*), Bash(ls:*), Bash(cat:*), Bash(jq:*), Bash(tail:*), Bash(mkdir:*), Bash(file:*), Bash(bash core/scripts/workflow-gate.sh:*), Bash(node core/scripts/workflow-runner.mjs:*), AskUserQuestion, Task
-argument-hint: "[company] <idea description> [--board <id>] [--engine codex|grok|claude] [--gated] [--plan-only]"
+allowed-tools: Read, Write, Grep, Glob, Bash, Bash(node:*), Bash(bash:*), Bash(nohup:*), Bash(ls:*), Bash(cat:*), Bash(jq:*), Bash(tail:*), Bash(mkdir:*), Bash(file:*), Bash(hq project gate:*), Bash(hq project workflow:*), AskUserQuestion, Task
+argument-hint: "[company] <idea description> [--board <id>] [--engine claude|codex|grok] [--gated] [--plan-only]"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -10,9 +10,9 @@ metadata:
 
 # Orchestrate — Idea → Finished Deliverable, One Command
 
-Runs the whole arc through the core workflow runner
-(`core/scripts/workflow-runner.mjs` — Codex by default, Grok via
-`--engine grok`, Claude via `--engine claude`), launched detached in the
+Runs the whole arc through the native workflow runner
+(`hq project workflow` — Claude by default, Codex via `--engine codex`,
+Grok via `--engine grok`), launched detached in the
 background:
 
 **Capture → Brainstorm → Decide → PRD → Resolve → Execute.**
@@ -42,8 +42,8 @@ fresh session.
   `{co}`, announce ("Anchored on **{co}**"). Otherwise resolve from cwd, else
   ask (one AskUserQuestion).
 - `--board <id>` → expanding an existing board idea.
-- `--engine codex|grok|claude` → which agent CLI runs the stages (default
-  codex). `claude` runs each stage as a headless `claude -p` subagent — same
+- `--engine claude|codex|grok` → which agent CLI runs the stages (default
+  claude). `claude` runs each stage as a headless `claude -p` subagent — same
   HQ hooks, tiers map to `opus` (plan) / `sonnet` (exec).
 - `--gated` → pause at human gates. `--plan-only` → stop at the PRD.
 - Remaining text = the idea description. If empty, ask for it (fold into the
@@ -66,10 +66,9 @@ This is the last question before the finished deliverable in continuous mode.
 Run these cheap checks; on any failure use the Fallback (Step 7):
 
 ```bash
-command -v node
-command -v {codex|grok|claude} # the chosen engine's CLI
-test -f core/scripts/workflow-runner.mjs
-test -f core/scripts/workflow-gate.sh
+command -v hq
+command -v {claude|codex|grok} # the chosen engine's CLI
+hq project --help >/dev/null
 ```
 
 If the idea names a specific execution surface (an image tool, an external
@@ -88,7 +87,7 @@ than restarted (see Step 6).
 
 ```bash
 RUN_DIR=workspace/tmp/workflow-runner/orchestrate-{co}-{ts}
-nohup node core/scripts/workflow-runner.mjs {skill_dir}/scripts/orchestrate-pipeline.mjs \
+nohup hq project workflow {skill_dir}/scripts/orchestrate-pipeline.mjs \
   --args '{"company":"{co}","description":"{description}","engine":"{engine}","direction":"{direction}","constraints":"{constraints}","boardId":"{board id or omit}","gated":{true|omit},"planOnly":{true|omit}}' \
   --run-dir "$RUN_DIR" > "$RUN_DIR.out" 2>&1 < /dev/null &
 disown
@@ -104,7 +103,7 @@ run only and ends on its own when the run finishes. Repeat until it reports
 done:
 
 ```bash
-bash core/scripts/workflow-gate.sh watch-run "$RUN_DIR" --timeout 900
+hq project gate watch-run "$RUN_DIR" --timeout 900
 ```
 
 - **exit 3** — the run finished. Go to Step 6.
@@ -118,7 +117,7 @@ bash core/scripts/workflow-gate.sh watch-run "$RUN_DIR" --timeout 900
   defer/park option if present. Then answer:
 
   ```bash
-  bash core/scripts/workflow-gate.sh answer {id} "{choice}" [--notes "..."]
+  hq project gate answer {id} "{choice}" [--notes "..."]
   ```
 
   If the user's answer is not one of the offered options, record it faithfully
@@ -225,14 +224,14 @@ Announce which mode is in use in one line at launch time.
   acceptance criteria, no skipped gates on quality commands.
 - **Gated mode: gates are the only mid-run questions**, relayed one at a time
   via AskUserQuestion; answer files are written only via
-  `core/scripts/workflow-gate.sh`.
+  `hq project gate`.
 - **Company isolation** — all stage agents read/write only the anchored
   company's scope.
 - **Verify independently** — artifacts on disk (content-sniffed), PRD state,
   board state. For visual deliverables, look at the result before calling it
   done.
 - **One pipeline per session.** If gates from an unrelated run are pending at
-  launch (`workflow-gate.sh list`), surface them first.
+  launch (`hq project gate list`), surface them first.
 
 ## See also
 
@@ -240,4 +239,4 @@ Announce which mode is in use in one line at launch time.
 - `/prd`, `/deep-plan` — PRD generation
 - `/run-project` — story execution for `--plan-only` PRDs (fresh session)
 - `core/knowledge/public/hq-core/workflow-gates-spec.md` — the gate protocol
-- `core/scripts/workflow-runner.mjs` — the multi-engine workflow runner
+- `hq project workflow` — the multi-engine workflow runner

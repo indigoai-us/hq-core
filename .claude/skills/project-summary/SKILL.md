@@ -102,31 +102,20 @@ stories so that any `dependsOn` target in the same phase comes first; otherwise 
 
 ## Step 3: Resolve the design standard
 
-The shipped theme `.claude/skills/project-summary/templates/default.css` is the visual
-system for every summary: dark ground, one accent, mono labels, and the component set in
-`templates/components.md`. Always inline it into `<style>`.
-
-Then look for a company design pack:
+First check for a company design pack or governing company deploy policy BEFORE touching `default.css`:
 
 ```bash
-ls companies/{co}/knowledge/design-styles/packs/*/pack.yaml 2>/dev/null
+ls companies/{co}/knowledge/design-styles/*/pack.yaml companies/{co}/knowledge/design-styles/packs/*/pack.yaml 2>/dev/null
 ```
 
-- **Pack found**: a pack counts only if its directory is not under `_archive/`, its
-  `pack.yaml` is `type: brand` (or declares web/HTML as a medium), and it ships a
-  `design-tokens.css`. Video, explainer, and asset packs are not web packs; ignore them. For
-  a qualifying pack, read its `design-tokens.css`
-  and inline its `:root` block **after** `default.css` so the pack's values override the
-  theme's tokens (colors, fonts, radii). Keep the component markup. If the pack defines a
-  wordmark or eyebrow, put it in the hero kicker. Never hardcode hex in `index.html`.
-- **No pack**: `default.css` alone.
-- A company policy that mandates a specific deploy scaffold for all artifacts wins on tokens
-  and type: inline its tokens the same
-  way and honor its named components where they overlap. The broadcast structure, the
-  storyboard strip, the disclosure rules, and the one-chart rule still apply.
-- A company policy that mandates a **light editorial** page style for general deploys does not
-  change the structure of a summary page; apply its tokens if a pack exists, otherwise use
-  the theme. Say so in one line when you report the link.
+- **Component-library pack found** (not under `_archive/`, ships `DESIGN-PACK.md` and/or `components_dir` + an index such as `llms-small.txt` or `catalog.json`):
+  1. Read `pack.yaml` and `DESIGN-PACK.md` in full.
+  2. Look up matching primitives in the pack's component index (`llms-small.txt` / `catalog.json`) before writing any UI — copy verbatim components from `components_dir` instead of hand-rolling cards, pills, tables, timelines, or charts.
+  3. Build the summary in the pack's stack (e.g. React + Tailwind + `tokens.css` with semantic Light/Dark tokens, `tsc --noEmit && vite build`), and pass the built `dist/` folder to `hq core deploy-summary`.
+  4. **NEVER** fall back to `.claude/skills/project-summary/templates/default.css` or hand-rolled single-file dark-grid HTML when a company component-library pack or hard deploy policy exists.
+- **Token-only web pack found** (not under `_archive/`, `type: brand` or web/HTML medium, ships `design-tokens.css` without a component-library build): inline `.claude/skills/project-summary/templates/default.css`, then inline its `design-tokens.css` `:root` block **after** `default.css` so the pack's values override the theme's tokens. Video, explainer, and asset packs are not web packs; ignore them.
+- **No company pack and no company deploy policy**: fall back to `.claude/skills/project-summary/templates/default.css` (dark ground, one accent, mono labels, and the component set in `templates/components.md`). Never hardcode hex in `index.html`.
+- A company policy that mandates a specific deploy scaffold for all artifacts ALWAYS wins over `default.css`.
 
 ## Step 4: Decide the visuals
 
@@ -179,16 +168,12 @@ Illustrative wireframes generated from the PRD, drawn as inline SVG with `.mock`
 **concept mockup, not final UI** with `.concept-note`. Two at most on the page; more go behind
 `details`. Do not imply these are real screenshots.
 
-## Step 5: Render index.html
+## Step 5: Render the summary
 
-Start from the scaffold: `templates/plan-scaffold.html` or `templates/deck-scaffold.html`.
-Inline the CSS per Step 3, fill every `{{placeholder}}` from the fact ledger, delete any block
-the source cannot fill. Write a single self-contained file (inline CSS + inline SVG, **no
-external fetches** beyond a brand web-font `<link>` if the pack uses one) to:
-
-```
-workspace/project-summary/{slug}/index.html
-```
+- **When Step 3 resolved a component-library pack** (such as a React + Tailwind + `tokens.css` pack with `DESIGN-PACK.md` and `llms-small.txt`/`catalog.json`):
+  Build the app in `workspace/project-summary/{slug}/` using verbatim primitives looked up from the pack's component index (`llms-small.txt` / `catalog.json`), verify `tsc --noEmit && vite build` (0 errors), and deploy `workspace/project-summary/{slug}/dist` in Step 6. Do NOT use `templates/plan-scaffold.html`, `templates/deck-scaffold.html`, or `templates/default.css`.
+- **Otherwise (no component-library pack):**
+  Start from `templates/plan-scaffold.html` or `templates/deck-scaffold.html`, inline the CSS per Step 3, fill every `{{placeholder}}` from the fact ledger, delete any block the source cannot fill, and write a single self-contained file to `workspace/project-summary/{slug}/index.html`.
 
 Build slug: `{co}-{name}` for company projects, `personal-{name}` for personal ones; in **deck
 mode** append `-brainstorm` (e.g. `personal-publish-kit-direct-brainstorm`) so plan and deck

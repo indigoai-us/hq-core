@@ -114,7 +114,7 @@ conduct:
   # The runner is read by hq runners session-start and by the five
   # skills that dispatch work: conduct, super-conductor, overnight,
   # run-project and execute-task. They resolve it with
-  # core/scripts/conduct-runner-resolve.sh: --runner flag, then the session
+  # hq core conduct-runner-resolve: --runner flag, then the session
   # pin conduct_runner, then personal/settings/orchestrator.yaml, then this
   # file, then subagent.
   # Per-session override: /conduct --runner subagent|runner.

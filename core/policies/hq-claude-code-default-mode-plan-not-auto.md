@@ -5,15 +5,15 @@ when: settings.json || settings.local.json
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 public: true
-version: 4
+version: 5
 created: 2026-05-28
-updated: 2026-09-18
+updated: 2026-12-18
 source: user-correction
 ---
 
 ## Rule
 
-ALWAYS: HQ-shipped `.claude/settings.json` MUST set, exactly:
+HQ-shipped `.claude/settings.json` MUST set `permissions.defaultMode: "auto"` and `useAutoModeDuringPlan: false`, exactly:
 
 ```json
 {
@@ -31,7 +31,11 @@ NEVER: change `permissions.defaultMode` in the shipped `.claude/settings.json` a
 
 NEVER: have `hq rescue`, `/update-hq`, `setup.sh`, or any healer script (`hq core restore-hook-settings`) rewrite `permissions.defaultMode`. Healers restore hook wiring; they do not touch the permission mode.
 
-## Operator override
+Operators change their own mode with the Claude Code mode picker or `~/.claude/settings.json`. Do NOT edit the shipped `.claude/settings.json` to change a mode, and do not tell operators to set `auto` in `.claude/settings.local.json`: Claude Code ignores it there.
+
+## Reference
+
+### Operator override
 
 Operators pick their own mode per machine. What actually works:
 

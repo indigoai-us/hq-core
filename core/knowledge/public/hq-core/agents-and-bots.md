@@ -38,16 +38,16 @@ Prices are not repeated here. See
 | Local bot, company | `hq bot create <name> --hq-fleet-runtime --provider claude\|codex\|grok --kind company --company <slug>`, or the desktop flow with scope "company" | The owner's computer, under the local HQ Fleet Runtime background service | Acts as itself, as a member of exactly one selected company | Same as personal |
 | Hosted agent (agents-v2) | Console Bots page → Add bot → Hosted by HQ, `hq agents provision` (aliases `create`, `new`), or desktop New bot → Cloud | An HQ-managed EC2 box running the HqFleet runtime plus the HQ citizenship package from hq-agents-v2 | Own `agt_` identity and company membership. Brain is Codex, Grok, or Claude (Claude is behind a rollout flag in the console and requires the account to be enabled). Auth mode `subscription` (default) or `apiKey` | Company-specific monthly quote shown before creation; see pricing page |
 | Agents-v3 worker | Not created directly. A v2 box with the agents-v3 opt-in dispatches scoped tasks to short-lived worker containers | Worker containers (ECS task definitions, optional per-company EFS access point) | Runs under the dispatching agent's task scope | Part of the hosted agent |
-| External bot | Console Bots page → Add bot → External bot → framework → Create and get code; then `hq agent enroll <code>` on the bot's host | Hardware HQ does not own (laptop, VPS, container) | `agt_` identity with `runtime: "external"`. Ed25519 host key generated at enroll; mints are signed with it | No per-agent charge and zero seats. Blocked on the free plan (402); unlimited on paid plans |
-| Chat-app connector | Console Integrations → Connect an agent → A person (Claude, ChatGPT, Claude Code, Codex, Grok tabs) | The hosted hq-mcp connector (URL shown in the console) | The person's own HQ login via OAuth in the browser. Not an `agt_` identity | See pricing page |
+| Outside agent over MCP | Add the hosted HQ connector (`https://hq-mcp.hq.computer/mcp`) to the agent as a remote MCP server; steps per app in Console Integrations → Connect for someone → A person (Claude, ChatGPT, Claude Code, Codex, Grok, Grok Bot tabs) | Anywhere: the agent's own cloud, a laptop, a VPS | The person's own HQ login via OAuth in the browser. Not an `agt_` identity | No per-agent charge; see pricing page |
+| Legacy external bot | Retired 2026-10-31. The console no longer creates, enrolls or rotates them; bots enrolled earlier with a one-time code and `hq agent enroll` keep working | Hardware HQ does not own | `agt_` identity with `runtime: "external"` and an Ed25519 host key | No per-agent charge |
 | Cowork plugin | `/hq-cowork-install` (pack `hq-pack-cowork`) | A host-launched stdio MCP server wrapping the local `hq` CLI and `qmd` | The person's local HQ login | Local |
 | Legacy Slack watcher | `/run-bot` (pack `hq-pack-slack-bot`) | The operator's machine, as a Claude Code Monitor | A Slack bot token from the vault | Legacy; use a local bot or hosted agent instead |
 
-The console's "Connect an agent → An agent" view is a different thing: it
+The console's "Connect for someone → An agent" view is a different thing: it
 toggles whether an existing hosted agent can read HQ through the same MCP
 connector.
 
-Details for external bots and connectors: [external-agents-mcp.md](external-agents-mcp.md).
+Details for the HQ connector and legacy external bots: [external-agents-mcp.md](external-agents-mcp.md).
 
 ## Local bots (`hq bot …`)
 
@@ -103,7 +103,7 @@ require a Claude subscription; the local bot stays held after activation.
 | `config <agentUid>` | Model, reasoning effort, service tier. `--provider` migrates the brain and is destructive (terminates and reprovisions the box; needs `--model` and `--yes`) |
 | `start`, `stop`, `retry`, `rm` | Box lifecycle |
 | `jobs list\|pause\|cancel` | Manage an agent's hq-pro scheduled jobs |
-| `rotate`, `revoke` | External bot credential lifecycle (admin) |
+| `rotate`, `revoke` | Credential lifecycle for legacy external bots enrolled before 2026-10-31 (admin) |
 
 Provider rules:
 
@@ -278,8 +278,8 @@ each company the gate shows as waiting, and waits for it
 |---|---|
 | A bot on your own machine with your own model login | `hq bot create` |
 | An always-on company agent in Slack, Telegram, Teams, email, or HQ DM | Hosted agent via console or `/new-agent` |
-| An agent you already run elsewhere (OpenClaw, grokbot, Muse, any MCP-capable agent) | External bot |
-| Your own Claude, ChatGPT, Codex, or Grok reading HQ | Chat-app connector |
+| An agent you already run elsewhere (Grok Bot, grokbot, OpenClaw, Hermes, Muse, any MCP-capable agent) | Outside agent over MCP (the HQ connector) |
+| Your own Claude, ChatGPT, Codex, or Grok reading HQ | Outside agent over MCP (the HQ connector) |
 | HQ tools inside Cowork's sandbox | Cowork plugin |
 
 ## Sources

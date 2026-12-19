@@ -6,9 +6,9 @@ on: [PreToolUse]
 enforcement: hard
 tier: 1
 public: true
-version: 1
+version: 2
 created: 2026-04-27
-updated: 2026-08-06
+updated: 2026-12-18
 source: consolidation
 merged_from:
   - git-workflow
@@ -27,6 +27,28 @@ merged_at: 2026-04-27
 ---
 
 ## Rule
+
+Verify the branch and pull before committing, stage explicit paths, never push HQ, and never run a git write as if it were a read.
+
+1. **Branch.** `git branch --show-current` before every commit.
+2. **Pull first.** `git fetch origin`, then `git rev-list --count HEAD..origin/<branch>`. If above 0, pull or merge before changing anything. 50+ commits behind: merge, not rebase.
+3. **`.gitignore` before the first commit** in a new project.
+4. **Never push HQ to any remote.** Only repos inside `repos/` get pushed.
+5. **Explicit paths.** Run `git status --short` first. With unrelated changes, untracked files or submodule drift present, stage only the intended paths: never `git add -A`, `git add .` or `git add -u`. Always explicit after a local `vercel build`.
+6. **`git checkout {branch} -- .` overwrites the working tree.** It is not a probe. Read another branch with `git show main:<path>` or `git diff main..HEAD -- <path>`.
+7. **`git filter-repo --replace-text` matches literally.** Add a rule for every case variant of every term.
+8. **Bulk move or archive in ONE commit** (`mv`, then `git add -u {src} && git add {dest}`). Never split the deletion and addition, and never use `cp -r` + `rm -r`.
+9. **Verify merges with plumbing** (`git cat-file -p HEAD`, `git log --merges -5`), never from a filtered `git log --oneline`.
+10. **Worktree with active chips:** `git checkout --detach origin/{target} && {edits} && git push origin HEAD:{target}`. Never checkout, commit and push by branch name there.
+11. **Before `reflog expire --all` or `gc --prune=now`,** promote every stash to a branch or scope the expiry to named refs.
+12. **Same path shown as `D` and `??`:** compare `git ls-tree HEAD -- <path>` with `git hash-object <path>` before any reset. Do not reach for `git checkout HEAD -- <path>` or `git reset --hard`.
+13. **Focused PR while WIP exists:** `git stash push -u -m "wip-<context>"`, branch from the clean tree, land the PR, then `git stash pop`. Never bundle unrelated WIP.
+
+Detail per rule: Reference below.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 Verify branch + pull before commit; explicit paths (no `git add -A` with drift); `git checkout -- .` is destructive, not a probe; never push HQ; preserve WIP before reflog gc.
 

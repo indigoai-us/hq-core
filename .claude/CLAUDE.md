@@ -63,8 +63,10 @@ and companies.
   --usable` FIRST and route through the HQ gateway when the app is usable.
   Only fall back to a separate MCP, web search, or asking the user when no
   usable app covers it. Rule: `core/policies/hq-prefer-usable-integrations.md`.
-- Bots and agents: `hq bot` for local bots, `/new-agent` for hosted agents,
-  `hq agent enroll` for external bots.
+- Bots and agents: `hq bot` for local bots, `/new-agent` for hosted agents.
+  Any agent that runs elsewhere (Grok Bot, OpenClaw, any MCP bot) connects
+  through the HQ connector over MCP at `https://hq-mcp.hq.computer/mcp`;
+  there is no enrollment code.
 - Billing: `hq billing`. Usage, projected bill and fixes to stay under the
   allowance: `/hq-cost`.
 - Meetings, signals, and company context: `/meeting-notes`, `/signals`,

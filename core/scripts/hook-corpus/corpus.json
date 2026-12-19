@@ -755,9 +755,9 @@
     },
     {
       "path": "core/policies/hq-session-title-grammar.md",
-      "trigger_sha256": "1547c6e5ba018455b4ba2e12278b8d9657407aaf63a3afb3cb01abf2be8bf73c",
-      "when": "session || title",
-      "on": "[UserPromptSubmit]"
+      "trigger_sha256": "1f7776628f495e48c5ce97330f54b1a399976c2b8f775153d0336b9e608147ec",
+      "when": "always",
+      "on": "[SessionStart]"
     },
     {
       "path": "core/policies/hq-share-session-urls-are-capabilities.md",
@@ -791,8 +791,8 @@
     },
     {
       "path": "core/policies/hq-storage-for-file-size-limits.md",
-      "trigger_sha256": "4b9bce8a25aa8b826609e90903bb76e66496c2548cce98ae33a45f383832d2fb",
-      "when": "(large || size || LFS || FILE_TOO_LARGE || 100MB || disk || space || quota || big-files || offload) && (file || files || push || git || sync || upload || commit || full)",
+      "trigger_sha256": "d2c9e0802446fb6e66e7d8a35e7414870b7047629a49aa3adeb534f3dd20a9b7",
+      "when": "(large || size || LFS || FILE_TOO_LARGE || 100MB || 50MB || disk || space || quota || big-files || offload || hqcloud || placeholder || on-demand) && (file || files || push || git || sync || upload || commit || full || limit || download)",
       "on": "[PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]"
     },
     {

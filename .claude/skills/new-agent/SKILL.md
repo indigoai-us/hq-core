@@ -18,8 +18,8 @@ Ask where the agent should run before anything paid happens. Reference:
 | The user wants | Route |
 |---|---|
 | A bot on their own computer, using their own Claude/Codex/Grok login | Local bot: `hq bot create <name>` (personal, acts as them) or `hq bot create <name> --kind company --company <slug>`. No hosted box. Stop here; this skill's layers do not apply |
-| An agent they already run elsewhere (OpenClaw, grokbot, Muse, any MCP-capable agent) | External bot: `hq agents create-external <name> --company <slug>` prints a one-time code (the web console is deprecated; do not send people there), then on its host `hq agent enroll <code>`, `hq agent kit install`, register `hq agent mcp`, `hq agent probe`. See `core/knowledge/public/hq-core/external-agents-mcp.md`. On legacy Starter an external bot counts toward the 5-member cap. No per-agent charge |
-| Their own Claude/ChatGPT/Codex/Grok chat app reading HQ | Console Integrations → Connect an agent. This is still console-only today; tell the user so and offer to build it in the desktop app. Not an agent identity |
+| An agent they already run elsewhere (Grok Bot, grokbot, OpenClaw, Hermes, Muse, any MCP-capable agent) | Connect it over MCP: add the HQ connector `https://hq-mcp.hq.computer/mcp` (name `hq`) to that agent as a remote MCP server and sign in to HQ when it asks; `hq_whoami` from the agent confirms it. No enrollment code, no `hq agent enroll`, nothing installed on its host: code enrollment was retired 2026-10-31. Per-app steps: `core/knowledge/public/hq-core/external-agents-mcp.md`. No per-agent charge. Stop here; this skill's layers do not apply |
+| Their own Claude/ChatGPT/Claude Code/Codex/Grok reading HQ | The same HQ connector. Console Integrations → Connect for someone → A person shows the steps per app. Not an agent identity |
 | An always-on company agent hosted by HQ | This skill (create mode) |
 | An existing agent that is blocked on access | This skill (repair mode) |
 

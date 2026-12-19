@@ -16,7 +16,6 @@ import {
   spawnSyncCommand,
 } from '../lib/windows-cmd-spawn.mjs';
 
-const RUNNER = fileURLToPath(new URL('../workflow-runner.mjs', import.meta.url));
 const SHIM = fileURLToPath(new URL('../lib/windows-command-shim.ps1', import.meta.url));
 
 function windowsFixture(paths) {
@@ -164,10 +163,6 @@ test('spawnCommand and spawnSyncCommand pass the prepared argv to the impl', () 
   assert.equal(syncCalls[0][2].shell, false);
 });
 
-test('workflow-runner uses spawnCommand for the engine child', () => {
-  const src = fs.readFileSync(RUNNER, 'utf8');
-  assert.match(src, /import \{ spawnCommand, spawnSyncCommand \} from '\.\/lib\/windows-cmd-spawn\.mjs'/);
-  assert.match(src, /spawnCommand\(engine\.bin, argv,/);
-  assert.doesNotMatch(src, /spawn\(engine\.bin,/);
+test('windows-command-shim.ps1 exists beside windows-cmd-spawn.mjs', () => {
   assert.equal(fs.existsSync(SHIM), true);
 });

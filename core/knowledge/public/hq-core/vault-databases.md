@@ -2,7 +2,7 @@
 type: reference
 domain: [operations, engineering]
 status: canonical
-tags: [hq-cli, vault, databases, sqlite, secrets, workforce-plan]
+tags: [hq-cli, vault, databases, sqlite, secrets, prepaid-credits]
 relates_to:
   - quick-reference.md
   - native-knowledge-stores.md
@@ -29,8 +29,8 @@ Local and remote share the CLI surface but are **not** auto-replicated in v1.
 
 - Agent skills that need small tables (ledgers, caches, registries, inventories)
 - Implementation partners standardizing client installs (same migration layout every company)
-- Team multi-machine shared operational data (Workforce remote)
-- Deployed apps needing `DATABASE_URL` via **existing SecretBinding** (Workforce remote)
+- Team multi-machine shared operational data (remote vault DB)
+- Deployed apps needing `DATABASE_URL` via **existing SecretBinding** (remote vault DB)
 
 ## Jobs that do **not** fit v1
 
@@ -66,7 +66,7 @@ Never place `*.db` under `companies/` — binary state must not enter vault sync
 - **Never print** `postgres://` / connection strings (CLI, API, logs, agent transcripts).
 - Company scope from HQ identity + membership + `--company` — not free-text path alone.
 - `ATTACH` / path overrides that open another company’s DB are denied.
-- Remote provision is not limited to one plan. A legacy Starter company can be refused while HQ enforces Starter limits ("Remote vault DB requires the HQ Workforce plan ($500/mo)."); relay any message HQ returns. Local remains available.
+- Remote provision is available on Prepaid Credits and paid legacy plans. A pre-cutover company still on legacy Starter can be refused while legacy limits apply; relay any message and billing link HQ returns. Local SQLite remains available at `$0`.
 
 ## Skill / implementer contract
 
@@ -83,7 +83,7 @@ hq db sql --company {co} -- 'SELECT …'
 ## Customer-shaped journeys (summary)
 
 1. **Solo / learn-by-doing** — local only; install HQ, run status/migrate/sql for agent state.
-2. **Implementation partner** — same local conventions for every client; upsell Workforce remote when multi-machine or deploy injection is needed.
+2. **Implementation partner** — same local conventions for every client; enable remote vault DB when multi-machine or deploy injection is needed.
 3. **Team admin** — provision remote once; agents use CLI; apps use SecretBinding.
 
 ## Related

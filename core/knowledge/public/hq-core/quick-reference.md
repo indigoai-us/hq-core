@@ -18,9 +18,10 @@ Map and "which surface for which task": [hq-product-model.md](hq-product-model.m
 |---|---|
 | Every `hq` command (generated) | [hq-cli-reference.md](hq-cli-reference.md) |
 | Sync, vaults, company lifecycle | [hq-sync-model.md](hq-sync-model.md) |
+| Sync size limits, on-demand folders, placeholders | [sync-size-limits.md](sync-size-limits.md) |
 | Bots and agents | [agents-and-bots.md](agents-and-bots.md), [external-agents-mcp.md](external-agents-mcp.md) |
 | Console pages | [hq-console.md](hq-console.md) |
-| Plans and billing (usage card for new signups from 2026-10-16; legacy plans for existing customers) | [plans-and-pricing.md](plans-and-pricing.md), [pricing.json](pricing.json) |
+| Plans and billing (Prepaid Credits for new signups and moved accounts; legacy plans closed to new signups) | [plans-and-pricing.md](plans-and-pricing.md), [pricing.json](pricing.json) |
 | Desktop app & Agent UI blocks | [hq-desktop-app.md](hq-desktop-app.md), [agent-ui-blocks.md](agent-ui-blocks.md) |
 | Deploy | [deploy SKILL.md](../../../../.claude/skills/deploy/SKILL.md) |
 
@@ -153,6 +154,28 @@ companies add more. The list below is the common set, not a full inventory.
 **HQ services:** `/hq-sync`, `/hq-files`, `/hq-share`, `/hq-secrets`, `/hq-integrations`, `/dm`
 **Ship:** `/pr` (pull request operations), `/deploy` (publish an artifact; there is no `hq deploy` command), `/canvas` (post verified screenshots, short GIF clips, `/deploy` previews, and pinned-note replies to HQ Desktop Work Canvas; on by default for every company)
 
+## Sync size limits, on-demand folders and placeholders
+
+Sync uploads files up to 5 GB. A file over its size limit, or in an
+on-demand folder, that a computer never held arrives as a `<name>.hqcloud`
+placeholder. Full guide: [sync-size-limits.md](sync-size-limits.md).
+
+- Limit order per path: this computer's limit, the longest matching folder
+  rule, the company limit, then the built-in 50 MB. Limits range from 1 MB to
+  50 MB.
+- `hq sync limit 5MB` / `hq sync limit clear` — this computer only. It never
+  changes on-demand folders.
+- `hq sync rules` — read the company rules. Owners and admins change them
+  with `hq sync rules set-default <size>`, `hq sync rules mark <folder>
+  [--limit <size>]` (no limit means on-demand), `hq sync rules unmark
+  <folder>` and `hq sync rules reset`.
+- `hq sync why <path>` — which limit applies to a path and why.
+- `hq storage fetch <placeholder>` (or double-click in HQ Desktop) — get the
+  real file.
+- `hq storage offload` — free space by replacing local files with their
+  placeholders. A rule change never removes a file already on a computer.
+- A lower limit means fewer downloads, on one computer or across the company.
+
 ## Command: `hq core storage` (autosave history size, big files, prune)
 
 Autosave commits every edit into the HQ root repo and nothing prunes it.
@@ -267,7 +290,7 @@ Share-session URLs are encrypted single-use 15-minute capabilities — never per
 
 ## CLI: `hq db` (vault databases)
 
-Local SQLite per company (always) + optional remote Postgres-class. The remote DB is available on every plan; legacy Starter can be refused while HQ enforces Starter limits. For any other message, relay what HQ returns. Billing is live. Guide: `core/knowledge/public/hq-core/vault-databases.md`. Requires `@indigoai-us/hq-cli` ≥ 5.62.0.
+Local SQLite per company (always `$0`) + optional remote Postgres-class database. The remote DB is available on Prepaid Credits and paid legacy plans; legacy Starter can still be refused while legacy limits apply. For any other message, relay what HQ returns. Billing is live. Guide: `core/knowledge/public/hq-core/vault-databases.md`. Requires `@indigoai-us/hq-cli` ≥ 5.62.0.
 
 | Command | Use |
 |---------|-----|
@@ -281,7 +304,7 @@ Local SQLite per company (always) + optional remote Postgres-class. The remote D
 | `hq db destroy --company {co} --app {app}` | Delete an app's database now (owner or admin, typed confirmation) |
 | `hq db sql --company {co} --remote -- '…'` | Flag exists but always fails today (no remote executor wired); use local SQL |
 
-App databases (`database: true` on a deploy, `@hq/db`, `db/migrations/`): $10 a month per app (legacy Starter can be refused while HQ enforces Starter limits) with 250k DPU and 1 GB included, read-only at 4x, 30-day retention after delete. Details: `app-databases.md`.
+App databases (`database: true` on a deploy, `@hq/db`, `db/migrations/`): `$10/mo` per database app (250k compute units and 1 GB included, read-only ceiling at 4x, 30-day retention after delete; legacy Starter can still be refused while legacy limits apply). Details: `app-databases.md`.
 
 Migrations are vault **text**; binary `.db` files stay machine-local (never under `companies/`). Never print connection strings. Local and remote are not auto-replicated in v1.
 
@@ -308,7 +331,7 @@ Every command exists as `.claude/commands/{name}.md` (the slash-command entry po
 
 **Consolidated (default for new commands)** — `.md` is a ~20-line delegator stub, `SKILL.md` holds the canonical logic. One source of truth, no drift. Converted pairs (Phase 3.1 audit): `search`, `audit-log`, `brainstorm`, `startwork`, `plan`, `handoff`, `learn`, `execute-task`.
 
-**Thin-router split (only one)** — `run-project`. The `.md` is the canonical docs/flags/examples source (622 lines). The `SKILL.md` is a ~66-line bash wrapper that execs `core/scripts/run-project.sh`. They stay forked because one is human-facing documentation and the other is a dispatch shim — different jobs, neither redundant.
+**Thin-router split (only one)** — `run-project`. The `.md` is the canonical docs/flags/examples source (622 lines). The `SKILL.md` routes status/dry-run/state through `hq project` (`hq project run`, `hq project state`). They stay forked because one is human-facing documentation and the other is a dispatch shim — different jobs, neither redundant.
 
 **Intentional exceptions (metadata stubs, no SKILL.md)** — `review`, `investigate`, `retro`, `document-release`, `review-plan`. These are frontmatter-only commands that dispatch prompts; no skill logic to split.
 
@@ -316,7 +339,7 @@ Every command exists as `.claude/commands/{name}.md` (the slash-command entry po
 
 ## Pricing and Billing
 
-What HQ costs and how billing works: `core/knowledge/public/hq-core/pricing-and-billing.md`. Numbers: `core/knowledge/public/hq-core/pricing.json` (copy of the HQ API pricing endpoint (`GET /v1/pricing` on the HQ API base, default https://hqapi.hq.computer)). Quote only from those or the endpoint (policy `hq-pricing-source-of-truth`).
+What HQ costs and how billing works (Prepaid Credits: no seat fee, 10K starter credits ($10) once per new vault, credit packs from 25K to 5M credits; starting December 28, 2026, credits expire 30 days after purchase or grant): `core/knowledge/public/hq-core/pricing-and-billing.md`. Numbers: `core/knowledge/public/hq-core/pricing.json` (copy of `GET /v1/pricing` `.prepaid` catalog on https://hqapi.hq.computer). Quote only from those or the live endpoint (policy `hq-pricing-source-of-truth`).
 
 ## Knowledge Bases
 

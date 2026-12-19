@@ -4,9 +4,9 @@ title: Slack platform rules (consolidated)
 when: slack
 on: [PreToolUse, PostToolUse, UserPromptSubmit]
 enforcement: hard
-version: 1
+version: 2
 created: 2026-04-29
-updated: 2026-04-29
+updated: 2026-12-18
 public: true
 vendor_public_ok: true
 tags: [vendor:slack, consolidated]
@@ -14,6 +14,16 @@ source: consolidation-merge
 ---
 
 ## Rule
+
+Never post to a Slack channel without the user's explicit permission, and never use a browser to post when Slack posting fails.
+
+1. **Posting permission.** Ask before sending to any channel. DMs to specific people the user asked for are fine; channel broadcasts are not.
+2. **Workspace routing.** The `#hq` channel lives on one designated company workspace (defined per HQ instance). When posting HQ updates, always pass the matching `workspace:` value. Channel ID, post types and discovery details belong in `companies/{co}/policies/hq-slack-channel.md`.
+3. **Posting fallback.** Slack posting goes through `/hq-slack` (`bash personal/skills/hq-slack/hq-slack.sh post`). If the post fails or is unavailable, NEVER fall back to Claude in Chrome (`mcp__Claude_in_Chrome__*`) or other browser automation. Note the failure in the task output, include the message text so it can be posted manually, and continue with the remaining steps.
+4. **Bot token and scopes.** `auth.test` succeeding proves only that the token is valid. After any bot token rotation or scope change, run all three probes: `auth.test`, `conversations.list?limit=1` (read) and `chat.postMessage` to a throwaway channel (write). All three must return quoted JSON with `"ok": true`.
+5. **Schema echo.** If a Slack API response fails to parse with "property name without double quotes" or "unexpected identifier", inspect the raw bytes before blaming the SDK or network. A bare-identifier schema echo with HTTP 200 means the bot is under-scoped or not installed for that operation: grant `channels:read` and `groups:read` alongside `chat:write`, invite the bot to the channel, and re-test.
+
+## Reference
 
 Consolidated Slack rules covering permissions for posting, workspace routing, posting fallback behavior, and bot token / scope verification. All four sub-rules are independently enforced; this file replaces the prior individual policies.
 

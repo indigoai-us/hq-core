@@ -9,7 +9,7 @@ The native `session-title` hook runs on SessionStart and UserPromptSubmit.
 It detects the active slash command, persists it across turns, computes the
 title from session and orchestrator state, and emits
 `hookSpecificOutput.sessionTitle` when the title changes.
-`core/scripts/session-title.sh` also computes a title for direct shell callers.
+`hq core session-title` also computes a title for direct shell callers.
 
 ## Format
 

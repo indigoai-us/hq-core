@@ -1,0 +1,1 @@
+Fixed: when there's no earlier AI work on the computer, setup now says so once, at the end of its welcome message, instead of repeating it in the question and again after the answer. It also always shows the welcome as a normal message before any question card.

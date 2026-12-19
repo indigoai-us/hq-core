@@ -31,7 +31,7 @@ Concretely:
 
 - **Work HQ supervises itself** (its own child processes): use a warn-and-continue
   loop. Two shipped implementations of one contract —
-  - `core/scripts/workflow-runner.mjs`: emits `TIMEOUT WARNING: … still running
+  - `hq project workflow`: emits `TIMEOUT WARNING: … still running
     after Ns … not killed` every interval and never kills on the soft timeout.
   - `hq core soft-timeout <interval> [--hard-cap <spec>] [--label <name>] -- <cmd…>`:
     the CLI-hosted primitive (hq-cli) — warns every interval to stderr, preserves

@@ -5,14 +5,31 @@ when: browser || browse || website || webpage || scrape || smoke || (google && d
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 tier: 1
-version: 5
+version: 6
 created: 2026-03-24
-updated: 2026-09-18
+updated: 2026-12-18
 source: user-correction
 public: true
 ---
 
 ## Rule
+
+Use the `agent-browser` CLI (via the `/agent-browser` skill) for any browser task, and install it without asking when it is missing.
+
+1. **Scope.** Any browser interaction: opening or navigating pages, reading or snapshotting the DOM, clicking, filling forms, screenshots, scraping, testing a web app, logging into a site.
+2. **Do NOT use a third-party browser MCP server or Claude-in-Chrome for these.** An MCP browser prompts for approval on every call.
+3. **Auto-install.** Check `command -v agent-browser`. If it is missing, run `npm install -g agent-browser@0.39.2` (the version pinned in `core/scripts/install-deps.allow`), then `agent-browser install` once, and continue. Do not pause to ask. Only the install is pre-authorized; browsing then follows the normal tool-permission flow.
+4. **Pinned only.** `block-unsafe-package-install` blocks an unpinned or `@latest` global install. To move versions, change the pin in `install-deps.allow` and this policy in one reviewed PR.
+5. **Auth and downloads stay deliberate.** `agent-browser state save|load` and any file download are intentional steps, not things to blanket-automate.
+6. **Never type until the target is confirmed.** Unscoped typing follows focus and can insert into a live document. Confirm focus with a DOM ref (`fill @eN`, `form_input`) or a keyboard-opened control first.
+7. **Canvas apps (Google Docs, Sheets, Slides, Figma).** Use snapshot or find refs for real DOM controls and the keyboard for canvas text. Do not click from screenshot-measured coordinates.
+8. **Google auth is not inherited from Chrome.** A Google Workspace doc needs an interactive `--headed` sign-in, then `state save`. A missing agent-browser is never a reason to skip the install.
+
+Usage notes (headed mode, state persistence, snapshots, client-rendered sites): Reference below.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 For **any** browser interaction — opening/navigating pages, reading or
 snapshotting the DOM, clicking, filling forms, screenshots, scraping/extracting

@@ -5,14 +5,31 @@ when: run_in_background || ((oom || (low && memory)) && (background || poller ||
 on: [PreToolUse, UserPromptSubmit]
 enforcement: hard
 public: true
-version: 3
+version: 4
 created: 2026-09-15
-updated: 2026-09-25
+updated: 2026-12-18
 source: incident-response
 learned_from: bg-task-memory-kill-investigation-2026-09-14
 ---
 
 ## Rule
+
+In Claude Code, never idle-wait on external state with a `run_in_background` Bash task, and never re-arm one after a memory-pressure kill.
+
+Scope: Claude Code sessions only. In Codex or Grok, ignore this rule.
+
+1. **Know the killer.** A background Bash task that ends `killed` with "was stopped because the system is running low on memory" was killed by the Claude Code CLI, not the kernel OOM killer. On a memory-pressure signal the CLI kills every running background shell in an interactive session where the user has not interacted for 30 minutes, the main loop is not busy, and no subagent, teammate or workflow task is running. `hq monitor` tasks, print-mode/SDK sessions and truly detached processes are exempt.
+2. **Do not diagnose it with `free`.** Read `/proc/pressure/memory`, `/proc/pressure/cpu` and `workingset_refault_file` in `/proc/vmstat`. Confirm with `journalctl -k | grep -i oom` before blaming the kernel.
+3. **Wait with something that survives.** Preferred: `hq monitor start --description '<what changed>' --command 'until <check>; do sleep 30; done' --persistent`. Otherwise a bounded detached waiter with a hard deadline, a recorded PID, a stop path, and a status file that a wake path reads. Long builds and test suites that do real work may still run in the background; write their output to a log.
+4. **`CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` is the operator's decision.** Do not set it silently.
+5. **Never promise a result that depends on a reapable background task.** Use a survivable poller, or tell the user plainly that no wake path exists.
+6. **Reduce the stall, not the symptom.** Reclaim abandoned long-lived sessions only after confirming with their owner, and stagger heavy jobs. Never pattern-kill processes to free memory.
+
+The detached-waiter recipe and the PSI details: Reference below.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 Scope: Claude Code sessions only. The `run_in_background` fact is emitted only for Claude Code's Bash tool; in Codex or Grok, ignore this rule. The PSI mechanism below is the Linux path; on other OSes the same reap listens to the OS memory-pressure signal instead.
 

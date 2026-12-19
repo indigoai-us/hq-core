@@ -1,6 +1,6 @@
 ---
 name: super-conductor
-description: "Run a vault-native Project Super-Conductor across Claude, Codex, Grok, and Antigravity: monitors, lanes, topologies, inline decisions, shared Desktop Messages rooms, and co-pilot handoff. Triggers: '/super-conductor'."
+description: "Run a Project Super-Conductor across Claude, Codex, Grok, and Antigravity: monitors, lanes, topologies, inline decisions, Desktop Messages rooms, co-pilot handoff. Triggers: '/super-conductor'."
 allowed-tools: Bash(hq conductor:*), Bash(hq core:*), Bash(hq runners:*), Bash(hq dm:*), Bash(hq decide:*), Bash(hq monitor:*), Bash(hq mesh:*), Bash(hq integrations:*), Bash(bash core/scripts/hq-session.sh:*), Bash(git:*), Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent, SendMessage, Task
 argument-hint: "[<company>] <project-slug> | promote <slug> | share <target...> | unshare <target...> | migrate [<name>] | status | topology <list|run|status> | handoff <recipient> | doctor [--soak-report] | off"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Google Antigravity."

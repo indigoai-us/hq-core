@@ -1,7 +1,7 @@
 ---
 name: decision-queue
 description: Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor.
-allowed-tools: Read, Write, Edit, Bash, Bash(bash core/scripts/decision-queue.sh:*), AskUserQuestion
+allowed-tools: Read, Write, Edit, Bash, Bash(hq decide:*), Bash(hq conductor:*), AskUserQuestion
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -48,31 +48,31 @@ rows directly in the super-conductor window (never spawning a separate
 standalone decision session):
 
 - Run for any number of items, including one.
-- Each item comes with its source (child session, channel, CI) and its relay target. Append every owner item to the queue the moment it is found, in the same turn: `node core/scripts/super-conductor-decisions.mjs add --file <queue> --source ledger|ask|conductor --ref <id> --question "<who asked and what happens on each answer>" --option "<label>::<description>"... [--recommended <label>] --priority critical|normal --relay-session <local_ id> --relay-child <child> --relay-link <link> [--company <slug>] [--asked-by <who>]`. `add` exits 3 with the existing id when the same source and ref is already queued; the same question is never queued twice.
+- Each item comes with its source (child session, channel, CI) and its relay target. Append every owner item to the queue the moment it is found, in the same turn: `hq conductor decisions add --file <queue> --source ledger|ask|conductor --ref <id> --question "<who asked and what happens on each answer>" --option "<label>::<description>"... [--recommended <label>] --priority critical|normal --relay-session <local_ id> --relay-child <child> --relay-link <link> [--company <slug>] [--asked-by <who>]`. `add` exits 3 with the existing id when the same source and ref is already queued; the same question is never queued twice.
 - Optional `add` flags: `--body <text>` or `--body-file <path>` holds the full ask or draft (newlines kept; `show --file <queue> --id <id>` prints it); `--subject auto` (or `--subject <key>`) dedupes on the PR being decided, exiting 3 with the open row's id or 4 with `settled <id> → <answer>` when it was already answered; `--reopen <why>` asks a settled subject again; `--relay-agent <id>` names a worker subagent as the relay target.
-- Sweep first, ask last: finish the wakeup's sweep and dispatch, then claim and ask the oldest open row (critical first) inline in the super-conductor window (`decisions.mjs next --file <queue> --json --claim conductor --count 1` or `claim --id <id> --desk conductor`). A pick between several candidates (A/B assets, copy or sound variants) is one item with the candidates as options; with more than four, queue a first item to narrow, then a second to choose. Two to four options, recommended first.
-- An item the owner already answered in the source session (or from a sub-session set to `local_decisions: true`) is dropped, not asked: `super-conductor-decisions.mjs drop --id <id> --note "answered in source" --by conductor` (or `--note "local decisions in source session"`). `drop` always needs a reason; a row is never dropped without one, and never because it is inconvenient to relay.
-- Record and relay immediately: write the owner's pick with `decisions.mjs answer --file <queue> --id <id> --answer "<pick>" --desk conductor --by conductor`, update any ledger row (`requests.mjs set --status answered`) or lane question (`hq runners questions answer`), send the quoted `OWNER GO` (or hold) on the link and by direct `send_message` to the relay session in the same turn, update the conductor's save file (`open_decisions`), then `super-conductor-decisions.mjs relayed --file <queue> --id <id> --by conductor`. A relay that fails leaves the row `answered` and the next wakeup retries it; the owner is never asked twice.
-- Standing answers: a row that matches one of the owner's standing rules (`super-conductor-decisions.mjs standing list`) is answered at `add` time and never asked. Its `SUPER-CONDUCTOR ANSWER` line says "answered by standing <id>, never asked"; relay it quoting the rule rather than an OWNER GO from today. The super-conductor writes rules (`standing add --by conductor`) only on the owner's explicit "from now on" words. In code, a rule needs an expiry (at most 30 days), never answers a merge, deploy, send, delete or money row without the owner's `--irreversible`, and never answers a teammate's request without `--from`.
+- Sweep first, ask last: finish the wakeup's sweep and dispatch, then claim and ask the oldest open row (critical first) inline in the super-conductor window (`hq conductor decisions next --file <queue> --json --claim conductor --count 1` or `hq conductor decisions claim --file <queue> --id <id> --desk conductor`). A pick between several candidates (A/B assets, copy or sound variants) is one item with the candidates as options; with more than four, queue a first item to narrow, then a second to choose. Two to four options, recommended first.
+- An item the owner already answered in the source session (or from a sub-session set to `local_decisions: true`) is dropped, not asked: `hq conductor decisions drop --file <queue> --id <id> --note "answered in source" --by conductor` (or `--note "local decisions in source session"`). `drop` always needs a reason; a row is never dropped without one, and never because it is inconvenient to relay.
+- Record and relay immediately: write the owner's pick with `hq conductor decisions answer --file <queue> --id <id> --answer "<pick>" --desk conductor --by conductor`, update any ledger row (`hq conductor requests set --status answered`) or lane question (`hq runners questions answer`), send the quoted `OWNER GO` (or hold) on the link and by direct `send_message` to the relay session in the same turn, update the conductor's save file (`open_decisions`), then `hq conductor decisions relayed --file <queue> --id <id> --by conductor`. A relay that fails leaves the row `answered` and the next wakeup retries it; the owner is never asked twice.
+- Standing answers: a row that matches one of the owner's standing rules (`hq conductor decisions standing list`) is answered at `add` time and never asked. Its `SUPER-CONDUCTOR ANSWER` line says "answered by standing <id>, never asked"; relay it quoting the rule rather than an OWNER GO from today. The super-conductor writes rules (`standing add --by conductor`) only on the owner's explicit "from now on" words. In code, a rule needs an expiry (at most 30 days), never answers a merge, deploy, send, delete or money row without the owner's `--irreversible`, and never answers a teammate's request without `--from`.
 - Never end the turn with unasked items listed in prose ("still to come", "next I'll ask about"), and never open an ad hoc `AskUserQuestion` without a claimed queue row. Away / `/overnight` mode opens no picker; rows wait for the first present wakeup.
 
-### Queue cards (`core/scripts/decision-queue.sh`)
+### Queue cards (`hq decide queue`)
 
 The desk asks each row as a server-backed Queue card before it opens a
-picker. `decision-queue.sh` asks through `hq decide ask` as the owner's
+picker. `hq decide queue` asks through `hq decide ask` as the owner's
 personal local bot; the CLI and server enforce that only that bot may ask in
 release 1. Never substitute owner credentials when that gate refuses. Card
 state lives in `workspace/reports/conduct/<link>-queue-cards.json`, owned by
-the script (it locks and writes atomically). There is one active card at a
+the CLI (it locks and writes atomically). There is one active card at a
 time: later rows wait until the active one is answered and acknowledged,
 withdrawn, cancelled, or resolved after expiry.
 
 ```bash
-bash core/scripts/decision-queue.sh --state <cards> enqueue-row <row.json> --company <slug>
-bash core/scripts/decision-queue.sh --state <cards> sweep
+hq decide queue --state <cards> enqueue-row <row.json> --company <slug>
+hq decide sweep --state <cards>
 ```
 
-`enqueue-row` takes one row printed by `super-conductor-decisions.mjs next
+`enqueue-row` takes one row printed by `hq conductor decisions next
 --json` and maps its options to ids A to D, its recommended option to
 `--recommend`, and option descriptions to the card context. The row's
 `company` wins over `--company`. A conductor item can also be enqueued
@@ -112,11 +112,11 @@ Never withdraw a foreign decision from the open list, and never infer an
 answer from a record missing from that list.
 
 ```bash
-bash core/scripts/decision-queue.sh --state <cards> ack <step-id> --evidence <receipt> [--ledger-evidence <ledger receipt>]
-bash core/scripts/decision-queue.sh --state <cards> fallback-answer <step-id> --choice A
-bash core/scripts/decision-queue.sh --state <cards> withdraw <decision-id>
-bash core/scripts/decision-queue.sh --state <cards> cancel <step-id> --reason 'answered in source'
-bash core/scripts/decision-queue.sh --state <cards> resolve-expired <step-id> --action drop --reason 'Request obsolete'
+hq decide queue --state <cards> ack <step-id> --evidence <receipt> [--ledger-evidence <ledger receipt>]
+hq decide queue --state <cards> fallback-answer <step-id> --choice A
+hq decide queue --state <cards> withdraw <decision-id>
+hq decide queue --state <cards> cancel <step-id> --reason 'answered in source'
+hq decide queue --state <cards> resolve-expired <step-id> --action drop --reason 'Request obsolete'
 ```
 
 An external relay and the local receipt are not one transaction: after an

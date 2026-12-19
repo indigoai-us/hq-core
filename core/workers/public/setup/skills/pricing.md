@@ -1,137 +1,127 @@
 ---
 name: pricing
-description: How HQ is priced, what each plan includes, what happens at a limit, and how to find out which plan a company is actually on. Never guess a plan.
+description: How HQ is priced on Prepaid Credits, what is always free, how Cloud Bots are billed, and how to check which billing mode a company is actually on. Never guess a plan.
 ---
 
 # How HQ is priced
 
-Use this whenever a plan, a price or a limit comes up. Three rules first:
+Use this whenever pricing, credits, limits, or Cloud Bots come up. Three rules first:
 
 1. **Never guess a company's plan.** Check it (below) before you say anything
-   that depends on it. If you cannot check it, say what the plans are and that
-   you could not see which one they are on. Do not assume "free" because the
-   company is new.
+   that depends on it. If you cannot check it, explain Prepaid Credits and say
+   you could not read their account status. Do not assume "free" or "legacy"
+   without checking.
 2. **When HQ answers, pass its answer on.** If a command quotes a price,
-   refuses something or returns an upgrade link, tell the person exactly that,
+   refuses something, or returns a checkout link, tell the person exactly that,
    in plain words, with the link. HQ's answer wins over anything written here.
 3. **Say the billing state once, give the one action, never act on it.**
-   When HQ reports a billing state (usage past a threshold, a paused company,
-   a missing card, a failed payment), say it once in plain words and give the
-   one action: the Billing page in the HQ desktop app, or the exact command HQ
-   named. Then continue with what the person asked. Never add a card, open a
-   checkout for the person, or change a spend limit yourself.
+   When HQ reports a billing state (low credits, a paused cloud state, a
+   missing card, or a declined reload), say it once in plain words and give the
+   one action: the Billing page at `https://hq.computer`, or `hq billing
+   checkout`. Then continue with what the person asked. Never add a card, buy a
+   pack, or change a monthly cap yourself.
 
-## Finding out which plan a company is on
+## Finding out which billing mode a company is on
 
-Run `hq billing status --company <slug> --json` (owners can run it).
+Run `hq billing status --company <slug> --json` (or `--personal` for personal HQ).
 
-- Companies and personal accounts created from 2026-10-16 18:00 UTC are on
-  the usage card (below). If the status output or any HQ message talks about
-  usage, included usage or the trial cap, the account is on the usage card.
-- `subscriptionStatus` of `active` or `trialing` on a company created before
-  the cutover: the company pays for HQ Workforce (a legacy plan).
-- `subscriptionStatus` of `null` with `billingConfigured: false` on a company
-  created before the cutover: no paid subscription. Most such companies are
-  on Starter, but Enterprise companies and some early companies are set up by
-  HQ staff without one, so say "it looks like you're on Starter" rather than
-  stating it.
-- A refusal because they are not the owner: say only the owner can see the
-  plan, and do not claim one.
+- `billingMode: "credits"`: the account is on **Prepaid Credits** (below).
+  Check `balance.availableCredits`, `cloudState`, `autoReload`, and `todayStatement`.
+- If the command falls back to legacy monthly status:
+  - `subscriptionStatus` of `active` or `trialing`: legacy HQ Workforce subscription
+    (closed to new signups; existing customer only).
+  - `subscriptionStatus` of `null` with `billingConfigured: false`: legacy Starter or
+    an Enterprise workspace set up by the HQ team. Do not guess which; say you see no
+    active subscription.
+- A refusal because they are not authorized: say only an owner or admin can inspect
+  full company billing, and offer `hq billing status --personal` for their personal HQ.
 
-`hq whoami --company <slug> --json` also has a `planLimits` field, but it is
-often empty; when it is empty it tells you nothing about the plan.
+`hq whoami --company <slug> --json` also has a `planLimits` field, which can be empty
+and does not tell you the prepaid balance or billing mode.
 
-## The usage card (everyone who signs up from 2026-10-16)
+## Prepaid Credits (all new signups and moved accounts)
 
-New signups choose **Sign up free** or **Book a setup call**. Sign
-up free puts the account on the usage card: no plan fee, no seat price, and
-$10 of usage included every month. Past the $10, they pay for what they use:
+New signups choose **Sign up free** or **Book a setup call** (for custom Enterprise or
+setup help). Sign up free puts the workspace on **Prepaid Credits**:
 
-<!-- pricing:meters:start -->
-- sync: $0.10 per moved file, per leg
-- Sync (new sync engine): $0.05
-- a call to a connected app or an outside MCP server through HQ: $0.10 per 100 calls
-- an HQ MCP call: $0.10 per 100 calls
-- an agent run: $0.05
-- files: $2.00 per GB a month
-- keys: $0.50 per key a month
-- each company vault and each personal vault: $5 a month (part of the $10
-  included usage; free during the trial)
-- a meeting hour: $1.00 an hour
-<!-- pricing:meters:end -->
+- **No seat fee.** Unlimited people and local bots.
+- **10K starter credits ($10), once per new vault.** There is no monthly free
+  allowance and no free trial.
+- **Credit packs from 25K credits ($25) to 5M credits ($4,000).** 1,000 credits is
+  $1.00 at list price. Bigger packs cost less per credit:
 
-Deploys, DMs and background AI are free. The first 30 days are a trial: usage
-is free up to $500, and the vault fee is waived.
+<!-- pricing:packs:start -->
+- Starter Pack: 25K credits for $25
+- Team Pack: 100K credits for $100
+- Growth Pack: 500K credits for $475 (5% off)
+- Business Pack: 1M credits for $900 (10% off)
+- Scale Pack: 2.5M credits for $2,125 (15% off)
+- Enterprise Pack: 5M credits for $4,000 (20% off)
+<!-- pricing:packs:end -->
 
-The default spend limit is $100 a month (calendar month, UTC); an existing company that has switched and has a card on file has no default limit.
-HQ asks for a card the first time usage passes the $10 included allowance (during the trial, $10 of trial usage) with no card on file.
+- **Expiry.** Starting December 28, 2026, credits expire 30 days after purchase or
+  grant. HQ uses the soonest-expiring credits first.
+- **Auto-reload and monthly cap.** Saving a card turns on auto-reload with a chosen
+  pack and either a monthly cap or no cap. At zero credits, HQ Cloud services pause
+  while local HQ files, local search, sign-in, and DMs keep working.
+- **Four usage categories,** each with a free local alternative: Cloud Bots,
+  Workspace & Sync, Meetings (the optional meeting bot, 1,000 credits or $1 per
+  bot-hour), and Hosted AI (optional; free when they use their own AI keys).
+- **Cloud Bots bill by the hour while running.** Rough monthly cost if a bot runs
+  all month (stopped or hibernating bots cost less):
 
-Hosted boxes (hosted agents, agents in Slack, Outposts) are a monthly price
-per box: small $100, medium $200, large $400, xlarge $800. Quote the price HQ
-shows for the size chosen.
+<!-- pricing:cloudbots:start -->
+- Personal (2 GB): about 100K credits ($100) a month
+- Standard (4 GB): about 200K credits ($200) a month
+- Pro (8 GB): about 364K credits ($364) a month
+- Power (16 GB): about 693K credits ($693) a month
+<!-- pricing:cloudbots:end -->
 
-Someone who wants HQ without HQ cloud (advanced, enterprise or government
-teams, or anyone who prefers to self-host) can use HQ free, self-hosted or
-on-prem: https://docs.hq.computer/hq/guide/use-hq-for-free/
+- **Do not quote per-unit rates** for storage, sync, databases, secrets or other
+  workspace services. Describe them as Workspace & Sync usage and point to
+  `hq billing usage` or `/hq-cost` for the account's real numbers.
+- **Always free:** local HQ files, local search (`hq search`), local bots on their
+  own machine, sign-in, deploys, and DMs.
+- **Self-hosted or on-prem:** anyone can run HQ free without HQ Cloud:
+  https://docs.hq.computer/hq/guide/use-hq-for-free/
+- **Services contracts** are separate from HQ Cloud credits. Never suggest a
+  services contract is ending or replaced by credits.
 
-Enterprise is custom, arranged with the HQ team after a setup call
-("Book a setup call" when signing up).
+## Legacy plans (accounts that have not moved yet)
 
-## Legacy plans (existing customers only)
+Starter, HQ Workforce ($500/mo), and Individual ($50/mo) are closed to new signups.
+Never offer these to a new account; describe them only to an existing account that
+`hq billing status` confirms is still on one.
 
-Starter, HQ Workforce and Individual are closed to new signups from
-2026-10-16. Existing customers keep their plan and their box prices. Never
-offer these to a new account; describe them only to someone already on one.
+- **Legacy Starter (free):** up to 5 people, 3 connected apps, 10 secrets, 10 GB files,
+  no hosted agents. Inviting people, sharing a connected app with a teammate and
+  sharing a key are all included within those caps.
+- **Legacy HQ Workforce ($500/mo flat):** unlimited people, apps, secrets, files, and
+  deploys; hosted agents billed per box on top.
+- **Legacy Individual ($50/mo):** personal HQ flat tier.
 
-**Starter, free.** Up to 5 people (invitations not yet accepted count), 3
-connected apps, 10 keys, 10 GB of files, unlimited site deploys, no hosted
-agents. Only adding past a limit is affected: a 6th person, a 4th connected
-app, an 11th key, or files past 10 GB. When a company goes over, the owner
-gets reminders, and HQ may refuse to add the next one; if it does, it says so
-and gives a link. Nothing already there is ever removed, and reading,
-deleting, changing an existing key and reconnecting an existing app are never
-blocked. While a company is over its file storage, HQ may refuse file
-uploads, including saving over an existing file.
+## Agents and bots
 
-**HQ Workforce, $500 a month per company.** No limits on people, connected
-apps, keys, files or deploys. Hosted agents are billed per box on top: $100
-(basic), $250 (power) or $500 (dev) a month. Recorded meetings are $1 an
-hour, counted by the minute. Some companies that subscribed earlier are on an
-older Workforce price that includes 3 hosted agents. If the company cancels,
-the change takes effect at the end of the paid period and nothing is deleted.
-Until December 19, 2026 the company then goes back to Starter limits; from
-December 19, 2026 it moves to usage pricing instead of Starter.
-
-**Individual, $50 a month per person.** For someone's own personal HQ: 100
-personal keys, unlimited connected apps, 10 GB of files and unlimited site
-deploys. A Workforce company can cover it for a teammate through
-`hq billing sponsor request`.
-
-New Outposts are billed by size, from $100 a month (small) to $800 (xlarge).
-Existing $80 Outposts keep $80 a month.
-
-## Agents
-
-- **Bots on their own Mac** (like you, their assistant) are free on every plan.
-- **Hosted agents**, which run in HQ Cloud, including agents in Slack, run on
-  a box. On the usage card that is a box price (from $100 a month for small)
-  plus $0.05 per agent run. On a legacy Starter company, creating one is
-  refused with an offer to upgrade; on Workforce, the agent is billed per box
-  on top of the $500. `hq agents provision` shows what HQ will charge before
-  anything is charged; show it and wait for a yes.
-- **Outside agents connected from the console** (External bot) cost nothing
-  extra on a paid plan. HQ may ask for billing first; pass that on.
+- **Local bots on their own computer** (like you, the setup assistant) are free on
+  every account.
+- **Cloud agents** (including agents in Slack) are Cloud Bots: they run in HQ Cloud
+  and bill by the hour from the workspace's credits while running, from about 100K
+  credits ($100) a month for the smallest size running all month.
+  `hq agents provision` shows the live quote before anything is billed; show it and
+  wait for a yes.
+- **Outside agents connected over MCP** (Grok Bot, OpenClaw, any MCP agent) have no
+  per-agent charge. They sign in through the HQ connector with a person's HQ login.
 
 ## Where the numbers come from
 
-HQ publishes its current prices and limits at `GET /v1/pricing` on the HQ
-API (no sign-in needed). If that answer and this page disagree, the API is
-right. Full reference: `core/knowledge/public/hq-core/plans-and-pricing.md`.
+HQ publishes its live pricing catalog at `GET /v1/pricing` (`.prepaid` catalog, no
+sign-in needed), at https://hqforwork.com/pricing, and in
+`core/knowledge/public/hq-core/plans-and-pricing.md`. If the live API and this file
+disagree, the API is right.
 
 ## How to talk about it
 
-Say prices plainly and once, only when they matter to what the person is
-doing. Do not open with pricing, do not upsell, and do not mention a limit
-they are nowhere near. When something they want is not on their plan, say
-what it would take (for example "A Slack agent runs on a hosted box, $100 a
-month for the small size, plus $0.05 each time it runs") and let them decide.
+Say prices plainly and once, only when they matter to what the person is doing. Do not
+open with pricing, do not upsell, and do not mention a cap they are nowhere near. When
+something they want uses HQ Cloud (for example a Slack bot), give the rough Cloud Bot
+cost and how credits work in one or two sentences and let them decide.

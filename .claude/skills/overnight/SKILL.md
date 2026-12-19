@@ -1,7 +1,7 @@
 ---
 name: overnight
 description: "Overnight team-comms triage inside a running /super-conductor: answers HQ DMs from knowledge, routes work to children, and queues owner decisions. Triggers: '/overnight', 'overnight mode'."
-allowed-tools: Bash(hq core conduct-runner-resolve:*), Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq dm:*), Bash(hq monitor:*), Bash(hq monitor start --persistent --json --target "session:claude:$CLAUDE_CODE_SESSION_ID" --description "super-conductor heartbeat <link>" -- bash core/scripts/super-conductor-heartbeat.sh:*), Bash(hq channels:*), Bash(qmd:*), Bash(cat:*), Bash(tail:*), Bash(ls:*), Bash(date:*), Bash(python3:*), Read, Write, Edit, AskUserQuestion, ScheduleWakeup, SendMessage
+allowed-tools: Bash(hq core conduct-runner-resolve:*), Bash(hq conductor:*), Bash(hq runners link:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq dm:*), Bash(hq monitor:*), Bash(hq channels:*), Bash(qmd:*), Bash(cat:*), Bash(tail:*), Bash(ls:*), Bash(date:*), Bash(python3:*), Read, Write, Edit, AskUserQuestion, ScheduleWakeup, SendMessage
 argument-hint: "[off | status | <company>]"
 compatibility: "Requires Claude Desktop (mcp__ccd_session_mgmt, active /super-conductor) and hq CLI. Cannot run in Codex CLI, Grok Build, or Antigravity."
 metadata:
@@ -233,7 +233,7 @@ the same link, channels, and save file:
 hq monitor start --persistent --json \
   --target "session:claude:$CLAUDE_CODE_SESSION_ID" \
   --description "super-conductor heartbeat <link>" \
-  -- bash core/scripts/super-conductor-heartbeat.sh \
+  -- hq conductor heartbeat \
     --link <link> --interval <watch_interval.away> --channels <csv> \
     --state workspace/reports/conduct/<link>-state.json \
     --message-watch workspace/reports/conduct/<link>-message-watch.json \
@@ -247,7 +247,7 @@ started them (super-conductor Step 2b): without them the message wake and the
 open-ask wake stop for the night, and a child's question waits until morning.
 `watch_interval.away` comes from the conductor's save file (default 1500;
 clamped to 30-3600). Write the new id with
-`node core/scripts/super-conductor-state.mjs set <save file> heartbeat.monitor_id <id from the --json output>`
+`hq conductor state-file set <save file> heartbeat.monitor_id <id from the --json output>`
 in the same step. On `/overnight
 off`, restart the heartbeat at `watch_interval.present` the same way.
 

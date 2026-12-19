@@ -5,14 +5,29 @@ when: install
 on: [PreToolUse]
 enforcement: hard
 public: true
-version: 2
+version: 3
 created: 2026-05-12
-updated: 2026-06-22
+updated: 2026-12-18
 source: incident-response
 learned_from: npm-supply-chain-leak-2026-05-12
 ---
 
 ## Rule
+
+Install JavaScript packages with `pnpm` and `minimumReleaseAge: 1440`; raw `npm install <pkg>`, `yarn add` and `bun add` are blocked.
+
+1. **Use `pnpm`** for JavaScript dependencies wherever practical. npm and yarn cannot gate on release age.
+2. **Set `minimumReleaseAge: 1440`** (minutes, 24 hours) in the repo `.npmrc` (`minimum-release-age=1440`), the root `pnpm-workspace.yaml` (`minimumReleaseAge: 1440`), or per call: `pnpm add <pkg> --config.minimumReleaseAge=1440`. In a repo not managed by pnpm, also pass `--config.node-linker=hoisted`.
+3. **Blocked:** `npm install <pkg>`, `npm i <pkg>`, `yarn add <pkg>`, `bun install <pkg>`, `bun add <pkg>`. Switch to `pnpm`. Allowed: `npm install` / `npm ci` with no package argument (lockfile hydration only).
+4. **Blocked:** `pnpm install <pkg>` / `pnpm add <pkg>` when no release-age gate is configured in a `.npmrc` walking up from the cwd, the root `pnpm-workspace.yaml`, the env var `npm_config_minimum_release_age`, or the command itself.
+5. **CI inherits the gate.** Any CI install step that runs `pnpm install` must commit `.npmrc` with `minimum-release-age=1440` or pass `--config.minimumReleaseAge=1440`.
+6. **Emergency bypass:** `HQ_ALLOW_UNSAFE_INSTALL=1` in the environment of the Claude Code process (`env` in `.claude/settings.local.json`, or `export` before launch). An inline prefix on the install command does not reach the hook. It is session-scoped: remove it once the install is done. Each use is audited. Use it only when you have read the release notes, trust the maintainer, and independently verified the version is at least 24 hours old.
+
+Pinned global CLI installs listed in `core/scripts/install-deps.allow` and the trusted first-party scope are handled separately: Reference below.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 1. **Use `pnpm` for JavaScript dependency management** wherever practical. npm and yarn do not support release-age gating — they will install a version published five minutes ago, no questions asked.
 

@@ -106,13 +106,14 @@ to `AGENTS.md`) references this file as the canonical directory map under its
 - [hq-product-model.md](../../knowledge/public/hq-core/hq-product-model.md) — surfaces, local vs cloud, identity types, which surface for which task. Start here.
 - [hq-cli-reference.md](../../knowledge/public/hq-core/hq-cli-reference.md) — every `hq` command, generated from the CLI.
 - [hq-sync-model.md](../../knowledge/public/hq-core/hq-sync-model.md) — vaults, sync modes, company lifecycle, conflicts, daemons.
+- [sync-size-limits.md](../../knowledge/public/hq-core/sync-size-limits.md) — sync size limits, on-demand folders, `.hqcloud` placeholders, saving space.
 - [hq-desktop-app.md](../../knowledge/public/hq-core/hq-desktop-app.md) — the desktop app.
 - [desktop-claude-code-integration.md](../../knowledge/public/hq-core/desktop-claude-code-integration.md) — Launch menu and local bots with Claude Code, Codex, Grok.
 - [desktop-company-isolation.md](../../knowledge/public/hq-core/desktop-company-isolation.md) — desktop company scope gate.
 - [desktop-rich-messages.md](../../knowledge/public/hq-core/desktop-rich-messages.md) — `hq-block` rich message contract.
 - [agent-ui-blocks.md](../../knowledge/public/hq-core/agent-ui-blocks.md) — `hq-ui` / `hq-block` Agent UI Kit catalog (23 blocks) and interactive reply contract.
-- [agents-and-bots.md](../../knowledge/public/hq-core/agents-and-bots.md) — local bots, hosted agents, external bots.
-- [external-agents-mcp.md](../../knowledge/public/hq-core/external-agents-mcp.md) — hq-mcp connector, `hq agent mcp`, Cowork plugin.
+- [agents-and-bots.md](../../knowledge/public/hq-core/agents-and-bots.md) — local bots, hosted agents, outside agents over MCP.
+- [external-agents-mcp.md](../../knowledge/public/hq-core/external-agents-mcp.md) — how outside agents connect through the hq-mcp connector, Cowork plugin, legacy external bots.
 - [hq-console.md](../../knowledge/public/hq-core/hq-console.md) — console pages by task.
 - [plans-and-pricing.md](../../knowledge/public/hq-core/plans-and-pricing.md) — plans, limits, billing.
 - [people-registry.md](../../knowledge/public/hq-core/people-registry.md) — generated per-company people directory (`hq people sync`) and how agents resolve a name.

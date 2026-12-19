@@ -1,7 +1,7 @@
 ---
 name: conduct-runners
 description: "Advanced mode of /conduct: detached hq runners CLI processes with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner."
-allowed-tools: Agent, SendMessage, Bash, Bash(hq runners:*), Bash(bash core/scripts/lanes-workers.sh:*), Bash(hq core conduct-standing:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Agent, SendMessage, Bash, Bash(hq runners:*), Bash(hq project lanes:*), Bash(hq core conduct-standing:*), Bash(bash core/scripts/hq-session.sh:*), Bash(hq core conduct-runner-resolve:*), Read, Grep, Glob, AskUserQuestion, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "[--workers <roles>] [--engine e] [--model m] [--effort f] | [engine] [task description] | adopt [session] | tell <child> <message> | status | off"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
@@ -73,7 +73,7 @@ lane to reuse. `hq core conduct-standing send` opens or reuses the lane. See
   `hq runners link send --link <link-id> --child <child> --session-id <session-id> --text <message>`.
 - `--workers {roles}` with optional `--engine`, `--model`, `--effort` → pin
   the selected provider/model/effort once for this session using
-  `bash core/scripts/lanes-workers.sh setup --runner runner`, then open one
+  `hq project lanes workers setup --runner runner`, then open one
   standing lane per role with `hq core conduct-standing send` before the first
   task. The role templates are the ones `/conduct` uses, in
   `.claude/skills/conduct/roles/`. The remaining words are the task.
@@ -94,7 +94,7 @@ lane to reuse. `hq core conduct-standing send` opens or reuses the lane. See
   `conduct_child_effort`; when no model is supplied, leave it unset for the
   CLI's documented fallback.
 - Switching an automatic Codex engine to another engine without a model or
-  effort clears those automatic pins first (`lanes-workers.sh setup` does
+  effort clears those automatic pins first (`hq project lanes workers setup` does
   this for `--workers`) and marks `conduct_default_source=explicit`.
 - A first word matching a provider choice sets the session default; otherwise
   treat the full argument as the task. Resolve an unpinned provider at first
@@ -149,6 +149,6 @@ status, or `/conduct-runners off`.
 
 - `conductor-core.md` (always-on block for `runner`) and `lane-rows.html` here
 - `.claude/skills/conduct/SKILL.md` — default mode (subagents and child sessions)
-- `hq core conduct-standing` and `core/scripts/lanes-workers.sh`
+- `hq core conduct-standing` and `hq project lanes workers`
 - `.claude/skills/conduct/roles/` — role templates for `--workers`
 - `.claude/skills/_shared/lane-dispatch-protocol.md` — shared lane mapping

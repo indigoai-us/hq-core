@@ -5,14 +5,31 @@ when: project || prd || run-project || execute-task || startwork
 on: [UserPromptSubmit, AssistantIntent, PreToolUse]
 enforcement: hard
 public: true
-version: 4
+version: 5
 created: 2026-07-05
-updated: 2026-11-22
+updated: 2026-12-18
 source: work-mesh-live US-010
 tags: [projects, collaboration, work-mesh, mqtt, hq-pro]
 ---
 
 ## Rule
+
+Work Mesh presence and per-turn activity are automatic: never call the deleted `core/scripts/work-mesh.sh`, and never invent a company or project.
+
+1. **Automatic, do nothing.** Hooks and `hq daemon` record session and turn start and end, resolve context binding, and own channel cards and presence.
+2. **Register an approved project explicitly.** Presence hooks do not create a project or verify its channel. After planning creates the company Board view, follow the authenticated registration in `core/skills/work-mesh/SKILL.md`, keeping the exact canonical project ID and resolved tenant. Report success only with both the returned `threadId` and `channelId` and verified channel access. A failed registration is incomplete even when presence or a Board note succeeded.
+3. **Manual signals use the CLI only:**
+   ```bash
+   hq mesh session task-status --session-id <sid> --enqueue --seq <n> --task-id <id> --status queued|in_progress|review|done
+   hq mesh session blocked --session-id <sid> --enqueue --seq <n> --reason "<short reason>"
+   hq mesh session note --session-id <sid> --enqueue --seq <n> --summary "<280 chars max>"
+   ```
+4. **Clarification.** When additionalContext asks for a Work Mesh clarification, ask once with the exact stable options (Claude Code `AskUserQuestion`, Codex `request_user_input`), then run `hq mesh context organize --session <sid> --decision <id> --option <id>`. With more than 4 options, page 3 options plus "More options" and keep the option ids unchanged. Grok and Antigravity get no question by hook: run `hq mesh context organize` yourself, and on Antigravity report state by hand with the commands in 3. For a create option, append `--create-project '<approved title>'` or `--create-task '<approved title>'`.
+5. **Never create a project from a hook or a guessed prompt token.** Leave the session `unresolved` rather than invent a tenant or project.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 Presence and per-turn activity are **automatic** (US-010 enqueue-only hooks +
 `hq daemon`). Agents MUST NOT call the deleted `core/scripts/work-mesh.sh`

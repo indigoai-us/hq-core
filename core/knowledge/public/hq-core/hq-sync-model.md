@@ -108,6 +108,17 @@ Server-owned files always take the cloud copy on conflict and never get a
 conflict copy: `company-brief.md`, `board.json`, `ontology/**`, `signals/**`,
 `sources/**` (`src/lib/cloud-authoritative.ts`).
 
+## Size limits and placeholders
+
+Sync uploads files up to 5 GB. Files over 50 MB are not skipped and need no
+manual offload. Each path gets a download size limit: this computer's limit
+(`hq sync limit`), the longest matching folder rule, the company limit, then
+the built-in 50 MB. A file over its limit, or in an on-demand folder, that a
+computer never held arrives as a `<name>.hqcloud` placeholder; fetch it with
+`hq storage fetch <placeholder>`. New local files in `company-brief.md`,
+`ontology/`, `signals/`, `sources/` and `secrets/` are never uploaded. Full
+guide: [sync-size-limits.md](sync-size-limits.md).
+
 ## Running a sync
 
 | Command | Effect |

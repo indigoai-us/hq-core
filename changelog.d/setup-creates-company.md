@@ -1,0 +1,1 @@
+- Setup no longer assumes you already have a company. If you don't, it asks whether HQ is for a company or just you, then creates the company from its name and website before bringing in your knowledge.

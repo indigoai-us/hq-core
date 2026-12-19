@@ -5,14 +5,16 @@ when: (worktree && (preserve || purge || remove || sweep || disk)) || (add && pu
 on: [PreToolUse, UserPromptSubmit, AssistantIntent]
 enforcement: hard
 tier: 1
-version: 1
+version: 2
 created: 2026-11-07
-updated: 2026-11-11
+updated: 2026-12-18
 source: incident
 public: true
 ---
 
 ## Rule
+
+Preserve a dirty worktree only with `core/scripts/worktree-preserve.sh`, and never skip git hooks with `--no-verify`.
 
 1. **One flow preserves a dirty worktree.** To keep uncommitted work before a
    worktree is removed, run
@@ -38,7 +40,11 @@ public: true
    commits. `HQ_PUSH_GUARD_ALLOW=1` is for the owner, once, for an intended
    large or unusual push.
 
-## Why
+## Reference
+
+Why this rule exists and where its parts live.
+
+### Why
 
 On 2026-11-05 an agent-written purge script ran that exact sequence on 426
 worktrees. One worktree under `repos/private/` held a copy of the whole HQ
@@ -51,7 +57,7 @@ Nothing in the flow looked at what was being staged, and no guard sat between
 `add -A` and `push`. The shipped script and the push guard each stop that on
 their own; the PreToolUse rule stops the hooks from being skipped.
 
-## Where
+### Where
 
 - `core/scripts/worktree-preserve.sh`, denylist
   `core/settings/worktree-preserve-denylist.txt` (local additions in

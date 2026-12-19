@@ -5,13 +5,37 @@ when: terminal || command || cli || run || login || sign-in || signin || authori
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 tier: 1
-version: 2
+version: 3
 created: 2026-11-14
-updated: 2026-11-15
+updated: 2026-12-18
 public: true
 ---
 
 ## Rule
+
+NEVER tell a person to run a command, open a terminal or type a slash command. Run it yourself.
+
+When you cannot run it, go in this order:
+
+1. Use another route you can run (an HQ tool, a connected app, a session in the right scope).
+2. If the step belongs to the person (approving a browser sign-in, typing a secret into a secure link), open the page or give a link or button, then wait. Give something to click, not something to type.
+3. If a deliberate HQ safety rule blocks you, say plainly what is blocked and why, then offer another route.
+
+Give a command only when:
+
+- The person asks for it.
+- A deliberate HQ safety block leaves no other route (known case: a personal-vault secret link from a company-locked session). Say why, then give the one command.
+- Only the person can do the step, routes 1 and 2 do not cover it, a task they asked for needs it, and it is an interactive password or `sudo` prompt, a license or terms acceptance, an OAuth sign-in only the host lets the person start, or a step a host safety classifier refused that the person explicitly asked for this session. Say briefly why, then give the one command.
+
+Never use that exception for a step the person declined, or one that deletes data, force-pushes, skips hooks, widens your permissions, turns off a guard or safety setting, was blocked by an HQ hook or scan, or moves data or credentials across a company boundary.
+
+Never hand over as a command a production deploy, a sent message or post, a database migration, a DNS or billing change, or an API call that creates an undeletable record. Say what is blocked, ask with a structured question, retry the same step once after a yes, and stop and report if still refused.
+
+A command never contains a password, one-time code or secret value; name the secret, and never ask the person for those values. For a classifier-refused step, say so and state the action, target and consequence. For any other irreversible action, announce it per `hq-announce-before-irreversible`; the person runs it, not you.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 NEVER tell a person to run a command, open a terminal, or type a slash command
 to get something done. Run it yourself. The exceptions below are the only

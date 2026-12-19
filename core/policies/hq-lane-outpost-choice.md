@@ -5,13 +5,32 @@ when: outpost || outposts || placement || ((lane || lanes || runner || runners) 
 on: [UserPromptSubmit, AssistantIntent, PreToolUse]
 enforcement: hard
 tier: 2
-version: 2
+version: 3
 created: 2026-11-23
-updated: 2026-12-06
+updated: 2026-12-18
 public: true
 ---
 
 ## Rule
+
+Before the first lane or session that could run on an Outpost, ask where it runs: a personal Outpost, Auto or This machine. Never offer a company Outpost.
+
+Applies on every engine to any lane, session, build, PRD run or Remote Control work run remotely.
+
+1. "The Outpost" means the user's personal Outpost (`hq outposts list --json`).
+2. **Ask one structured question** when the work must outlive the session, the user mentioned an Outpost or remote work, or the user has a personal Outpost. Offer the personal Outposts by id, each labelled "personal", plus "Auto (use whatever has room)" and "This machine". Never list a company Outpost or call `hq outposts list --company <company>` to fill it. If the list fails or is empty, say so and offer This machine and Auto. `--loop` and `--remote-control` lanes run only on this machine: do not ask.
+3. **A placement the user already named is used without asking.** If they said "the Outpost" and have more than one, ask which.
+4. **A company Outpost runs a lane only when the user names it.** Warn in one line that it is built for scheduled jobs and may refuse lanes, then use `--company <company> --outpost <id>` if they confirm.
+5. **Flags:** personal Outpost `--outpost <id>` (the id, not the name), Auto `--placement auto`, This machine `--placement local`.
+6. **Remember the answer:** `bash core/scripts/hq-session.sh set lane_placement <value>` (`outpost:<id>`, `auto` or `local`). Ask again only when the user changes it or the saved Outpost refuses the lane.
+7. **Never pick an Outpost silently.**
+8. **If `--placement auto` is refused,** say so in one line and ask again with personal Outposts and This machine. If an Auto lane lands on a company Outpost, tell the user in one line.
+9. **Unattended runs do not ask** and never pick a company Outpost. A lane started by another lane leaves the placement flag off. Overnight runs: see Reference.
+10. A company Outpost is a job runner for scheduled company jobs. Offer or name one only for such a job or when the user names it.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 This is the one place that says how an agent chooses where a lane or session
 runs. Skills and docs that start lanes link here instead of repeating it. It

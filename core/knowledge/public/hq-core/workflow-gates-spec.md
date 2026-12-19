@@ -3,8 +3,8 @@
 Human-in-the-loop pauses for long-running orchestrations. A **gate** is a
 question written to disk by a paused workflow run; writing a matching answer
 file resumes that run in place. The protocol is plain files, so it is
-runner-agnostic: any orchestrator (the core workflow runner
-`core/scripts/workflow-runner.mjs`, an agency worker, a bespoke script) can
+runner-agnostic: any orchestrator (the native workflow runner
+`hq project workflow`, an agency worker, a bespoke script) can
 open gates, and any session —
 not just the one that launched the run — can answer them.
 
@@ -56,7 +56,7 @@ Written atomically (tmp + rename) by the paused orchestrator:
   "run_dir": "<orchestrator run dir, for log spelunking>",
   "script": "<workflow script path or name>",
   "answer_path": "<abs path of the answered file the run polls>",
-  "answer_hint": "bash core/scripts/workflow-gate.sh answer myproject-approach \"<choice|N>\""
+  "answer_hint": "hq project gate answer myproject-approach \"<choice|N>\""
 }
 ```
 
@@ -94,7 +94,7 @@ bare index unless `--freeform`.
    for `answered/<id>.json`. While gated it must run no agents and hold no
    concurrency slots.
 2. **Answer** — any session runs
-   `bash core/scripts/workflow-gate.sh answer <id> <choice|N>`. The CLI
+   `hq project gate answer <id> <choice|N>`. The CLI
    validates the choice against the gate's options (1-based numeric shorthand
    maps to the Nth label from the pending file, or from options stored on an
    existing answered file when overwriting; a bare index with no options to
@@ -116,7 +116,7 @@ as "not answered yet" — keep polling and pick up the next valid write.
 
 ## Answering CLI
 
-`core/scripts/workflow-gate.sh`:
+`hq project gate`:
 
 | Command | Behavior |
 |---|---|
@@ -159,7 +159,7 @@ that chose that `--run-dir`, so the binding needs no id parsing, no env
 coupling, and has no startup race:
 
 ```bash
-bash core/scripts/workflow-gate.sh watch-run "$RUN_DIR" --timeout 900
+hq project gate watch-run "$RUN_DIR" --timeout 900
 #   exit 0  -> prints the id of a gate belonging to this run
 #   exit 3  -> this run finished (its journal.jsonl carries run-done)
 #   exit 1  -> timeout elapsed, run still live

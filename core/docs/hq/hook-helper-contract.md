@@ -33,11 +33,9 @@ these helpers; they dispatch the registered Claude hooks.
 | `core/hooks/Stop/40-auto-acl-share-suggestion.sh` | `share-suggestion-state.sh` | `exec`: direct executable, `peek`; stdout is captured and failure followed by `|| true`. | Missing file exits 0 silently. | Failure is ignored; helper stderr can reach the hook. | No reminder is emitted. |
 | `core/hooks/Stop/50-after-turn-suggestions.sh` | `share-suggestion-state.sh` | `exec`: direct executable, `peek`; stdout is captured and failure followed by `|| true`. | Missing file skips the pending-share check. | Failure is ignored; helper stderr can reach the hook and the hook continues with other suggestions. | The hook continues with other suggestions. |
 
-`work-mesh-live-rebind.sh` has no direct hook invocation in this tree. The
-SessionStart and UserPromptSubmit Work Mesh hooks source
-`core/scripts/lib/work-mesh-live-rebind.sh`, which remains a scaffold library;
-the top-level command path also appears in user-facing clarification text. The
-library reference is not a call to the moved top-level command.
+`work-mesh-live-rebind.sh` and its former `core/scripts/lib/work-mesh-live-rebind.sh`
+library were retired in US-006; native `hq-hook` and `hq mesh context organize`
+now handle Work Mesh live rebinding and user-facing clarification.
 
 `migrate-policy-triggers.sh` is a direct call site itself, rather than a caller
 of a second helper. The SessionStart wrapper that also ran it was retired in

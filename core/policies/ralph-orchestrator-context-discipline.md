@@ -5,13 +5,34 @@ when: /run-project || /run-pipeline || /conduct || /execute-task
 on: [UserPromptSubmit]
 enforcement: hard
 public: true
-version: 3
+version: 4
 created: 2026-05-13
-updated: 2026-11-09
+updated: 2026-12-18
 source: user-correction
 ---
 
 ## Rule
+
+A story sub-agent returns JSON only: the orchestrator injects the contract, parses the reply, retries once, then blocks the story if still malformed.
+
+Rules 1–5 and 7 bind an orchestrator that waits on a per-story sub-agent's return. Rules 6 and 8–10 bind every orchestrator in the trigger, including `/conduct`.
+
+1. Inject a `RETURN CONTRACT: json` directive into the sub-agent prompt: the schema (status, story_id, commits, files_changed, back_pressure, workers_run, notes), no prose, no fences, no trailing commentary.
+2. Parse the return as JSON (`jq -e .`) before acting; non-JSON is `INVALID_RETURN_FORMAT`.
+3. Retry exactly once on parse failure, with a stricter reminder.
+4. If the retry fails, mark the story `blocked` (`INVALID_RETURN_FORMAT`) and tell the user; never advance silently.
+5. Narrate one line per story: `[{story_id}] {status} · {N} files · {commit_sha_short}`. Longer detail goes to `workspace/threads/journal/`.
+6. Budget mode by default: one named subagent per worker id, kept across phases. The parent never runs a phase itself. Codex `reasoning_effort` is `low` unless a hard policy or the user requires more.
+7. Never simulate `/execute-task` phases in the parent. If a story worker cannot run it, pause and switch execution mode. Carve-out: when the host forbids nested subagents, the `/run-project` parent runs `/execute-task` itself, one story at a time.
+8. No extra slots by default: two stories on one worker id serialize on its subagent. Extra inline review or QA workers need a high-risk trigger or a user opt-in after you state the cost.
+9. Bound parent log reads: no raw test output, full `*.output.json` or long logs in the transcript.
+10. The every-three-story gate covers repos touched since the last gate. Run the full `metadata.qualityGates` matrix at final completion, before deploy, after high-risk cross-repo contract changes, or when the user asks.
+
+Prose mode (`RETURN CONTRACT: prose`) is for direct CLI use only. Host mechanics and advanced mode (rules 6, 8): Reference below.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 **Which rules bind which caller.** Rules 6, 8, 9 and 10 (worker discipline and
 transcript budget) bind every orchestrator in the trigger, including `/conduct`.
