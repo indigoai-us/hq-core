@@ -119,11 +119,9 @@ is_explicitly_allowed_cli_source() {
     core/scripts/ci/install-pinned-hq-cli.sh) return 0 ;;
     # setup.sh calls hq core restore-hook-settings directly when hq is on PATH.
     core/scripts/setup.sh) return 0 ;;
-    # Thin compat forwarders for /run-project and /super-conductor -> native hq core.
+    # Thin compat forwarders for /run-project -> native hq core.
     .claude/scripts/run-project.sh) return 0 ;;
-    core/scripts/run-project-state.sh) return 0 ;;
     .claude/scripts/monitor-project.sh) return 0 ;;
-    core/scripts/super-conductor-heartbeat.sh) return 0 ;;
     # Thin compat forwarder for company-jobs / systemd callers -> hq core agent-session.
     core/scripts/hq-agent-session.sh) return 0 ;;
     # check-skill-edit.sh verifies intent-index freshness via hq core build-intent-index.
@@ -134,9 +132,6 @@ is_explicitly_allowed_cli_source() {
     core/scripts/detect-stale-review-base.sh) return 0 ;;
     # Upgrade migrator rewrites retired script paths in personal/ and companies/*/ to `hq core` text.
     core/scripts/migrate-retired-core-callers.mjs) return 0 ;;
-    # These look up the conduct runner with hq core conduct-runner-resolve;
-    # the rest of each script stays bash.
-    core/scripts/lanes-workers.sh) return 0 ;;
     # Checks repo-run-registry status via hq core repo-run-registry; the rest stays bash.
     core/scripts/codex-preflight.sh) return 0 ;;
     *) return 1 ;;

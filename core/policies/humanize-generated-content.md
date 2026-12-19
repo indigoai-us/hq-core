@@ -12,6 +12,31 @@ supersedes-scope-of: email-humanize
 
 ## Rule
 
+Run the `/humanize` pass on every human-facing prose deliverable you generate or substantially revise, before delivering it.
+
+The pass is defined in `.claude/skills/humanize/SKILL.md`.
+
+**Applies to** any content a real person reads as finished writing: email, blog posts and long-form articles, social posts, marketing and landing-page copy, product descriptions, ads, announcements, outreach and sales messaging, intros, bios, external-facing docs, READMEs and release notes, and anything the user asks you to write, draft, compose or polish for an external audience.
+
+**Does not apply to** source code, code comments, commit messages, PR descriptions, terse HQ session chat and status updates, internal scratch notes, plans, checkpoints and handoff threads, structured machine data (JSON, YAML, config, `prd.json`), or verbatim quotes and content the user asked you to preserve exactly.
+
+When the deliverable type is ambiguous, run the pass.
+
+How to comply:
+
+1. Produce the draft.
+2. Run the skill's audit step: ask "what makes this obviously AI generated?" and name the remaining tells.
+3. Revise into a final version that addresses them and contains no em dashes, en dashes or prose colons.
+4. Calibrate voice against `personal/agents-profile.md` for the owner's first-person content, and against the company's brand voice knowledge for company content.
+
+When the user invokes `/humanize` on existing text, deliver the full draft, audit and final. When the pass runs inline, the audit is still mandatory but you may present only the final result.
+
+Outbound skills (`dm`, `work-broadcast`, `social-publisher` / `post`, `hq-cowork-dm`) run the shared "humanize before send" block (`core/knowledge/public/hq-core/humanize-before-send.md`) on the message body before sending.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
+
 Whenever you generate or substantially revise a human-facing prose deliverable, you must run the humanize pass defined in the `/humanize` skill (`.claude/skills/humanize/SKILL.md`) before delivering it. This is not limited to email. It applies to any content a real person will read as finished writing.
 
 This rule restores a general capability that had been narrowed to email-only (`email-humanize`). The humanize pass is now mandatory across all content generation, with `email-humanize` remaining as the email-channel-specific reinforcement.

@@ -11,34 +11,53 @@ verified_against:
   - hq-cli@dfe49a48 (2026-09-27)
   - hq-pro@563bf1f39 (2026-09-27)
   - hq-console@a227a042 (2026-09-27)
+  - hq-console@3265bc6b1 (2026-12-18; external-bot sign-up removed in 5b98fe104, #1242)
 ---
 
 # Connecting outside agents to HQ
 
-Three ways an agent HQ does not host can read and act on HQ:
+Any agent HQ does not host connects to HQ directly through MCP. That covers a
+person's Claude, ChatGPT, Claude Code, Codex and Grok, and bots that run
+elsewhere: Grok Bot, grokbot, OpenClaw, Hermes, Muse, or any MCP-capable
+agent. They all use the cloud connector below and sign in with an HQ login.
+
+There is no enrollment code. The console's "External bot" sign-up (a
+one-time code, then `hq agent enroll`, `hq agent kit install` and
+`hq agent probe` on the bot's host) was removed on 2026-10-31
+(hq-console #1242). Never send anyone through it. Bots enrolled that way
+before then keep working; see "Legacy external bots" below.
 
 | Path | Who it is for | Transport | Identity |
 |---|---|---|---|
-| Cloud connector (hq-mcp) | A person's Claude, ChatGPT, Claude Code, Codex, or Grok | Streamable HTTP at the connector URL shown in the console (Integrations → Connect an agent), e.g. `https://hq-mcp.hq.computer/mcp` | The person's HQ login via OAuth |
-| External bot (`hq agent mcp`) | A bot running on its own host (OpenClaw, grokbot, Muse, any MCP-capable agent) | stdio MCP server started by the bot framework | The bot's own `agt_` machine identity |
+| Cloud connector (hq-mcp) | Every outside agent: Claude, ChatGPT, Claude Code, Codex, Grok, Grok Bot, OpenClaw, Hermes, any MCP-capable bot | Streamable HTTP at `https://hq-mcp.hq.computer/mcp` (server name `hq`; the console shows the URL under Integrations → Connect for someone) | The signing-in person's HQ login via OAuth |
 | Cowork plugin | Claude Code / Cowork sessions whose shell is sandboxed | stdio MCP server on the host | The person's local HQ login |
+| Legacy external bot (`hq agent mcp`) | Bots enrolled with a code before 2026-10-31 only | stdio MCP server started by the bot framework | The bot's own `agt_` machine identity |
 
 For the full list of agent kinds, see [agents-and-bots.md](agents-and-bots.md).
 
 ## Cloud connector (hq-mcp)
 
-Setup lives in the console: Integrations → Connect an agent → A person. The
-modal has tabs for Claude, ChatGPT, Claude Code, Codex, and Grok, each with
-per-client steps. Cursor is not a tab, although the OAuth code has a
-loopback fix for Cursor clients.
+Setup lives in the console: Integrations → Connect for someone → A person.
+The modal has tabs for Claude, ChatGPT, Claude Code, Codex, Grok and Grok
+Bot, each with per-client steps. Cursor is not a tab, although the OAuth code
+has a loopback fix for Cursor clients. Any other MCP-capable bot adds the same
+URL as a remote MCP server and signs in when asked.
 
 - Claude (desktop and claude.ai): Settings → Connectors → Add custom
   connector, name it, paste the URL.
 - ChatGPT: custom connectors; on some plans this is behind Developer mode.
-- Codex: `[mcp_servers.indigo]` with the URL in `~/.codex/config.toml`, then
-  `codex mcp login indigo`.
-- Grok CLI: `grok mcp add --transport http indigo <url>`, then authorize in
+- Claude Code: `claude mcp add --transport http hq https://hq-mcp.hq.computer/mcp`.
+- Codex: `[mcp_servers.hq]` with the URL in `~/.codex/config.toml`, then
+  `codex mcp login hq`.
+- Grok CLI: `grok mcp add --transport http hq <url>`, then authorize in
   `/mcps`.
+- Grok Bot (and grokbot): ask it in chat: "Add a custom MCP server called
+  "hq" at https://hq-mcp.hq.computer/mcp. It uses OAuth, so show me the
+  connect card and let me sign in to HQ." Grok Bot runs on xAI's cloud, so
+  only the hosted URL works, never a local server.
+- OpenClaw, Hermes, Muse and other MCP-capable bots: add the URL as a remote
+  (streamable HTTP) MCP server named `hq`, then complete the HQ sign-in.
+- Check: the agent calls `hq_whoami` and gets the person and their companies.
 
 The console may hand out a different hostname for the same server. Copy the
 URL from the console when connecting.
@@ -109,44 +128,29 @@ does not register `search`, `fetch`, `hq_content_get`,
 `hq_context_grounding`, or the `hq_skill_*` management tools (those need the
 cloud services).
 
-## External bots (`hq agent …`)
+## Legacy external bots (retired 2026-10-31)
 
-An external bot is an `agt_` agent whose runtime is on hardware HQ does not
-own. The server records `runtime: "external"`.
+Do not set up new bots this way. New outside agents use the cloud connector
+above. This section is for supporting bots that were enrolled before the
+console removed the flow in hq-console #1242.
 
-Plan: no per-bot charge and no separate bot limit. On legacy Starter an external bot
-counts toward the 5-member cap, and creation can be refused while the
-workspace is over that cap while HQ enforces Starter limits. No Stripe item, no seat, no box. Accounts
-created from 2026-10-16 are on the usage card, where the bot's calls are
-billed at the card's meter rates. Pricing detail:
-[plans-and-pricing.md](plans-and-pricing.md).
+A legacy external bot is an `agt_` agent whose runtime is on hardware HQ does
+not own. The server records `runtime: "external"`. The console still shows
+existing ones with an External badge, heartbeat presence and read-only facts.
+It no longer creates, enrolls, rotates or revokes them; removing one goes
+through the agent's settings like any other agent. The old
+`/agents/<uid>/setup` page redirects to the Connect modal. The hq-pro
+endpoints and the `hq agent …` commands still exist for these bots.
 
-### Enroll flow
-
-1. Admin, in the console: Bots page → Add bot → name → External bot →
-   framework (grokbot, OpenClaw, Muse, or Other MCP-capable agent) →
-   Create and get code. `hq agents rotate <agentUid>` issues a new code for
-   an existing or expired enrollment.
-2. The code is 24 Crockford base32 characters, single use, and expires 15
-   minutes after creation. It goes into the bot's host, not into chat.
-3. On the host: `hq agent enroll <code> [--company <slug>] [--replace]`. This
-   generates an Ed25519 host key in `~/.hq-agent/` and writes
-   `machine-creds.json` (0600). Later token mints are signed with the host key
-   (`mint-challenge`, then `mint`), so a copied creds file alone cannot mint.
-4. `hq agent kit install` installs user-level services (LaunchAgent on
-   macOS, `systemd --user` on Linux) labelled `ai.getindigo.hq-agent.<service>`
-   and writes the skills directory.
-5. Register the MCP server in the bot framework:
-   `{ command: "hq", args: ["agent", "mcp"], env: { HQ_MACHINE_CREDS_FILE: "<path>" } }`.
-6. `hq agent probe` runs the checks `whoami`, `company`, `files` (vault
-   pulled when `--sync-files` is on, otherwise `hq files browse`),
-   `presence`, `dm`, and `secrets`, then posts the result (`report`); the
-   console shows Enrolled once the probe passes. hq-cli's doc lists older
-   check names (`team-sync`, `work-mesh`).
-
-Admin lifecycle: `hq agents rotate <agentUid>` (old secret and host key stop
-minting; the host re-enrolls with `--replace`) and
-`hq agents revoke <agentUid> --yes [--remove]`.
+How they were set up, for diagnosis only: an admin created the bot and got a
+single-use code (24 Crockford base32 characters, 15-minute expiry); on the
+host, `hq agent enroll <code>` wrote `~/.hq-agent/machine-creds.json` (0600)
+and an Ed25519 host key that signs later token mints; `hq agent kit install`
+installed the services below; the bot framework ran
+`{ command: "hq", args: ["agent", "mcp"], env: { HQ_MACHINE_CREDS_FILE: "<path>" } }`;
+and `hq agent probe` reported the result. `hq agents rotate <agentUid>` and
+`hq agents revoke <agentUid> --yes [--remove]` still manage existing ones from
+the CLI.
 
 ### Kit services
 

@@ -40,7 +40,7 @@ const hooks = Object.fromEntries(events.map(event => [event, [{ hooks: [{
   timeout: 300,
 }] }]]));
 fs.writeFileSync(path.join(root, 'hooks/hooks.json'), `${JSON.stringify({ hooks }, null, 2)}\n`);
-fs.writeFileSync(path.join(root, '.mcp.json'), `${JSON.stringify({ mcpServers: { hq: { command: '/bin/sh', args: ['\u0024{CLAUDE_PLUGIN_ROOT}/scripts/hq-claude-plugin-launch.sh', 'mcp', 'serve'] } } }, null, 2)}\n`);
+fs.writeFileSync(path.join(root, '.mcp.json'), `${JSON.stringify({ mcpServers: { hq: { command: '/bin/sh', args: ['\u0024{CLAUDE_PLUGIN_ROOT}/scripts/hq-claude-plugin-launch.sh', 'mcp', 'serve'] }, 'hq-cloud': { type: 'http', url: 'https://hq-mcp.hq.computer/mcp' } } }, null, 2)}\n`);
 NODE
 
 echo "Built Claude Code plugin at $output"

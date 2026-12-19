@@ -37,6 +37,12 @@ registration order lives in `src/command-registration-plan.ts`.
   `hq files` paths (`--personal`, cross-company roll-up) require a Cognito
   session or a `cmp_…` company uid. `hq api-keys create` prints the supported
   list for the key it mints.
+- **Sync size limits.** HQ resolves a limit per path: this computer's limit,
+  then the longest matching folder rule, then the company limit, then the
+  built-in 50 MB. Files over the limit, or in an on-demand folder, arrive as
+  `<name>.hqcloud` placeholders. The `hq sync limit`, `hq sync rules` and
+  `hq sync why` commands accept `--json` and need a current HQ. Details:
+  [sync-size-limits.md](sync-size-limits.md).
 - **Search.** `hq search` and `hq index` operate on the local qmd index.
 - **Runtimes.** `hq reindex` converges hook trust for Claude Code, Codex, and
   Grok; `hq mcp status` reports MCP packs across Claude and Codex.
@@ -136,6 +142,18 @@ date in the header, and update `verified_against`.
 | `hq sync mode` | Flip a membership's sync-mode (shared\|all\|custom), or --show every membership's current mode |
 | `hq sync narrow` | Migrate a company's membership from syncMode='all' to 'shared' — dry-run previews diff, --apply performs the prune + flip |
 | `hq sync manifest` | Upload a file manifest for the sync reconciliation audit (personal or a company scope) |
+| `hq sync limit <size>` | Set this computer's download size limit (1 MB to 50 MB); `hq sync limit clear` removes it. Stored in `<hq_root>/.hq/sync-limit.json` |
+| `hq sync rules` | Show the company size rules: the company limit and folder rules |
+| `hq sync rules set-default <size>` | Set the company size limit (owner or admin) |
+| `hq sync rules mark <folder> [--limit <size>]` | Give a folder its own limit, or make it on-demand when no limit is given (owner or admin) |
+| `hq sync rules unmark <folder>` | Remove a folder rule (owner or admin) |
+| `hq sync rules reset` | Remove all company size rules and go back to the built-in 50 MB (owner or admin) |
+| `hq sync why <path>` | Explain which limit applies to one path and which rule layer set it |
+| `hq storage fetch <placeholder>` | Download the real file for a `<name>.hqcloud` placeholder |
+| `hq storage offload` | Free space by replacing local files with their placeholders; `--history` moves old autosave versions; preview with `--dry-run` |
+| `hq storage big-files` | List the biggest files (read-only) |
+| `hq storage status` | Show storage and history size (read-only) |
+| `hq storage prune` | Delete old local history and old cloud versions before a date |
 | `hq team-sync` | Pull latest team content for all joined teams |
 | `hq rescue` | Re-sync your HQ core to the latest release, preserving your local edits (drift) |
 | `hq reindex` (alias: `master-sync`) | Surface namespaced skills, refresh HQ indexes, regenerate the workers registry, and trust HQ hooks for Codex, Grok, and Claude Code |

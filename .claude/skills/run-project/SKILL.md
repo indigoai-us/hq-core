@@ -1,7 +1,7 @@
 ---
 name: run-project
 description: "Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent."
-allowed-tools: Read, Agent, SendMessage, TaskStop, spawn_agent, wait_agent, Bash(hq core worktree-backend:*), Bash(hq core conduct-runner-resolve:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(hq runners questions:*), Bash(hq runners story:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/run-project-state.sh:*), Bash(node core/scripts/workflow-runner.mjs:*), Bash(bash core/scripts/hq-detach.sh:*), Bash(ps:*), Bash(grep:*), Bash(bash:*), Bash(jq:*), Bash(cat:*), Bash(tail:*), Bash(kill:*), Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(sleep:*), Bash(qmd:*), Bash(test:*), Bash(hq core work-mesh-bind-trusted:*), Bash(sh core/scripts/pipeline-lane-rows.sh:*), Bash(hq core pipeline conductor:*), Bash(hq core pipeline workers:*), Bash(hq core pipeline driver:*), Bash, Write, AskUserQuestion, Task, mcp__visualize__read_me, mcp__visualize__show_widget
+allowed-tools: Read, Agent, SendMessage, TaskStop, spawn_agent, wait_agent, Bash(hq core worktree-backend:*), Bash(hq core conduct-runner-resolve:*), Bash(hq project:*), Bash(hq runners create:*), Bash(hq runners list:*), Bash(hq runners wait:*), Bash(hq runners message:*), Bash(hq runners questions:*), Bash(hq runners story:*), Bash(bash core/scripts/hq-session.sh:*), Bash(bash core/scripts/hq-detach.sh:*), Bash(ps:*), Bash(grep:*), Bash(bash:*), Bash(jq:*), Bash(cat:*), Bash(tail:*), Bash(kill:*), Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(sleep:*), Bash(qmd:*), Bash(test:*), Bash(hq core work-mesh-bind-trusted:*), Bash(hq core pipeline conductor:*), Bash(hq core pipeline workers:*), Bash(hq core pipeline driver:*), Bash, Write, AskUserQuestion, Task, mcp__visualize__read_me, mcp__visualize__show_widget
 argument-hint: "{project} [--status] [--resume] [--dry-run] [--inline] [--interactive] [--ralph-mode] [--pipeline] [--in-place] [--timeout N]"
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
@@ -28,15 +28,13 @@ script, not a lane, and takes no lane slot.
 
 **User's input:** $ARGUMENTS
 
-## Script Resolution
+## Native CLI Surface
 
-Resolve the shell orchestrator before any shell delegation:
+Status, dry-run, state tracking, and pipeline lane rows all run natively through `hq project`:
 
-1. Prefer `core/scripts/run-project.sh` if it exists.
-2. Otherwise use `.claude/scripts/run-project.sh`.
-3. If neither exists, stop with a clear error.
-
-Store the chosen path as `{run_project_script}`. In this HQ workspace today, the expected path is `.claude/scripts/run-project.sh`.
+- `hq project run --status` / `hq project run <project> --dry-run`
+- `hq project state <init|start|complete|fail|finish|sync> ...`
+- `hq project lanes rows --state {state} --session-id {session_id}`
 
 ## Work Mesh Live — trusted bind (do this first)
 
@@ -86,7 +84,7 @@ hq core conduct-runner-resolve --session-id {session-id}
 
 It prints `subagent` (default) or `runner` (advanced mode, set with
 `/conduct-runners`). Store it as `{runner}`, record it in the run state with
-`--runner {runner}` on `run-project-state.sh init` (Step 3a or 3L.a), and use it
+`--runner {runner}` on `hq project state init` (Step 3a or 3L.a), and use it
 for the whole run:
 
 - `subagent` → Step 3 (default story loop). No `hq runners` command runs, except
@@ -111,19 +109,19 @@ Use `--interactive` only when the user asks to steer edits directly in the paren
 Everything else auto-continues exactly like ralph-mode. Failed or blocked stories still stop the queue.
 
 <!-- advanced-mode:start -->
-> **Note on the legacy detached orchestrator — not the same thing as a lane.** Earlier versions of this skill launched a detached shell subprocess (`nohup bash run-project.sh … --engine claude`) that ran one headless `claude -p` builder per story, outside the pool and outside the worker system. *That* path is retired: `run-project.sh`'s execution loop is frozen and kept only for `--status`, `--dry-run`, and `--help`; it no longer runs stories, and it has no `claude` builder. The `--engine`/`--builder`, `--swarm`, `--tmux`, `--codex-autofix`, and `--no-monitor` flags belonged to it and are not accepted.
+> **Note on the legacy detached orchestrator — not the same thing as a lane.** Earlier versions of this skill launched a detached shell subprocess (`nohup bash … --engine claude`) that ran one headless `claude -p` builder per story, outside the pool and outside the worker system. *That* path is retired: `hq project run` serves only `--status`, `--dry-run`, and `--help`; it does not run stories, and it has no `claude` builder. The `--engine`/`--builder`, `--swarm`, `--tmux`, `--codex-autofix`, and `--no-monitor` flags belonged to it and are not accepted.
 >
 > Current stories run `/execute-task` on a subagent (default) or in a story lane created through `hq runners create` with the invoking session as senior (advanced mode), rather than a bare headless builder.
 <!-- advanced-mode:end -->
 
 ## Step 2 — Status, Help, and Dry Run
 
-Use `{run_project_script}`:
+Use `hq project run`:
 
 ```bash
-bash {run_project_script} --status
-bash {run_project_script} --help
-bash {run_project_script} --dry-run {project}
+hq project run --status
+hq project run --help
+hq project run {project} --dry-run
 ```
 
 Display the important output to the user and stop.
@@ -164,7 +162,7 @@ Record the run in `workspace/orchestrator/{project}/state.json` with the state
 helper, including the runner:
 
 ```bash
-bash core/scripts/run-project-state.sh init {project} --company {company} \
+hq project state init {project} --company {company} \
   --session-id {session-id} --provider {provider} --model {model} --effort {effort} \
   --runner subagent
 ```
@@ -181,7 +179,7 @@ For each approved incomplete story:
 
 1. Announce the story id, title, and worker sequence. Keep the existing branch
    setup and best-effort Linear sync. Record the story as running:
-   `bash core/scripts/run-project-state.sh start {project} {story-id}`.
+   `hq project state start {project} {story-id}`.
 2. Unless `--in-place`, or `repoPath` is empty, not in a git repo, or has the
    HQ root as its git top level, work in worktrees under `{hq_root}/workspace/worktrees/{project}/`, made with
    `hq core worktree-backend add --repo {repoPath} --path {path} --new-branch {branch} --base {ref} --no-track`:
@@ -343,11 +341,11 @@ Before dispatch, record the run's company, project, session id, provider choice,
 model, and effort in `workspace/orchestrator/{project}/state.json` with the
 state helper. Do not write state.json by hand: the progress band reads the
 standard shape (`prd_path`, `progress`, `current_tasks`, `completed_tasks`,
-`failed_tasks`) that `.claude/scripts/run-project.sh` writes, and a hand-written
+`failed_tasks`) that `hq project run` expects, and a hand-written
 file shows 0/0.
 
 ```bash
-bash core/scripts/run-project-state.sh init {project} --company {company} \
+hq project state init {project} --company {company} \
   --session-id {session-id} --provider {provider} --model {model} --effort {effort} \
   --runner runner
 ```
@@ -363,7 +361,7 @@ For each approved incomplete story:
 
 1. Announce the story id, title, and worker sequence. Keep the existing branch
    setup and best-effort Linear sync. Record the story as running:
-   `bash core/scripts/run-project-state.sh start {project} {story-id}`.
+   `hq project state start {project} {story-id}`.
 2. Write the story brief to a file and create the story worker lane:
 
    ```bash
@@ -414,11 +412,11 @@ For each approved incomplete story:
    `passes` remains spec acceptance data, not a board column. Mark `passes: true`
    only after the existing evidence and quality gates pass.
 7. Update state.json after every story, before dispatching the next one. A
-   verified story: `bash core/scripts/run-project-state.sh complete {project} {story-id} --commit {sha}`
+   verified story: `hq project state complete {project} {story-id} --commit {sha}`
    (after `passes: true` is written; the last one marks the run completed). A
-   failed story: `bash core/scripts/run-project-state.sh fail {project} {story-id} --error "{reason}"`;
+   failed story: `hq project state fail {project} {story-id} --error "{reason}"`;
    add `--blocked` for `INVALID_RETURN_FORMAT`, `NEEDS_INTERACTION`, `TIMEOUT`
-   and other blocks. When the run stops early, `bash core/scripts/run-project-state.sh finish {project}`
+   and other blocks. When the run stops early, `hq project state finish {project}`
    marks it `paused`. Each command recomputes `progress` from prd.json.
 
 Stories are dispatched one at a time by default. Independent stories may run
@@ -772,7 +770,7 @@ only loop, and it runs outside every lane.
 
 - Ends every turn in which a pipeline lane is live with the lane rows. Pull
   them once with
-  `sh core/scripts/pipeline-lane-rows.sh --state {state} --session-id {session_id}`
+  `hq project lanes rows --state {state} --session-id {session_id}`
   (one JSON array: an item per mapped hq loop lane and one
   `kind: "driver"` item). Call `mcp__visualize__read_me` with `["mockup"]`
   once per session first, silently, then render `mcp__visualize__show_widget`
@@ -899,7 +897,7 @@ Process:
    - commit per story
    - mark `passes: true` only after verification (worker proof, commits, and the evidence check `hq core verify-story-deliverables --evidence-json … --commits-json … --write` exit 0)
    - do not claim `workers_run` or worker-backed completion unless `/execute-task` actually ran through the worker system
-   - update `workspace/orchestrator/{project}/state.json` with `core/scripts/run-project-state.sh` (`init` once, then `start` and `complete`/`fail` per story, as in Step 3b)
+   - update `workspace/orchestrator/{project}/state.json` with `hq project state` (`init` once, then `start` and `complete`/`fail` per story, as in Step 3b)
 6. Pause between stories and ask continue / adjust / stop.
 
 Do not spawn an end-to-end `/execute-task` sub-agent in Codex interactive mode unless the user explicitly asks for delegated agent work. Bounded helper agents are okay only when explicitly requested or clearly available, and they must return compact structured output.
@@ -916,7 +914,7 @@ contract. Either way it differs only in that it does not pause.
 
 In default mode the story subagents live inside the session, so a session that
 ends mid-run stops the in-flight story too. A new session resumes with the same
-`run-project-state.sh init` and the session's
+`hq project state init` and the session's
 `workspace/orchestrator/conduct-subagents/{session-id}/runs.json`. The detachment,
 waiter and lane recovery text below applies to advanced mode.
 
@@ -951,7 +949,7 @@ If any pre-flight check cannot be satisfied, stop and surface it; do not start t
 The operational differences from default inline are then:
 
 1. **Skip the preflight approval gate (Step 3a, or Step 3L.a in advanced mode).** Still run the preflight explorer slot to build the plan (claimed or resumed the same way), but do not pause for approval — log the plan to `workspace/orchestrator/{project}/codex-session-plan.md` and proceed.
-2. **Auto-advance.** Run the Step 3b story loop (Step 3L.b in advanced mode) for every approved incomplete story back to back. Do not pause between stories (the story loop already auto-advances; ralph-mode also skips the >10-story and session-mode pauses). All per-story invariants still hold: JSON-validate the worker return, enforce the worker-proof gate, verify parent-visible commits, mark `passes: true` only after verification, and update `state.json` after each story with `core/scripts/run-project-state.sh` (Step 3b.7 or Step 3L.b.7).
+2. **Auto-advance.** Run the Step 3b story loop (Step 3L.b in advanced mode) for every approved incomplete story back to back. Do not pause between stories (the story loop already auto-advances; ralph-mode also skips the >10-story and session-mode pauses). All per-story invariants still hold: JSON-validate the worker return, enforce the worker-proof gate, verify parent-visible commits, mark `passes: true` only after verification, and update `state.json` after each story with `hq project state` (Step 3b.7 or Step 3L.b.7).
 3. **Run regression gates on cadence.** Apply Step 3c (Step 3L.c in advanced mode) every 3 completed stories exactly as in inline mode.
 4. **Report once.** Emit one compact line per story to the transcript (`[{story_id}] {status} · {files_changed} files · {first_commit_short_sha}`); send anything longer to `workspace/threads/journal/<date>/<story-id>.md`. Surface a single summary at the end rather than pausing throughout.
 5. **Bound wedge time.** In default mode, apply "Stuck stories" (Step 3b). In advanced mode, a lane that never returns must not stall the run forever. Set the waiter's `deadline` file from the per-story budget (default ~20 min; honor `--timeout N` minutes if passed) — **not** the runner's `timeoutSecs`, which only prints a repeating warning and never kills, so on its own it bounds nothing and the waiter would loop for a `CONDUCT_EXIT` marker that never arrives. When the waiter returns `outcome: deadline`, the lane is **still running**: ask the runner to stop and wait for its `CONDUCT_EXIT` marker (dispatch protocol §5 — signalling the wrapper group never reaches the engine, which the runner spawns detached into a group of its own). Mark the story `blocked` with reason `TIMEOUT`, stop, and surface it either way. Retire the slot with `recycle --force` **only if the lane stopped cleanly and §5's confirmation reported `engine_gone=yes`** — that confirmation runs on every outcome, not just this one, so a `died` or `never-started` lane with a surviving engine group is held back the same way; if the marker never arrived or the group still has members, leave the slot `running`, say the engine may still be live, and let the user decide — reusing an unconfirmed slot puts the next worker in a lane the old one is still writing to. Do not silently move on. Slow back-pressure (e.g. heavy E2E) is the usual cause.

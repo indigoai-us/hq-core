@@ -104,7 +104,7 @@ dispatch, then capture
 `since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"` immediately before the create, message,
 resume, or question-answer call. After the call, start one watcher for that lane
 and round with
-`bash core/scripts/lanes-completion-watch.sh start --lane <lane-id> --provider
+`hq project lanes watch start --lane <lane-id> --provider
 codex --session-id "$CODEX_SESSION_ID" --since "$since" --round-id "$round_id"`.
 That starts a persistent `hq monitor` targeted to the parent session; it checks
 `hq runners show` before and after each bounded `hq runners wait --any <lane> --for

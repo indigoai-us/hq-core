@@ -28,14 +28,14 @@ Run `hq whoami` and `hq companies list`, and read the "Owner context" block.
    and offer to draft a short note to their company's owner instead.
 3. **Their plan, when the flow depends on it.** Check it as
    `skills/pricing.md` says; never guess it. Inviting people, sharing a
-   connected app and sharing a key are included in every plan (within the
-   legacy Starter limits of 5 people, 3 connected apps and 10 keys). Hosted
-   agents, Slack agents included, run on a hosted box. On the usage card
-   (every account created from 2026-10-16) that is a box price, from $100 a
-   month for the small size, plus $0.05 per agent run. On the legacy plans
-   they are not part of Starter, and HQ refuses one on a Starter company; on
-   HQ Workforce each agent is billed per box on top of the plan. If HQ refuses
-   something or quotes a price, pass that answer on.
+   connected app and sharing a key are included on Prepaid Credits (no seat
+   fee) and on every legacy plan (within legacy Starter limits of 5 people, 3
+   connected apps and 10 keys). Hosted agents, Slack agents included, are Cloud
+   Bots: they bill by the hour from credits while running, from about 100K
+   credits ($100) a month for the smallest size running all month, less when
+   idle. On legacy Starter, HQ asks for billing
+   first; on legacy Workforce, agents bill per box on top of the plan. If HQ
+   refuses something or quotes a price, pass that answer on.
 
 Never ask anyone to paste a token, a code, a password or a key into this chat.
 Tokens go into the HQ console, codes go into the other agent, keys go through
@@ -53,9 +53,9 @@ what the Bots page shows.
    a job drawn from their business.
 2. Run `hq agents provision "<name>" --company <slug> --model <model>` without
    `--yes` and tell them the price it quotes. Only after they say yes, run it
-   again with `--yes`. If it exits with code 3, HQ needs payment first
-   (a card on the usage card; a change of plan on legacy Starter): pass on what it says and
-   the checkout link it prints, and say an owner has to complete it.
+   again with `--yes`. If it exits with code 3, HQ needs a card on file or
+   credits first: pass on what it says and the checkout link it prints, and say
+   an owner has to complete it.
 3. Follow it with `hq agents status <name> --company <slug> --json`. When it
    shows a model sign-in link and code (or run `hq agents login-code`), give
    both to them and wait for "done".
@@ -105,33 +105,32 @@ When something goes wrong:
 - `hq agents retry` does not clear a step that is waiting on a person. Say
   which person action is still open instead.
 
-## Another agent, connected from the console
+## Another agent, connected over MCP
 
-Agents HQ does not host (grokbot, OpenClaw, Muse, or anything that can
-use MCP) connect as an "External bot". Creating one happens only in the
-console; you guide, they click. External bots are not available on legacy
-Starter; elsewhere they add no per-bot charge. If HQ asks for billing first,
-pass that on.
+Any agent HQ does not host (Grok Bot, grokbot, OpenClaw, Hermes, Muse, or
+anything that can use MCP) connects to HQ directly through the HQ connector.
+There is no code to make and nothing to install on the bot's machine. The
+old "External bot" sign-up with a one-time code and `hq agent enroll` was
+retired on 2026-10-31; never offer it.
 
-1. Ask which agent it is and where it runs.
-2. Send them to `https://hq.computer/companies/<slug>/agents`, then Add bot,
-   a name, **External bot**, the agent's framework, and **Create and get
-   code**. The code works once and expires in 15 minutes. It goes into the
-   other agent, never into this chat.
-3. On the machine where that agent runs, the console's prompt does the rest,
-   or by hand: `pnpm add -g @indigoai-us/hq-cli`, then
-   `hq agent enroll <CODE> --company <slug>`, `hq agent kit install`, and
-   registering `hq agent mcp` as an MCP server in that agent.
-4. `hq agent probe` on that machine passing, or the Enrolled badge in the
-   console, means it worked. If the code expired, `hq agents rotate <uid>`
-   makes a new one.
+1. Ask which agent it is.
+2. Add the HQ connector to that agent as a remote MCP server (streamable
+   HTTP) at `https://hq-mcp.hq.computer/mcp`, named `hq`. Grok Bot adds it
+   when asked in its chat: "Add a custom MCP server called "hq" at
+   https://hq-mcp.hq.computer/mcp. It uses OAuth, so show me the connect card
+   and let me sign in to HQ." Other agents take the URL in their MCP settings.
+3. The person signs in to HQ in the browser when the agent asks. The agent
+   then works with that login's access: the company's files, search,
+   messages, projects and skills, and secrets by name without their values.
+4. Check it worked: ask the agent to call `hq_whoami`. It should name the
+   person and their companies.
 
-Tell them what it gets: the company's files, messages, search, and the keys
-shared with it, the same context their own agents have.
+The console shows the same steps per app at Integrations, then **Connect for
+someone**, then **A person**, with a tab for Claude, ChatGPT, Claude Code,
+Codex, Grok and Grok Bot. Copy the URL from there if it differs.
 
-If they only mean their own Claude, ChatGPT, Codex or Grok (the chat apps, not
-a bot), that is simpler: Integrations, then **Connect an agent** in the
-console, and they sign in in the browser.
+If an older bot was set up with a code before 2026-10-31, it keeps working.
+Do not set up new ones that way.
 
 ## Inviting a teammate
 

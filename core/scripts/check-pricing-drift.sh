@@ -67,6 +67,15 @@ jq -e '.version == 1 and (.plans | type == "array")' "$TMP/live.json" >/dev/null
 # one side only is drift.
 PROJECT='{
   currency, interval,
+  prepaid: (.prepaid | if . == null then null else {
+    schemaVersion, rateBookVersion, currency, creditsPerUsd, seatPriceUsd,
+    starterCreditsPerVault, starterCreditsPerVaultUsd,
+    creditExpiryActive: (.creditExpiryActive // null), creditValidityDays: (.creditValidityDays // null),
+    monthlyIncludedCredits, creditConsumptionOrder, zeroBalanceBehavior,
+    packs: ([(.packs // [])[] | {key: .id, value: {faceUsd, discountPct, priceUsd, creditsGranted, validityDays: (.validityDays // null)}}] | from_entries),
+    skus: ([(.skus // [])[] | {key: .skuId, value: {category, unit, creditsPerUnit, listUsdPerUnit, creditsPerHour: (.creditsPerHour // null), optInDefaultOff}}] | from_entries),
+    categories: ([(.categories // [])[] | .id] | sort)
+  } end),
   plans: ([.plans[] | {key: .id, value: {monthlyUsd, includedAgents, included, hardLimits,
                                           newSignupsUntil: (.newSignupsUntil // null)}}] | from_entries),
   usage: (.usage | if . == null then null else {
@@ -110,7 +119,7 @@ if [ -n "$diffs" ]; then
   echo "check-pricing-drift: DRIFT between $SHIPPED and $URL" >&2
   printf '%s\n' "$diffs" | sed 's/^/  /' >&2
   missing=""
-  for block in usage signup; do
+  for block in prepaid usage signup; do
     if jq -e --arg b "$block" '.[$b] == null' "$TMP/b.json" >/dev/null \
       && jq -e --arg b "$block" '.[$b] != null' "$TMP/a.json" >/dev/null; then
       missing="$missing $block"

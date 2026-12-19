@@ -148,7 +148,7 @@ blocked by retired, superseded, or pending-question state; run them in
    round_id="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
    since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
    hq runners create ...
-   bash core/scripts/lanes-completion-watch.sh start --lane <lane-id> \
+   hq project lanes watch start --lane <lane-id> \
      --provider codex --session-id "$CODEX_SESSION_ID" \
      --since "$since" --round-id "$round_id"
    ```
@@ -371,8 +371,7 @@ Arm the watcher immediately.
 
 Generate a unique `round_id`, then capture `since="$(date -u
 +%Y-%m-%dT%H:%M:%SZ)"` immediately before each `hq runners message`. After the
-command returns, arm a new round watcher with `bash
-core/scripts/lanes-completion-watch.sh start --lane <lane> --provider codex
+command returns, arm a new round watcher with `hq project lanes watch start --lane <lane> --provider codex
 --session-id "$CODEX_SESSION_ID" --since "$since" --round-id "$round_id"`. Use
 `hq runners message <lane> --text <instruction>` (or `--text-file`) for a
 worker lane. Use `hq runners link send` for an adopted session. Include the
@@ -410,11 +409,11 @@ slot is one worker lane; create resumes that worker's previous lane thread when
 possible. If it is still live, send the next instruction with `hq runners
 message`.
 
-For a QA lane, use `lanes-workers.sh needs-qa`: frontend and designer roles
+For a QA lane, use `hq project lanes workers needs-qa`: frontend and designer roles
 need QA; otherwise UI file extensions trigger it. After a lane opens a PR, use
-`lanes-workers.sh ci` to read `gh pr checks` output. The check loop waits for a
+`hq project lanes workers ci` to read `gh pr checks` output. The check loop waits for a
 stable set, fails closed on unreadable checks, and reports no checks separately
-from pass. Count CI fix rounds with `lanes-workers.sh ci-round`; after the
+from pass. Count CI fix rounds with `hq project lanes workers ci-round`; after the
 configured maximum, return the decision to the operator rather than looping.
 When `needs-qa` returns `yes`, create a `qa-tester` lane from the QA role brief,
 send it the PR URL, and wait for its envelope. Return QA failures to the owning

@@ -2,7 +2,7 @@
 type: reference
 domain: [operations, engineering]
 status: canonical
-tags: [hq-deploy, hq-cli, databases, aurora-dsql, billing, workforce-plan]
+tags: [hq-deploy, hq-cli, databases, aurora-dsql, billing, prepaid-credits]
 relates_to:
   - vault-databases.md
   - quick-reference.md
@@ -14,8 +14,8 @@ An app deployed with HQ Deploy can have its own Postgres-compatible database (Au
 
 ## Who can use it
 
-- Every company. A company on legacy Starter can be refused while HQ enforces Starter limits. For any other message, relay what HQ returns.
-- When refused, a company on Starter gets "Remote databases are not available yet on this company's plan" with the price and an upgrade link. Upgrading the plan makes the feature available right away.
+- Every company on Prepaid Credits or a paid legacy plan. A pre-cutover company still on legacy Starter can be refused while legacy limits apply. For any other message, relay what HQ returns.
+- When refused, relay the exact message and billing link HQ returns. Adding a card or moving off legacy Starter makes the feature available right away.
 - Indigo's own apps are exempt from billing.
 - A company can hold 20 database apps. Deleted apps count until their database is removed (see "Delete and retention"). Ask HQ support if you need more.
 
@@ -23,7 +23,7 @@ An app deployed with HQ Deploy can have its own Postgres-compatible database (Au
 
 | Item | Amount |
 |---|---|
-| Each database app | $10 a month, prorated, added to the company's Team subscription |
+| Each database app | $10 a month, prorated (billed to the company's billing account; see `pricing-and-billing.md`) |
 | Included each month | 250,000 compute units (DPU) and 1 GB of storage |
 | Extra compute | $32 per 1M DPU |
 | Extra storage | $1.32 per GB-month |

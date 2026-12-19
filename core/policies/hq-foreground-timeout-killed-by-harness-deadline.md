@@ -22,7 +22,7 @@ Treat those exact limits as evidence from that harness, not as a portable promis
 
 ```bash
 # WRONG — declares 2400s but the harness kills it at 600s (exit 143):
-timeout --foreground 2400s node core/scripts/workflow-runner.mjs <script> 2>&1 | tail -80
+timeout --foreground 2400s hq project workflow <script> 2>&1 | tail -80
 #   → Exit code 143 — Command timed out after 10m 0s
 
 # RIGHT — launch as a harness-tracked background task (Bash run_in_background: true).

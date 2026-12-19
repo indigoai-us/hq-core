@@ -1,0 +1,1 @@
+- The session naming policy now loads at the start of every session instead of only when a prompt mentions sessions or titles, and its docs point at the native `hq core session-title` and `hq core session-title-config` commands instead of the retired scripts.

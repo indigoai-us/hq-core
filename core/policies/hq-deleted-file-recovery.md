@@ -5,14 +5,29 @@ when: ((delete || deleted || undelete || recover || recovery || restore || quara
 on: [UserPromptSubmit, PreToolUse]
 enforcement: hard
 tier: 1
-version: 3
+version: 4
 created: 2026-09-26
-updated: 2026-11-16
+updated: 2026-12-18
 source: owner-request
 public: true
 ---
 
 ## Rule
+
+To recover a specific deleted HQ file, follow this procedure, and confirm its exact path and owner before any vault request.
+
+1. This is for one specific HQ file. Do not use it for ordinary Git operations or unrelated file deletion.
+2. Keep user-controlled values out of shell source. Read each exact key into a shell variable without evaluating it and pass it as one quoted argument (`"$key"`). Quote the company slug and HQ root the same way. Never paste a raw vault key into a command, and never use a wildcard.
+3. Use only the exact company or personal vault that owns the file. A restore writes data and can replace current content. Before restoring, confirm with the user the target scope, exact key, content version and local destination.
+4. List versions with `hq files --company "$company" versions "$key"`, or `hq files versions "$key" --personal`. A delete marker is not a content version.
+5. Restore after the user approves the write: `hq files --company "$company" restore "$key" --version-id "$version"`, or `hq files restore "$key" --personal --version-id "$version"`. Omit `--version-id` to undelete the exact key. Do not add `--yes` unless the user approved this exact overwrite.
+6. After a company restore, confirm the local destination is correct and can be overwritten, then run `hq files --company "$company" get "$key" --hq-root "$hq_root"`. Verify the file exists and inspect its contents.
+7. The released hq-cli cannot restore from the Desktop local git mirror, list or restore scope-quarantined files (`<HQ>/.hq/scope-quarantine/`), or materialize a personal-vault file locally. For any of these, stop and ask the HQ maintainer for an approved procedure. Do not substitute a shell, Git, copy or sync workaround.
+8. If the company, key, version or local destination is unclear, stop and ask the owner.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 Use this procedure only to recover a specific HQ file. Confirm its exact path and owner before any vault request. Do not use it for ordinary Git operations or unrelated file deletion.
 

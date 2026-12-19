@@ -6,14 +6,37 @@ on: [SessionStart, PreToolUse, UserPromptSubmit]
 enforcement: hard
 public: true
 vendor_public_ok: true
-version: 3
+version: 4
 created: 2026-05-31
-updated: 2026-12-04
+updated: 2026-12-18
 source: user-correction
 tags: [hq-core, company-isolation, credentials, policies, session]
 ---
 
 ## Rule
+
+When a company is bound mid-session, read its hard policies in `companies/{co}/policies/` BEFORE any infrastructure, deploy or credential work.
+
+SessionStart injects company policies only for the company known at session start. A mid-session bind (`hq-session.sh set company_slug`, or working straight into a company task) leaves them unloaded until you read them.
+
+Never fall back to another company's profile or credentials. A `NoCredentials` error is not permission to guess.
+
+Binding or adding a second company mid-session is allowed for an operator who is a member of both. Warn in one line naming both companies and confirm once per pair (`hq-cross-company-warn-and-confirm`). It is never blocked locally.
+
+Unattended HQ agents (fleet agents, Outpost jobs, scheduled, cron or background sessions, or `HQ_UNATTENDED` / `HQ_SESSION_UNATTENDED` set) take production AWS credentials only through `hq secrets exec`. They have no local AWS-profile fallback.
+
+Interactive assistants (a person is driving this session) may use a named local AWS profile for company AWS or prod work only when all four are true:
+
+1. A verified company member in this conversation explicitly named the profile.
+2. The name matches the company's manifest `aws_profile` or a profile documented in that company's settings or policies. Do not invent a name.
+3. The call verifies the profile's account belongs to that company (for example `AWS_PROFILE=<name> aws sts get-caller-identity`) without reading `~/.aws/credentials`, `~/.aws/config`, env files, or printing secret values.
+4. The command uses the profile reference (`AWS_PROFILE=...`), never pasted keys.
+
+Prefer the vault when it authenticates as the identity the task needs. If vault-injected keys authenticate as the wrong identity, stop using them. In an interactive session use the owner-named profile above; if the owner has not named an allowed one, say the vault identity is wrong and stop.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 ALWAYS, when a company is bound mid-session (e.g. `hq-session.sh set company_slug`, or working straight into a company task), load that company's hard-enforcement policies (`companies/{co}/policies/`) BEFORE any infrastructure, deploy, or credential work. SessionStart only injects company policies for the company known at session start, so a mid-session bind leaves them unloaded until you read them explicitly.
 

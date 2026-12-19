@@ -3,13 +3,13 @@ id: hq-session-title-grammar
 title: Name the session with one meaningful glyph, company-first
 scope: global
 trigger: a session whose subject has become clear and whose title is still a slug or host autoname
-when: session || title
-on: [UserPromptSubmit]
+when: always
+on: [SessionStart]
 enforcement: soft
 public: true
-version: 6
+version: 7
 created: 2026-08-26
-updated: 2026-09-02
+updated: 2026-12-18
 source: user-correction
 tags: [session, naming, ergonomics]
 ---
@@ -105,7 +105,7 @@ directory slug.
 
 Keep the whole title at or under roughly 56 characters.
 
-`core/scripts/session-title.sh` emits a tier 2 or tier 3 glyph, the company, the
+The native `session-title` hook emits a tier 2 or tier 3 glyph, the company, the
 product (when the session cwd sits inside `repos/`) and a slug automatically
 (when the setting allows), deriving the stage from the active slash command. It
 never emits 🙋 — it cannot know that — and never a craft glyph, since its only
@@ -129,10 +129,12 @@ hook — it is the entire feature. Honour the user's setting first either way.
 
 ### Honour the user's setting
 
-Session auto-naming is a user setting. Before renaming a session, resolve it:
+Session auto-naming is a user setting. The hook resolves it before it sends
+the first-turn reminder, so a reminder means naming is on in `full` mode. To
+check it yourself:
 
 ```bash
-bash core/scripts/session-title-config.sh
+hq core session-title-config
 ```
 
 It prints `enabled=` and `mode=`, resolving env → `personal/settings/session-title.yaml`

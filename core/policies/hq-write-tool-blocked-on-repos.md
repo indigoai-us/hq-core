@@ -4,14 +4,30 @@ title: "Write/Edit is blocked on repos/ paths — use a worktree for code"
 when: write || edit || repos
 on: [SessionStart]
 enforcement: hard
-version: 6
+version: 7
 created: 2026-05-24
-updated: 2026-09-28
+updated: 2026-12-18
 source: session-learning
 public: true
 ---
 
 ## Rule
+
+Do NOT use Write or Edit on any file under `repos/`, including a symlink that resolves there; edit code in a git worktree under `workspace/worktrees/`.
+
+1. A PreToolUse hook blocks these paths. There is no bypass: `HQ_BYPASS_REPO_WORKTREE` does not exist and will not be added.
+2. **Code repos.** Create a worktree with the shipped helper, then edit, commit and open the PR from there. Never edit repo files in place.
+   ```bash
+   bash core/scripts/worktree.sh --name <kebab-slug> --source <repo-path>
+   ```
+   It cuts a fresh branch at `workspace/worktrees/{repo}/{name}/` off `origin/<default-branch>` and leaves the source repo untouched.
+3. **`workspace/worktrees/` is the only sanctioned worktree location.** Nothing under `repos/` is a valid Edit/Write target: not a plain checkout, not a knowledge tree, not a git worktree created there. The guard has no exemptions.
+4. **Knowledge does not live under `repos/`.** It lives in real directories at `personal/knowledge/` or `companies/{co}/knowledge/`, edited through that canonical path. Personal knowledge may use embedded Git. Company knowledge is a plain directory synced through its company vault: never initialize or commit Git there.
+5. **A knowledge path that is a symlink into `repos/` is an invalid legacy layout.** Materialize it as a real canonical directory before editing. Do not use a Bash write workaround that preserves the symlink.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 Do NOT use the Write or Edit tool for any file under `repos/` — including symlinks that resolve there. A PreToolUse hook blocks paths such as:
 

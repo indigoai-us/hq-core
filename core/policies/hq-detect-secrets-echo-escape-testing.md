@@ -5,13 +5,15 @@ when: secret || credential || credentials || password || passphrase || token || 
 on: [UserPromptSubmit, AssistantIntent, PreToolUse]
 enforcement: hard
 public: true
-version: 3
+version: 4
 created: 2026-04-18
-updated: 2026-09-15
+updated: 2026-12-18
 source: session-learning
 ---
 
 ## Rule
+
+A secret-shaped literal is blocked whatever command carries it; build test values from fragments, and never add a command-keyword exception.
 
 The native `hq-hook` `detect-secrets` guard blocks a secret-shaped literal regardless of
 which command carries it. `echo`, `grep`, `sed`, and `awk` get no special
@@ -46,7 +48,12 @@ front of it. Every pattern carries a left boundary of `(^|[^a-zA-Z0-9])`, so a
 quote placed immediately before `sk-` **satisfies** the boundary and the line
 still matches. Split after the `sk`, not before it.
 
-## Do not widen the patterns without the boundary
+Never widen a pattern without its left boundary, and keep the runtime hook in
+sync with the shared catalog at `core/scripts/lib/secret-patterns.sh`.
+
+## Reference
+
+### Do not widen the patterns without the boundary
 
 Each pattern is anchored with `(^|[^a-zA-Z0-9])`. Without it, `sk-` matches
 mid-word and ordinary HQ filenames read as credentials — `a-risk-...`,

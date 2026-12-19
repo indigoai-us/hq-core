@@ -5,13 +5,39 @@ when: artifact || canvas || share || deploy || publish || present || secret || c
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 tier: 1
-version: 2
+version: 3
 created: 2026-07-15
 source: prd:hq-prefer-native-capabilities/US-001
 public: true
 ---
 
 ## Rule
+
+Use `/deploy` for URL-shaped deliverables and `/hq-share` for vault paths; never publish or host a result on a runtime-native surface.
+
+This holds in every runtime (Claude Code, Codex, Grok Build, Slack-connected agents). Do NOT deliver through:
+
+- **Claude artifacts or canvas, Grok message canvas, Slack canvas.** These render previews. They are not delivery channels: no access control, no vault, no tenant isolation. A canvas MAY be an ephemeral preview while iterating. Once the user asks to publish, host, present or keep something at a link, deploy it and share the link.
+- **Ad-hoc hosting.** One-off local servers, pastebins, gists, unmanaged buckets, or any hosting reached outside HQ commands.
+
+Use instead:
+
+| Need | Use |
+|------|-----|
+| Share a URL-shaped artifact (report, dashboard, deck, site) | `/deploy` |
+| Share a vault path | `/hq-share <path>` |
+| Browse or grant vault access | `/hq-files` |
+| Use a credential, secret or token in a command | `/hq-secrets`, `hq run`, `hq secrets exec` |
+
+**Slack attachment exception.** When the user explicitly asks to attach a local file in the current, already-authorized Slack conversation, use the native audited Slack upload helper. This does not authorize posting to a different or unrequested channel.
+
+Never paste secret values into any chat, canvas, artifact or file surface. Inject them by name through the secrets commands above.
+
+Deploy-flow detail is in `core/policies/hq-deploy-reinforcement.md` and `core/policies/auto-deploy-on-create.md`.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 Use /deploy for URL-shaped deliverables and /hq-share for vault paths; explicitly requested local Slack attachments may use the native audited upload helper.
 

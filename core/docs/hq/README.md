@@ -390,12 +390,11 @@ HQ uses the **Ralph Methodology** for autonomous coding.
 /run-project auth-system --retry-failed
 ```
 
-The orchestrator script lives at `core/scripts/run-project.sh` and can also be run directly:
+Status and dry-run previews can also be run directly via `hq project run`:
 
 ```bash
-core/scripts/run-project.sh my-project --dry-run     # Preview without executing
-core/scripts/run-project.sh my-project --verbose     # Detailed output
-core/scripts/run-project.sh my-project --timeout 30  # Per-story timeout (minutes)
+hq project run my-project --dry-run                  # Preview without executing
+hq project run --status                              # Current orchestrator status
 ```
 
 ---
@@ -475,7 +474,7 @@ my-hq/
 │   │   └── private/           # Private knowledge bases (populated via packs / sync)
 │   ├── packages/              # Packaged extensions
 │   ├── policies/              # Cross-cutting rules (~259)
-│   ├── scripts/               # Shared shell utilities (run-project.sh, hq core audit-log, …)
+│   ├── scripts/               # Shared shell utilities (hq-session.sh, hq core audit-log, …)
 │   ├── settings/              # Orchestrator config
 │   └── workers/
 │       ├── public/            # Bundled workers (44 across dev-team, content-*, social-*, gardener-team, …)

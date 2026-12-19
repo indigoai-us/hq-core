@@ -5,15 +5,32 @@ when: /deep-plan || /startwork
 on: [UserPromptSubmit]
 enforcement: hard
 tier: 1
-version: 1
+version: 2
 created: 2026-05-05
-updated: 2026-05-05
+updated: 2026-12-18
 source: user-correction
 learned_from: 2026-05-05 session — `/startwork {co} {repo} /deep-plan {feature-path} ...` was treated as free-text task description; agent entered Claude Code's built-in plan mode (EnterPlanMode → ~/.claude/plans/*.md), then with auto mode active called ExitPlanMode and implemented ~40 files of a feature branch directly. The deep-plan skill never ran. No prd.json. No board entry. No questionnaire. User: "this is a big failure of hq."
 public: true
 ---
 
 ## Rule
+
+When `/deep-plan` is invoked in any form, load and run the skill at `.claude/skills/deep-plan/SKILL.md`; never plan mode, never implementation.
+
+Any form means a direct slash command, a token in `/startwork` arguments, or a reference anywhere in a session's first prompt.
+
+1. **The skill is the only valid path.** It writes `companies/{co}/projects/{name}/prd.json` and `README.md`, registers the project in `companies/{co}/board.json`, and hard-stops at `/handoff`.
+2. **NEVER call `EnterPlanMode`** during a `/deep-plan` invocation. If you are about to, STOP and re-read the HARD RULES in `.claude/commands/deep-plan.md`.
+3. **NEVER write to `~/.claude/plans/`** during a `/deep-plan` invocation.
+4. **NEVER implement code** in a `/deep-plan` session. Permitted writes are `companies/{co}/projects/{name}/` and the `companies/{co}/board.json` entry. No repo source edits, no `git commit` in target repos, no migrations, no infra. Implementation happens in a fresh session via `/run-project {name}` or `/execute-task {name}/US-001`.
+5. **Auto mode pauses.** If auto mode is active, announce: *"Auto mode paused for /deep-plan — questionnaire requires user input."* Then ask question by question with `AskUserQuestion`. Auto mode may resume after `/handoff`, at the user's discretion.
+6. **`/startwork` short-circuit.** If `/startwork` arguments contain a `/deep-plan` token, or a bare `deep-plan` token, `/startwork` aborts classification and routes straight to the skill with the remaining args as the project description. It does not classify the task, pick a worker pipeline or enter Task Mode. Suggest `/startwork {co} deep-plan ...` or a separate `/deep-plan` message, never `/startwork {co} /deep-plan ...`.
+
+This rule supersedes `defaultMode: "plan"` in `.claude/settings.json`, the `<auto-mode>` system reminder, and any prior session context.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 When `/deep-plan` is invoked — directly as a slash command, embedded in `/startwork` arguments, or referenced anywhere in a session's first prompt — the agent MUST:
 

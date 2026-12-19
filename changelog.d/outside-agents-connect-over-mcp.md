@@ -1,0 +1,1 @@
+- HQ now tells you the right way to connect an agent that runs somewhere else, such as Grok Bot, OpenClaw or Hermes: add the HQ connector over MCP and sign in to HQ. It no longer points you to the retired one-time code sign-up.

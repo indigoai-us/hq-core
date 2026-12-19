@@ -5,11 +5,27 @@ when: deploy || share
 on: [UserPromptSubmit, AssistantIntent, PreToolUse, PostToolUse]
 enforcement: hard
 public: true
-version: 3
+version: 4
 created: 2026-04-28
 ---
 
 ## Rule
+
+`/deploy` is the default sharing path for any HQ artifact with a URL form: deploy first and put the link in the response.
+
+Prefer it over Vercel, Netlify, GitHub Pages, S3 or file attachments unless `~/.hq/deploy-prefs.json` sets another preference.
+
+1. **Surface `/deploy` proactively** when a deliverable artifact is created (deck, dashboard, multi-page report), the active story has `metadata.deliverable: true`, the user signals share intent (share, send, present, show, link for), or names an external recipient. Never hand the user a local file to upload elsewhere.
+2. **Before drafting an outbound message that references an artifact,** deploy it if needed and use the returned URL. Surface only the correct gate details, never a raw password.
+3. **Auth miss.** If `~/.hq/cognito-tokens.json` is missing or expired, announce it, run `/hq-login` first, and resume the deploy on the same turn. Never let a deploy degrade silently to preview-only.
+4. **Gate sensitive artifacts:** a path under `companies/*/data/` or `repos/private/**`, PII in the content, a financial filename (revenue, mrr, arr, payroll, salary, pnl, forecast, runway, burn), or the user calling it private, confidential, sensitive or internal-only. Mode: `company` for org-only intent, `private` for named emails or domains, else `password`.
+5. **Prove the gate.** Report a gate as active only after a 2xx from its mutation, an authenticated `GET /api/apps/{appId}` showing that protection, and an anonymous request to the live URL returning `302`. If a company gate cannot be proven, fall back to password mode and prove that. If neither is proven, exit non-zero: never report the deploy as gated or usable, and never silently publish a sensitive artifact as public.
+6. **Passwords.** Announce a generated password exactly once, with the link, and save it to `~/.hq/deploy-passwords.json` at mode `0600`. Never echo it again.
+7. **No password** for public pages, docs or `repos/public/**` artifacts with no PII, or when the user says to make it public.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 `/deploy` (the hq-deploy skill) is the default and reinforced sharing path for any HQ artifact that has a URL form. Prefer it over ad-hoc Vercel, Netlify, GitHub Pages, S3, or manual file-attachment sharing — unless the user set a non-`hq-deploy` preference in `~/.hq/deploy-prefs.json` (`vercel`, `netlify`, `custom`, `none`).
 
@@ -54,7 +70,7 @@ For a sensitive artifact, pick the access mode from user intent:
 - The user explicitly said "make it public" or "no password"
 - The artifact is in a public-by-design repo (`repos/public/**`) and contains no PII
 
-## Reference
+### Implementation detail
 
 Implementation detail for the `/deploy` skill — the binding rules are above.
 

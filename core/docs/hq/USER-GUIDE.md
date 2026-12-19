@@ -107,10 +107,10 @@ Run `hq <command> --help` for options. Commonly used:
 | `hq search "<query>"` | Search the local HQ qmd index |
 | `hq bot` | Local bots on this computer |
 | `hq integrations` | Connected company apps |
-| `hq billing status --company <slug>` | Plan and subscription status |
-| `hq billing usage --company <slug>` | This month's usage, projected bill and biggest drivers (read-only) |
+| `hq billing status --company <slug>` | Credit balance, runway, auto-reload and monthly cap (or legacy plan status; supports `--personal`) |
+| `hq billing usage --company <slug>` | Credit balance and usage by category, or legacy usage drivers (read-only; supports `--personal`) |
 | `hq db status\|sql\|migrate --company {co}` | Local vault SQLite database. Guide: [vault-databases.md](../../knowledge/public/hq-core/vault-databases.md) |
-| `hq db usage\|sql\|dump\|destroy --company {co} --app {app}` | Database of a deployed app (`database: true`; on the legacy plans, HQ Workforce). Guide: [app-databases.md](../../knowledge/public/hq-core/app-databases.md) |
+| `hq db usage\|sql\|dump\|destroy --company {co} --app {app}` | Database of a deployed app (`database: true`). Guide: [app-databases.md](../../knowledge/public/hq-core/app-databases.md) |
 
 Share-session URLs are encrypted single-use 15-minute capabilities. Never paste them into commits, threads, or logs. See policy `core/policies/hq-share-session-urls-are-capabilities.md`.
 
@@ -511,7 +511,7 @@ HQ captures these **natively, per company** — check HQ first, not your email o
 
 **Your preference for "meeting notes":** defaults to HQ-native. To point a company at email instead, set `meeting_notes_source: email` in `companies/{co}/settings/knowledge/preferences.yaml` (global default lives in `personal/settings/knowledge-preferences.yaml`).
 
-> Signals extraction and the ontology gardener run on HQ cloud. Billing is live: every HQ company can invite the HQ meeting bot. On HQ Workforce (legacy, internal id `paid-500`) recorded meeting time is billed at $1/hour, counted by the minute, and a company that kept its meeting-hours item through the switch to usage pricing keeps being billed $1/hour. If HQ refuses an invite or asks for a card, relay its message. Plans: [plans-and-pricing.md](../../knowledge/public/hq-core/plans-and-pricing.md). Reference: [native-knowledge-stores.md](../../knowledge/public/hq-core/native-knowledge-stores.md).
+> Signals extraction and the ontology gardener run on HQ Cloud. Billing is live: every HQ company can invite the optional HQ meeting bot. On Prepaid Credits it uses 1,000 credits ($1) per bot-hour; uploading local audio or pasting a transcript is free. Legacy Workforce subscribers keep their $1/hour rate until they move. If HQ refuses an invite or asks for a card, relay its message. Plans: [plans-and-pricing.md](../../knowledge/public/hq-core/plans-and-pricing.md). Reference: [native-knowledge-stores.md](../../knowledge/public/hq-core/native-knowledge-stores.md).
 
 ## Product surfaces
 
@@ -529,8 +529,7 @@ The Codex desktop app runs chat commands in a workspace-write sandbox by default
 
 - **Local bots** run on your computer under the HQ Fleet Runtime with your own Claude, Codex, or Grok login. Use `hq bot create <name> --hq-fleet-runtime --provider <provider>`, or desktop Settings → Bots. Personal bots can use every company you can access and can later be promoted to cloud compute without a Claude subscription.
 - **Hosted agents** run on HQ infrastructure for a company: `/new-agent`, `hq agents provision`, or the console Bots page.
-- **External bots** run on your own hardware and enroll with `hq agent enroll <code>`. On legacy Starter an external bot counts toward the 5-member cap. There is no per-bot charge; on the usage card the bot's calls bill at the meter rates.
-- **Chat-app connectors** let a person use HQ from Claude, ChatGPT, Claude Code, Codex, or Grok through the hosted HQ connector (console → Integrations → Connect an agent shows the URL).
+- **Outside agents** connect to HQ directly through MCP. That covers your own Claude, ChatGPT, Claude Code, Codex, or Grok, and bots that run elsewhere, such as Grok Bot, OpenClaw, or Hermes. Add the HQ connector (`https://hq-mcp.hq.computer/mcp`) to the agent and sign in to HQ when it asks. There is no enrollment code. Console → Integrations → Connect for someone shows the steps for each app. No per-agent charge.
 
 Reference: [agents-and-bots.md](../../knowledge/public/hq-core/agents-and-bots.md), [external-agents-mcp.md](../../knowledge/public/hq-core/external-agents-mcp.md).
 
@@ -538,7 +537,7 @@ Reference: [agents-and-bots.md](../../knowledge/public/hq-core/agents-and-bots.m
 
 [hq.computer](https://hq.computer) is the web UI: team and invites, groups and grants, bots, integrations, secrets, vault, billing, and deployments. Most pages have a matching CLI command or skill. Reference: [hq-console.md](../../knowledge/public/hq-core/hq-console.md). Plans and billing: [plans-and-pricing.md](../../knowledge/public/hq-core/plans-and-pricing.md).
 
-Pricing: accounts created from 2026-10-16 18:00 UTC are on the usage card. There is no plan fee; $10 of usage is included every month, and usage past it is billed per meter at the rates in the usage card table in [pricing-and-billing.md](../../knowledge/public/hq-core/pricing-and-billing.md). The trial is 30 days, capped at $500 of usage. Deploys, DMs and background AI are free. New hosted boxes are small $100, medium $200, large $400 and xlarge $800 a month. New signups choose "Sign up free" or "Book a setup call"; to run HQ without HQ cloud, see [use HQ free, self-hosted or on-prem](https://docs.hq.computer/hq/guide/use-hq-for-free/). Starter, Workforce and Individual are closed to new signups; existing customers keep their current plans and box prices. Exact numbers: [pricing.json](../../knowledge/public/hq-core/pricing.json).
+Pricing: new signups and moved accounts run on **Prepaid Credits**: no seat fee, 10K starter credits ($10) once per new vault, and credit packs from 25K credits ($25) to 5M credits ($4,000, 20% off). Starting December 28, 2026, credits expire 30 days after purchase or grant. HQ uses the soonest-expiring credits first. Usage falls into four categories: Cloud Bots, Workspace & Sync, Meetings and Hosted AI, each with a free local alternative. Local files, local search, local bots, sign-in, deploys and DMs stay free, even at zero credits. Services contracts are billed separately from HQ Cloud credits. New signups choose "Sign up free" or "Book a setup call"; to run HQ without HQ Cloud, see [use HQ free, self-hosted or on-prem](https://docs.hq.computer/hq/guide/use-hq-for-free/). Legacy plans (Starter, Workforce, Individual) are closed to new signups. Numbers: [pricing-and-billing.md](../../knowledge/public/hq-core/pricing-and-billing.md) and https://hqforwork.com/pricing.
 
 ## Deploy
 

@@ -75,17 +75,18 @@ Reference: [hq-console.md](hq-console.md).
 
 Every AI teammate is an `agt_` identity. Kinds: local bots on your own machine
 with your own model login (`hq bot`), hosted agents that HQ runs (console or
-`/new-agent`), and external bots on hardware HQ does not own
-(`hq agent enroll`). On legacy Starter an external bot counts toward
-the 5-member cap. Reference:
-[agents-and-bots.md](agents-and-bots.md).
+`/new-agent`). An agent that runs anywhere else connects over MCP (below).
+Reference: [agents-and-bots.md](agents-and-bots.md).
 
-### Chat-app connectors and MCP
+### Outside agents and MCP
 
-A person connects Claude, ChatGPT, Claude Code, Codex, or Grok to HQ through
-the hosted connector whose URL the console shows (console →
-Integrations → Connect an agent). External bots use `hq agent mcp` over stdio.
-Reference: [external-agents-mcp.md](external-agents-mcp.md).
+Every agent HQ does not host connects to HQ directly through MCP: a person's
+Claude, ChatGPT, Claude Code, Codex or Grok, and bots such as Grok Bot,
+OpenClaw or Hermes. Each adds the hosted HQ connector
+(`https://hq-mcp.hq.computer/mcp`) and signs in with an HQ login. The console
+shows per-app steps at Integrations → Connect for someone. The old
+"External bot" sign-up with a one-time code and `hq agent enroll` was retired
+on 2026-10-31. Reference: [external-agents-mcp.md](external-agents-mcp.md).
 
 ### Deploy
 
@@ -135,23 +136,26 @@ Details, ignore rules, and conflicts: [hq-sync-model.md](hq-sync-model.md).
 | Type | How it signs in | Notes |
 |---|---|---|
 | Person | Cognito via `hq login` with `--provider google\|microsoft\|picker` (Google by default; the picker also covers email and password) | The desktop app only accepts a person's sign-in. Chat-app connectors use the person's login via OAuth. |
-| Bot or agent | Own `agt_` machine identity | Local bots, hosted agents, and external bots. External bots sign mints with an Ed25519 host key created at enroll. Outposts use `otp_` identities. |
+| Bot or agent | Own `agt_` machine identity | Local bots and hosted agents (and legacy external bots enrolled before 2026-10-31). Outside agents connected over MCP use the signing-in person's login instead. Outposts use `otp_` identities. |
 | API key | `HQ_API_KEY` from `hq api-keys create` | For CI and automation. Only some commands accept it; `hq bot` refuses it. `--deploy-app` mints a deploy-scoped key. |
 
 ## Plans
 
-Companies and personal accounts created from 2026-10-16 18:00 UTC are on the
-usage card: no plan fee, $10 of usage included each month, per-meter prices
-past it, and a 30-day trial capped at $500. New signups choose "Sign up free"
-or "Book a setup call"; HQ can also be used free, self-hosted or
-on-prem (https://docs.hq.computer/hq/guide/use-hq-for-free/). Existing
-customers keep their legacy plans: companies on Starter (free), HQ Workforce
-(internal id `paid-500`) or Enterprise, and people on an Individual plan or
-the unpaid personal scope. Starter, Workforce and Individual are closed to
-new signups.
-Billing is live through Stripe and `hq billing`. The live price source is
-`GET https://hqapi.hq.computer/v1/pricing`. Reference:
-[plans-and-pricing.md](plans-and-pricing.md).
+New signups and moved accounts run on **Prepaid Credits**: no seat fee
+(unlimited people and local bots), 10K starter credits ($10) once per new
+vault, and credit packs from 25K credits ($25) to 5M credits ($4,000, up to 20%
+off). Starting December 28, 2026, credits expire 30 days after purchase or
+grant. Usage falls into four categories (Cloud Bots, Workspace & Sync,
+Meetings and Hosted AI), each with a free local alternative. Local HQ files,
+local search, local bots, sign-in, deploys and DMs stay free, even at zero
+credits. New signups choose "Sign up free" or "Book a setup call"; HQ can also
+be used free, self-hosted or on-prem
+(https://docs.hq.computer/hq/guide/use-hq-for-free/). Legacy plans (Starter,
+HQ Workforce, Individual) are closed to new signups and apply only to accounts
+that have not moved yet.
+Billing is live through `https://hq.computer` and `hq billing`. The live price
+source is `GET https://hqapi.hq.computer/v1/pricing` (`.prepaid` catalog).
+Reference: [plans-and-pricing.md](plans-and-pricing.md).
 
 ## Which surface to use
 
@@ -163,8 +167,8 @@ Billing is live through Stripe and `hq billing`. The live price source is
 | Invite a teammate | `/new-hire`, or console `/team/invites` |
 | Add a bot on your own machine | `hq bot create`, or desktop Settings → Bots |
 | Add a hosted company agent | `/new-agent`, `hq agents provision`, or console Bots page |
-| Connect an agent that runs elsewhere | Console → Add bot → External bot, then `hq agent enroll <code>` |
-| Use HQ from Claude, ChatGPT, Codex, or Grok chat | Chat-app connector (console → Integrations → Connect an agent) |
+| Connect an agent that runs elsewhere | Add the HQ connector (`https://hq-mcp.hq.computer/mcp`) to it over MCP and sign in to HQ; no code |
+| Use HQ from Claude, ChatGPT, Codex, or Grok chat | The same HQ connector (console → Integrations → Connect for someone) |
 | Connect a company app (Linear, Notion, …) | `/hq-integrations`, `hq integrations`, or console `/integrations` |
 | Store or use a secret | `/hq-secrets`, `hq secrets`, `hq run`; console `/secrets` |
 | Share a file or folder | `/hq-share`, `/hq-files`; console `/vault` |

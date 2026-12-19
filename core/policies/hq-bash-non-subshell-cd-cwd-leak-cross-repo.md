@@ -5,14 +5,34 @@ when: cd
 on: [PreToolUse]
 enforcement: hard
 public: true
-version: 2
+version: 3
 created: 2026-05-28
-updated: 2026-06-09
+updated: 2026-12-18
 source: user-correction
 tags: [bash, git, cwd, anchor, hq-discipline]
 ---
 
 ## Rule
+
+NEVER start a Bash tool call with a bare `cd <path>;` or `cd <path> && ...` to step into a repo.
+
+The Bash tool's cwd persists across calls in a session, so one bare `cd` re-roots every later relative-path call into that repo. A later `git add` or `git commit` then lands files in the wrong repo, often many calls later.
+
+ALWAYS use one of:
+
+1. **Subshell:** `( cd /abs/path && <commands> )`. The `cd` ends with the subshell.
+2. **`git -C /abs/path <subcmd>`:** preferred for git. It never changes the shell cwd.
+3. **Absolute paths in every command:** `bash /abs/path/script.sh`, `cat /abs/path/file`.
+
+For git or gh mutations, anchor with `git -C /abs/path` or `gh -R owner/repo`. The subshell form is not a valid anchor for a mutation: the harness strips a leading `cd <path> &&` (also inside `( … )`) when the path equals the session cwd, so PreToolUse hooks never see it.
+
+Do not trust an earlier `cd` to set up a repo for later calls. Every repo-scoped call anchors itself.
+
+A script that is `source`d, or whose contents are inlined into the tool call, also moves the parent cwd. Inside scripts that change directory, use a subshell or a `pushd`/`popd` pair.
+
+## Reference
+
+The full text behind the Rule section above: procedure, commands, examples and edge cases.
 
 NEVER write a Bash tool call that starts with a bare `cd <relative-or-absolute>;` (or `cd ... && ...`) when the call's purpose is to "step into a repo for a moment." The Bash tool's cwd PERSISTS across sequential calls in the same session, so a single `cd repos/private/<some-repo>; <commands>` silently re-roots EVERY later relative-path Bash call into that repo until something else changes cwd. This is a different and more dangerous failure mode than the parallel-Bash cwd-drift problem — it bites sequentially, often many tool calls later, and is invisible at the call site.
 

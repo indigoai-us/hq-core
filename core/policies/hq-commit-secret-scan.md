@@ -5,14 +5,16 @@ when: (secret && scan) || (secret && scanner) || no-verify || ggshield || gitlea
 on: [PreToolUse, UserPromptSubmit, AssistantIntent]
 enforcement: hard
 tier: 1
-version: 1
+version: 2
 created: 2026-10-11
-updated: 2026-10-11
+updated: 2026-12-18
 source: owner-request
 public: true
 ---
 
 ## Rule
+
+Scan every branch for secrets before a pull request, never skip the scan without the owner's OK, and keep secrets in the HQ vault.
 
 1. **Before every pull request, scan the branch.** Run
    `hq core commit-secret-scan pr-check <base>` from inside the
@@ -35,7 +37,9 @@ public: true
 5. A known false positive can carry a `gitleaks:allow` comment on that line.
    Never use it on a real credential.
 
-## How it works
+## Reference
+
+How it works:
 
 - `hq scan secrets` (hq CLI 5.345.86+) is HQ's own offline scanner: gitleaks'
   default rules ported into the CLI plus HQ's token patterns. It needs no

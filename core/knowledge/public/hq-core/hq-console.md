@@ -40,7 +40,7 @@ cannot see a page listed here, a flag or role is the likely reason.
 | Add-bot wizard, guided Slack step | Connect the new bot to Slack inside the wizard | Flag `slack.customer-created-default` |
 | `/agents/<uid>/slack-setup` | Five-step guided Slack app setup for an existing bot | Owner/admin (no flag) |
 | `/agents/<uid>/socket-mode` | Switch a bot's Slack connection to Socket Mode | Owner/admin |
-| `/agents/<uid>/setup` | Setup recipe and enrollment status for an external bot | Member |
+| `/agents/<uid>/setup` | Retired 2026-10-31; redirects to the Integrations Connect modal (outside agents connect over MCP) | Member |
 | `/agents/<uid>/sessions/<key>` | Read one Slack session's conversation | Member |
 | `/agents/<uid>/dashboard`, `/agents/runtime` | Bot runtime views | Per-company hq-pro setting plus role |
 | `/agents/enable` | Enable an Outpost or a bot, see the price, choose who pays | Member |
