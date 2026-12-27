@@ -36,6 +36,7 @@ src="$(cd "$(dirname "${BASH_SOURCE[0]}")/../template" && pwd -P)"
 upper="$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')"
 mkdir -p "$dest"
 for f in "$src"/*; do
+  [ -f "$f" ] || continue
   base="$(basename "$f")"
   out="$dest/${base//tuimon/$name}"
   sed -e "s/tuimon/$name/g" -e "s/TUIMON/$upper/g" "$f" > "$out"

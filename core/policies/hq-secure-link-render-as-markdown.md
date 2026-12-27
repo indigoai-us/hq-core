@@ -11,27 +11,10 @@ provenance: user-directive
 
 ## Rule
 
-When an HQ command produces a secure capability link and the assistant surfaces it to the user (the minting turn), the link MUST be rendered **only** as a Markdown inline link:
+On the minting turn of any HQ capability URL (`hq files share`, `hq secrets generate-link`, `hq members invite` magic/claim links, or any token-bearing URL), render it **only** as one Markdown inline link: `[<purpose> — expires <timestamp> ›](<full-url-with-token-intact>)`.
 
-```
-[<purpose> — expires <timestamp> ›](<full-url-with-token-intact>)
-```
-
-In that same turn:
-
-- NEVER print the bare URL or the token as visible text — no "here's the link: https://…", no code-fenced URL, no echoed token segment, no plaintext fallback alongside the Markdown link.
-- The visible **label** MUST NOT contain any portion of the token, nonce, or secret. The label carries only human-readable purpose plus the expiry the CLI reported (e.g. `Open share-session link — expires 03:47Z ›`).
-- The **href** MUST be the complete, unmodified, working URL (token intact) so the single click redeems successfully.
-- Exactly one such Markdown link per minted capability. Do not also restate it.
-
-In-scope link types:
-
-- `hq files share <prefix>` (no `--with`) — share-session URLs (`/share-session/<token>`)
-- `hq secrets generate-link <PATH>` — secret-submission URLs (`/secrets-input/<token>`)
-- `hq members invite` — claim / magic links the CLI emits back to the agent (e.g. the `--no-send-email` path where the recipient must be told out-of-band)
-- Any future HQ command that returns a single-use or otherwise credential-bearing capability URL
-
-Out of scope (may be rendered as plain visible URLs): non-secret links such as the `/deploy` public app URL, the `/deploy` localhost preview URL, and the onboarding signup URL. These are not capabilities and the plaintext-exposure concern does not apply.
+- Never print the bare URL, code-fenced URL, or any token segment in visible text or label; keep the href complete and unmodified; emit exactly once.
+- Non-capability URLs (`/deploy` URLs, onboarding signup) may render as plain URLs. Never persist capability tokens in later turns or files (`hq-share-session-urls-are-capabilities`). Details: `## Rationale` below.
 
 ## Rationale
 

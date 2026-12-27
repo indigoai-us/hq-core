@@ -3,7 +3,7 @@ id: hq-no-test-shortcuts
 title: Never skip or work around failing tests
 scope: global
 trigger: test failure, flaky test, E2E failure, CI red
-when: test || e2e
+when: flaky || xit || xdescribe || xtest || test.skip || describe.skip || it.skip || test.todo || ((test || tests || testing || e2e || spec || specs || pytest || vitest || jest || assertion || assertions) && (fail || fails || failed || failing || failure || failures || skip || skipped || skipping || disable || disabled || loosen || loosening || weaken || quarantine || ignore || ignored || comment || commented || relax || relaxed || workaround)) || ((test || tests || spec || specs) && (expect || assert || assertion || assertions))
 on: [PreToolUse, PostToolUse]
 enforcement: hard
 tier: 1

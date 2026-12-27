@@ -1,7 +1,7 @@
 ---
 id: hq-task-chip-worktree-isolation
 title: Never spawn task chips that do git ops in a shared worktree
-when: git
+when: (git || commit || commits || checkout || branch || branches || worktree || worktrees) && (subagent || subagents || agent || agents || lane || lanes || chip || chips || spawn || spawning || parallel || concurrent || concurrently || isolation)
 on: [AssistantIntent, PreToolUse]
 enforcement: hard
 tier: 1

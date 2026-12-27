@@ -40,7 +40,10 @@ and companies.
 
 - Share results: `/deploy` for artifacts or `/hq-share <path>...` for vault
   paths.
-- Vault access: `/hq-files`.
+- Vault access: `/hq-files`. With safe deletes on, deleting a synced file
+  locally only takes it off this device; the vault copy stays. To delete for
+  everyone, preview with `hq files delete <path> --dry-run`, then delete after
+  the user confirms.
 - Secrets: `/hq-secrets`, `hq run`, or `hq secrets exec`; never paste secrets.
 - Sync: `/hq-sync`.
 - Company setup and membership: `/onboard`, `/accept`, `/designate-team`,

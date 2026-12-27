@@ -1,8 +1,8 @@
 ---
 id: hq-company-scoped-writes-verify-company
 title: Company-scoped writes must resolve and verify the target company before writing
-when: company
-on: [SessionStart]
+when: /learn || (companies && (policy || policies || knowledge || worker || workers || skill || skills) && (add || adding || write || writing || create || creating || save || saving || new || cp || mv || tee || mkdir || touch || rsync)) || (company && (policy || policies || knowledge || worker || workers) && (add || create || write || save || new))
+on: [UserPromptSubmit, AssistantIntent, PreToolUse]
 enforcement: hard
 public: true
 version: 2

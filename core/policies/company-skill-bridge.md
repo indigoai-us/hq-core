@@ -1,7 +1,7 @@
 ---
 id: company-skill-bridge
 title: Company skills are registered before authoring and synced by immutable identity
-when: (company && skill) || skill.md
+when: skill_uid || /create-skill || (companies && skills) || (skill && create)
 on: [UserPromptSubmit, AssistantIntent, PreToolUse]
 enforcement: hard
 version: 1

@@ -299,11 +299,11 @@ Then ask the user three numbered follow-up questions via `AskUserQuestion`:
 
 ### 4. Propose the fix
 
-Format the proposal as a numbered list (1-4 options max), one option per line, with the safest option first. Always include an explicit "Do nothing — just save report" choice.
+Explain the cause and the proposed fix in plain text, then prepare 1-4 options with the safest first. Always include an explicit "Do nothing — just save report" choice.
 
 If `--dry-run` was passed, skip the apply step entirely; report the proposed fix and stop.
 
-Otherwise, use `AskUserQuestion` to surface the numbered options. Wait for the answer. Apply the chosen fix only.
+Otherwise, ask with `AskUserQuestion` (`request_user_input` in Codex, `ask_question` in Antigravity), one choice per option. Wait for the answer. Apply the chosen fix only.
 
 **Safety rules for the apply step:**
 - Never auto-edit policies, hooks, or `core.yaml` without explicit user confirmation
@@ -351,7 +351,7 @@ Triggered by: /hq-heal {$ARGUMENTS first 80 chars}
 
 ## Fix proposed
 
-{numbered options shown to user}
+{options shown to user}
 
 ## Fix applied
 

@@ -449,7 +449,8 @@ echo "    2. Run 'claude' to start a session"
 echo "    3. Run /setup for interactive personalization"
 echo "    4. Run /learn after each session to grow your knowledge base"
 echo "    5. Run 'hq install <source>' anytime to add content packs"
+echo "    6. Book a setup call with the HQ team: https://hqforwork.com/setup-call?from=setup_sh"
 if [[ "$CONNECTOR_IMPORT_SKIPPED" == "1" ]]; then
-  echo "    6. Run 'hq integrations import' later to import Claude Desktop connectors"
+  echo "    7. Run 'hq integrations import' later to import Claude Desktop connectors"
 fi
 echo "════════════════════════════════════════"

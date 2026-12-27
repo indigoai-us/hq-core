@@ -14,9 +14,6 @@ import type {
   FullAnalysis,
 } from './types.js';
 import { getGrade, getScoreLabel, countBySeverity, sortBySeverity } from './scorer.js';
-import type { Suggestion } from './recommendations.js';
-import type { VariantSet } from './variants.js';
-import type { StructureAnalysis } from './restructure.js';
 
 // ============================================
 // Report Configuration
@@ -451,109 +448,6 @@ export function generateExecutiveSummary(analyses: FullAnalysis[]): string {
   lines.push('');
 
   return lines.join('\n');
-}
-
-/**
- * Generate detailed report for a single page
- */
-export function generatePageReport(
-  analysis: FullAnalysis,
-  suggestions?: Suggestion[],
-  variants?: VariantSet[],
-  structure?: StructureAnalysis
-): string {
-  const lines: string[] = [];
-
-  // Base report
-  lines.push(generateFullReport(analysis, {
-    includeVariants: !!variants,
-    includeStructure: !!structure,
-  }));
-
-  // Add suggestions section
-  if (suggestions && suggestions.length > 0) {
-    lines.push('');
-    lines.push('## Improvement Suggestions');
-    lines.push('');
-
-    for (const s of suggestions.slice(0, 10)) {
-      const effortBadge = s.effort === 'quick' ? 'Quick' : s.effort === 'moderate' ? 'Moderate' : 'Major';
-      lines.push(`### ${s.type.toUpperCase()}: ${s.sectionId ?? 'Page-level'}`);
-      lines.push(`**Impact:** ${s.impact} | **Effort:** ${effortBadge} | **Source:** ${s.source}`);
-      lines.push('');
-      lines.push('**Current:**');
-      lines.push(`> ${s.original}`);
-      lines.push('');
-      lines.push('**Suggested:**');
-      lines.push(`> ${s.suggested}`);
-      lines.push('');
-      lines.push(`_${s.rationale}_`);
-      lines.push('');
-    }
-  }
-
-  // Add variants section
-  if (variants && variants.length > 0) {
-    lines.push('');
-    lines.push('## A/B Copy Variants');
-    lines.push('');
-
-    for (const vs of variants.slice(0, 5)) {
-      lines.push(`### ${vs.sectionId ?? 'Content'}`);
-      lines.push('');
-      lines.push('**Original:**');
-      lines.push(`> ${vs.original}`);
-      lines.push('');
-
-      for (const v of vs.variants) {
-        lines.push(`**${formatApproachLabel(v.approach)}:**`);
-        lines.push(`> ${v.text}`);
-        lines.push('');
-      }
-    }
-  }
-
-  // Add structure section
-  if (structure) {
-    lines.push('');
-    lines.push('## Structure Analysis');
-    lines.push('');
-    lines.push(`**Template:** ${structure.templateUsed}`);
-    lines.push(`**Score:** ${structure.structureScore}/100`);
-    lines.push('');
-
-    if (structure.missingSections.length > 0) {
-      lines.push('**Missing Sections:**');
-      for (const s of structure.missingSections) {
-        lines.push(`- ${s}`);
-      }
-      lines.push('');
-    }
-
-    if (structure.orderIssues.length > 0) {
-      lines.push('**Order Issues:**');
-      for (const i of structure.orderIssues) {
-        lines.push(`- ${i}`);
-      }
-      lines.push('');
-    }
-  }
-
-  return lines.join('\n');
-}
-
-/**
- * Format approach label
- */
-function formatApproachLabel(approach: string): string {
-  const labels: Record<string, string> = {
-    'emotional': 'Emotional',
-    'logical': 'Logical',
-    'urgent': 'Urgency',
-    'social-proof': 'Social Proof',
-    'benefit-focused': 'Benefit-Focused',
-  };
-  return labels[approach] ?? approach;
 }
 
 /**

@@ -80,7 +80,7 @@ export function scrubSensitiveText(input, maxLen = MAX_MESSAGE_CHARS) {
   let out = String(input || "")
     .replace(/\b(Authorization\s*[:=]\s*Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}\b/gi, "Bearer [REDACTED]")
-    .replace(/\b(?:x-hq-telemetry-token|x-api-key)\s*[:=]\s*[^\s,;]+/gi, "[REDACTED_HEADER]")
+    .replace(/\b(?:x-hq-telemetry(?:-service)?-token|x-api-key)\s*[:=]\s*[^\s,;]+/gi, "[REDACTED_HEADER]")
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]{4,})?\b/g, "[REDACTED_JWT]")
     .replace(/\b(?:hqk|ghp|gho|ghs|ghu|xoxb|xoxp|xoxa|xoxr|sk|pk|rk)_[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_TOKEN]")
     .replace(/\bgithub_pat_[A-Za-z0-9_]{12,}\b/g, "[REDACTED_TOKEN]")
@@ -192,7 +192,8 @@ export async function reportErrorEvent(err, opts = {}) {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-hq-telemetry-token": config.token,
+        // The header the error ingest reads; a request without it is refused.
+        "x-hq-telemetry-service-token": config.token,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(config.timeoutMs),

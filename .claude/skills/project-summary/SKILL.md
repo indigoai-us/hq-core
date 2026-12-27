@@ -1,7 +1,7 @@
 ---
 name: project-summary
 description: Render a branded visual artifact from a project's prd.json (plan summary) or brainstorm.md (research deck) and deploy it gated, returning a link.
-allowed-tools: Read, Grep, Glob, Write, Edit, Bash(ls:*), Bash(cat:*), Bash(jq:*), Bash(date:*), Bash(mkdir:*), Bash(awk:*), Bash(grep:*), Bash(test:*), Bash(bash:*), Bash(python3 -m http.server:*), Bash(hq core deploy-summary:*)
+allowed-tools: Read, Grep, Glob, Write, Edit, Bash(ls:*), Bash(cat:*), Bash(jq:*), Bash(date:*), Bash(mkdir:*), Bash(awk:*), Bash(grep:*), Bash(test:*), Bash(bash:*), Bash(python3 -m http.server:*), Bash(.claude/skills/deploy/scripts/page-access.sh:*), Bash(hq core deploy-summary:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -253,12 +253,28 @@ Company slug is optional, omit/empty for personal projects:
 
 ```bash
 # plan mode
-hq core deploy-summary \
-  "workspace/project-summary/{slug}" "{slug}-summary" "{co}"
+.claude/skills/deploy/scripts/page-access.sh read "{slug}-summary" --company "{co}" \
+  --by summary --asked none --folder "workspace/project-summary/{slug}" \
+  && hq core deploy-summary "workspace/project-summary/{slug}" "{slug}-summary" "{co}"
 # deck mode ({slug} ends in -brainstorm)
-hq core deploy-summary \
-  "workspace/project-summary/{slug}" "{slug}" "{co}"
+.claude/skills/deploy/scripts/page-access.sh read "{slug}" --company "{co}" \
+  --by summary --asked none --folder "workspace/project-summary/{slug}" \
+  && hq core deploy-summary "workspace/project-summary/{slug}" "{slug}" "{co}"
 ```
+
+Always run both halves as one command. The first reads who can open the page that is there now,
+and refuses when publishing again would change it. For a personal project use `--personal` instead
+of `--company "{co}"`.
+
+**A `Run:` line at the end:** run that command as it is, without asking, also from a calling skill.
+The page has a password, an email list or chosen people; the command puts the new version up and
+leaves all of that as it is. This is how every later summary of a personal project goes up. Its
+output is read like the one below.
+
+**No `Run:` line:** report the reason (a page nobody has limited yet, or a version that looks
+sensitive on an open page). If the user is there, ask what it says to
+ask, and after a yes run it as "Fast path first" in the deploy skill shows. A calling skill reports
+`skipped, {reason}` and goes on.
 
 It is idempotent (stable app name to stable URL), gates to the project's company when a
 `cloud_uid` resolves from `companies/manifest.yaml`, and uses a password gate only for
@@ -274,6 +290,10 @@ without `{co}`. Parse its `KEY=VALUE` output and report:
 - Plan, company-gated to `Visual summary is live (members only): {LIVE}`
 - Deck, company-gated to `Brainstorm deck is live (members only): {LIVE}`
 - Password-gated to `… is live: {LIVE}, password: {PASSWORD} (copied to clipboard)`
+- Password kept (`MODE=password` with `PASSWORD_UNCHANGED=true`, or no `PASSWORD=` line) to
+  `… is live: {LIVE}, same password as before`. The command does not know the old password: never
+  make one up, look for one, or ask the user for it.
+- `MODE=selected`, `private` or `public` to `… is live: {LIVE}, the same people can open it as before`
 
 **Non-fatal:** if the script exits non-zero (e.g. `ERR: hq_cli_missing`), do NOT fail the caller.
 Report `skipped, {reason}` and continue. The calling skill must never be blocked by this deploy.

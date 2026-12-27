@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { connectedApps } from "./setup-ai-apps.mjs";
 import { countPastWork } from "./setup-past-work.mjs";
 
 const root = path.resolve(process.argv[2] ?? ".");
@@ -39,9 +40,10 @@ function onPath(tool) {
     .some((dir) => dir && names.some((name) => fs.existsSync(path.join(dir, name))));
 }
 
-function signIn() {
+/** What HQ's own command answers, or null when it can't. */
+function hq(...args) {
   try {
-    const out = execFileSync("hq", ["whoami", "--json", "--renew"], {
+    const out = execFileSync("hq", [...args, "--json"], {
       encoding: "utf8",
       timeout: 15_000,
       stdio: ["ignore", "pipe", "ignore"],
@@ -51,6 +53,50 @@ function signIn() {
   } catch {
     return null;
   }
+}
+
+/**
+ * The companies this person belongs to in HQ, whether or not they have reached this
+ * computer. Null when HQ can't say, which is not the same as belonging to none.
+ */
+function companiesOnline() {
+  let table;
+  try {
+    table = execFileSync("hq", ["sync", "mode", "--show"], {
+      encoding: "utf8",
+      timeout: 15_000,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
+      shell: process.platform === "win32",
+    });
+  } catch {
+    return null;
+  }
+  if (/^No memberships found/m.test(table)) return [];
+  const lines = table.split(/\r?\n/);
+  const header = lines.findIndex((line) => /^COMPANY\s+MODE\b/.test(line));
+  if (header === -1) return null;
+  return lines
+    .slice(header + 2)
+    .map((line) => line.trim().split(/\s+/)[0])
+    .filter((slug) => slug && slug !== "personal");
+}
+
+/**
+ * Who is in the company, and as what. Null when HQ can't say. Nothing else tells an
+ * invited person from the one who set the company up: the files look the same to both.
+ */
+function teamOf(slug) {
+  const rows = hq("members", "list", "--company", slug)?.members;
+  if (!Array.isArray(rows) || !isReal(me?.personUid)) return null;
+  const people = rows.filter((r) => r?.status === "active" && String(r.person_id).startsWith("prs_"));
+  const mine = people.find((r) => r.person_id === me.personUid || r.linked_person_ids?.includes(me.personUid));
+  if (!mine) return null;
+  return {
+    yourRole: mine.role,
+    yourName: isReal(mine.name) ? mine.name : null,
+    others: people.filter((r) => r !== mine).map((r) => ({ name: r.name ?? null, role: r.role })).slice(0, 25),
+  };
 }
 
 /** Companies in the manifest, in file order. Only the two levels this needs. */
@@ -116,13 +162,21 @@ const installed = (names) => {
   return names.filter((name) => here.has(name)).map((name) => (name === "zoom.us" ? "Zoom" : name));
 };
 
-const me = signIn();
+const me = hq("whoami", "--renew");
 const app = readJson(path.join(home, ".hq", "onboarding-v2.json"));
 const manifest = readJson(path.join(home, ".hq", "install-manifest.json"));
 const companies = manifestCompanies();
 const draft = app?.companyDraft ?? {};
-const current = companies.find((c) => c.slug === draft.companySlug) ?? companies[0] ?? null;
-const name = [me?.name, me?.displayName, app?.displayName].find(isReal) ?? null;
+const listed = companies.find((c) => c.slug === draft.companySlug) ?? companies[0] ?? null;
+// The desktop app makes the company while someone signs up. An install run by an AI
+// agent does not, and either way the company may not have reached this computer yet.
+const online = !listed && me?.authenticated === true ? companiesOnline() : null;
+// A sync can bring a company's folder a moment before the manifest lists it.
+const arrived = online?.find((slug) => fs.existsSync(path.join(root, "companies", slug)));
+const current = listed ?? (arrived ? { slug: arrived, name: null } : null);
+const companyState = current ? "ready" : online === null ? "unknown" : online.length > 0 ? "not-here-yet" : "none";
+const team = current && me?.authenticated === true ? teamOf(current.slug) : null;
+const name = [me?.name, me?.displayName, app?.displayName, team?.yourName].find(isReal) ?? null;
 
 console.log(
   JSON.stringify(
@@ -130,6 +184,11 @@ console.log(
       signedIn: me?.authenticated === true,
       person: { name, firstName: name?.trim().split(/\s+/)[0] ?? null, email: me?.email ?? null },
       company: current ? describeCompany(current, draft.name) : null,
+      companyState,
+      // True for someone a teammate invited, and null when HQ could not say.
+      joinedATeam: team ? team.yourRole !== "owner" : null,
+      team: team ? { yourRole: team.yourRole, others: team.others } : undefined,
+      companiesNotHereYet: companyState === "not-here-yet" ? online : undefined,
       otherCompanies: companies.filter((c) => c !== current).map((c) => c.name ?? c.slug),
       workingAlone: companies.length === 0 && app?.state?.path === "personal",
       setUpByApp: app !== null,
@@ -137,7 +196,11 @@ console.log(
       hasProfile: fs.existsSync(path.join(root, "personal", "knowledge", "profile.md")),
       workAppsOnThisComputer: installed(WORK_APPS),
       aiAppsOnThisComputer: installed(AI_APPS),
-      pastWork: countPastWork(fs.realpathSync(root)),
+      connectedToTheirAI: connectedApps(),
+      pastWork: countPastWork(),
+      // The credits each step earns this person, and which are paid. HQ leaves it out for
+      // someone who can't earn them, and then it is not listed here either.
+      rewards: (me?.authenticated === true && hq("billing", "status", "--personal")?.setupRewards) || undefined,
       missingTools: ["hq", "git", "jq", "yq", "qmd"].filter((tool) => !onPath(tool)),
       failedInstallSteps: Object.entries(manifest?.steps ?? {})
         .filter(([, step]) => step?.status === "failed")

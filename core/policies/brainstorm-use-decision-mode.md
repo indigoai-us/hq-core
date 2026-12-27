@@ -3,7 +3,7 @@ id: brainstorm-use-decision-mode
 title: /brainstorm must use AskUserQuestion + company project path
 scope: command
 trigger: during /brainstorm execution
-when: command
+when: /brainstorm || brainstorm.md || (brainstorm && (command || command-name || command-message))
 on: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]
 enforcement: hard
 public: true

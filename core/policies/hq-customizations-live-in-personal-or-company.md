@@ -1,8 +1,8 @@
 ---
 id: hq-customizations-live-in-personal-or-company
 title: Customizations live in personal/ or companies/{co}/ — never edit core/ to personalize
-when: policy || worker || skill || knowledge
-on: [UserPromptSubmit, AssistantIntent]
+when: /learn || /create-skill || /newworker || (core && (customize || customization || customizations || personalize || personalization || scaffold || ((policy || policies || skill || skills || worker || workers || knowledge || settings || hooks) && (add || adding || write || writing || edit || editing || create || creating || change || changing || put || new || update || cp || mv || tee || mkdir || touch || rsync || ln))))
+on: [UserPromptSubmit, AssistantIntent, PreToolUse]
 enforcement: hard
 public: true
 version: 2
@@ -13,15 +13,12 @@ source: user-correction
 
 ## Rule
 
-The `core/` tree (and the release-shipped parts of `.claude/`, `.codex/`, `.agents/`) is **release-shipped scaffold and is replaced wholesale by `/update-hq`**. Any personalization or customization written directly into `core/` is silently overwritten or deleted on the next upgrade. Therefore, never edit `core/` to personalize or customize HQ. Route customizations by scope:
+Never edit `core/` (or release-shipped `.claude/`, `.codex/`, `.agents/`) to personalize HQ — `/update-hq` replaces those trees wholesale. Route customizations by scope:
 
-- **Personal customizations** (operator-only policies, knowledge, workers, skills, hooks, settings) go in `personal/{policies,knowledge,workers,skills,hooks,settings}/<entry>`. `personal/{policies,knowledge,workers,settings}` are read **directly** from `personal/` by the code that consumes each — the policy trigger hook, the workers-registry generator, and the session/knowledge/settings readers — so the customization surfaces just as it would from `core/` but survives `/update-hq`. (The old `core/<type>/` symlink mirror for these four was retired; reindex now prunes any leftover mirror symlinks. Personal skills are surfaced via the `.claude/skills/personal:<name>/` bridge, and personal hooks load as their own ordered layer — neither is affected.)
-- **Company customizations** (tenant-specific policies, knowledge, workers, projects) go in `companies/{co}/{policies,knowledge,workers,projects}/<entry>`. These are the company's own, isolated, and — for cloud-backed HQ-Pro companies — synced to that tenant's vault.
-- **Repo customizations** go in `repos/{repo}/.claude/policies/` (and the repo's own docs/knowledge).
-
-Changes to the **shipped core scaffold itself** — i.e. content that genuinely should ship to every HQ install — are not made by hand-editing local `core/` either. They go through the staging → promotion pipeline: edit, then publish via the hq-core staging repo and `/promote-hq-core` (never open a PR directly against public `hq-core`).
-
-When in doubt about whether a learning, policy, or artifact is personal, company-specific, or genuinely core, **ask** rather than defaulting into `core/`.
+- **Personal**: `personal/{policies,knowledge,workers,skills,hooks,settings}/` (read directly at runtime, upgrade-safe).
+- **Company**: `companies/{co}/{policies,knowledge,workers,projects}/` (tenant-isolated, synced to that company's vault).
+- **Repo**: `repos/{repo}/.claude/policies/`.
+- **Shipped core changes**: stage through `hq-core-staging` and `/promote-hq-core` (never direct PRs to public `hq-core`). When unsure of scope, ask before writing.
 
 ## Rationale
 

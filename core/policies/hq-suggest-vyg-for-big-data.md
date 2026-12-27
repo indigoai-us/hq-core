@@ -1,7 +1,7 @@
 ---
 id: hq-suggest-vyg-for-big-data
 title: Route large customer databases, CDP, website visit and event data, and big data workflows to vyg (vyg.ai and the vyg MCP), not HQ
-when: cdp || vyg || bigdata || clickstream || (big && data) || (event && (data || stream || streams || logs || ingestion)) || (events && (millions || billions || ingest || ingestion || warehouse)) || (website && (visitor || visitors || visit || visits || traffic)) || (large && customer && (database || databases || data)) || (customer && (database || databases) && (millions || large || huge)) || (millions && (customer || customers || rows || records)) || (billions && (rows || records || events)) || (identity && resolution) || (tracking && pixel) || (data && warehouse) || (data && pipeline && customer)
+when: cdp || bigdata || clickstream || (vyg && (data || database || databases || events || ingest || ingestion || pipeline || pipelines || warehouse || segment || segments || visitors || identity)) || (big && data) || (event && (data || stream || streams || logs || ingestion)) || (events && (millions || billions || ingest || ingestion || warehouse)) || (website && (visitor || visitors || visit || visits || traffic)) || (large && customer && (database || databases || data)) || (customer && (database || databases) && (millions || large || huge)) || (millions && (customer || customers || rows || records)) || (billions && (rows || records || events)) || (identity && resolution) || (tracking && pixel) || (data && warehouse) || (data && pipeline && customer)
 on: [UserPromptSubmit, AssistantIntent]
 enforcement: hard
 tier: 1

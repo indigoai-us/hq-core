@@ -1,0 +1,1 @@
+Scheduled jobs now expire stale queue entries, preserve final results when a retry cannot start, and record masked unexpected errors in the runner journal. Lock recovery checks process identity so a reused process number cannot hold up later jobs.

@@ -409,4 +409,9 @@ exit "$cli_status"
 
 - **Pins keep an on-demand `get` from being pruned.** `hq files get <path>` materializes a path and records it in `<hqRoot>/.hq/pins.json`; `resolvePullScope` unions a company's pins into its `shared`/`custom` pull scope, so a got-file survives subsequent scoped syncs instead of being deleted as an out-of-scope orphan.
 
+- **Local deletes stay local (safe deletes).** In a company with safe deletes on, deleting a synced file or folder on this computer takes it off this device only. The vault copy and teammates' copies stay, and sync does not bring it back here. This applies to every way of deleting and every role, owners and admins included. Hosted agents and Outposts still send deletes to the vault. HQ core files and folders marked required (`hq files required list`) always come back. Deleting locally is a supported way to free disk space.
+  - `hq sync off --list` shows what is not syncing on this machine and why. `hq sync on <path>` brings a path back; the vault copy replaces the local one.
+  - To delete for everyone, use `hq files delete <path>` (it previews and asks first), or `hq files delete --off-device [folder]` for what you already removed here. See the `hq-files` skill. Undo with `hq sync activity --batches` and `hq sync undo`.
+  - `hq sync deletes status|on|off [vault]` is a per-machine switch. It is off by default on people's machines and on for hosted agents and Outposts. Turning it on needs `write` or admin access on the vault, or the owner or admin role.
+
 - **A single missing or locked path is `/hq-access`, not a full sync.** When one path is absent or returns a 403, run `/hq-access <path>` (or `hq access <path>`): it distinguishes never-created from not-yet-downloaded from access-denied, fetches and pins the file when you have access, repairs sync when the fetch fails, and asks the prefix owner for a grant when it does not.

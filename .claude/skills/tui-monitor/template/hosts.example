@@ -1,7 +1,9 @@
 # Copy to ~/.config/tuimon/hosts. One ssh target per line; # starts a comment.
-# A target is anything ssh accepts: a Host alias from your ssh config, a host
-# name, or user@host. Each must already work with `ssh -o BatchMode=yes <target> true`
-# (key-based login, host key accepted). Nothing is installed on these machines.
+# Optionally add a display name after the target, separated by spaces.
+# Prefix Windows targets with windows: (uses read-only PowerShell over ssh).
+# Each target must work with `ssh -o BatchMode=yes <target> true` (key login).
+# Nothing is installed on remote machines.
 #
-# build-box
-# 203.0.113.10
+# user@studio-box        Mac Studio
+# build-box              Linux Runner
+# windows:me@203.0.113.10  Windows Box

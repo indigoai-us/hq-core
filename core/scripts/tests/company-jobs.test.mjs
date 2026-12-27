@@ -1,5 +1,7 @@
 // hq-core: public
 import test from 'node:test';
+import { EventEmitter } from 'node:events';
+import { deadlineApiCall, processExists } from '../lib/company-jobs.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,8 +10,308 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
-import { CompanyRunner, Ledger, validateConfig, Refusal, calendars, occurrencesSince, contentDigest, acceptedJob, options, bounded, machineEnvironment, serviceTimeoutSeconds, transientCommand, runLockTtlMs, refreshMachineTokens, processStatus, jobRunUnitsActive, writeServiceEnvironment, secretRuntimeDirectory, prepareServiceMaterial, releaseSecretsAfterActive, runnerUnitAlive, serviceUnitActive, secretSourcesReady, sweepStaleSecretDirs, MACHINE_TOKEN_BUDGET_MS, COMPANY_API_BUDGET_MS, classifySessionResponse, usageLimitRefusal, JOB_OUTCOME_INSTRUCTION, jobEnvironment, machineSessionEnvironment, machineSessionDocument, MACHINE_SESSION_FILE, sessionRuntimeDirectory, prepareSessionRoot, prepareSessionDir, writeMachineSessionFile, sweepStaleSessionDirs, hookEngineRequired, resolveHookEngine } from '../lib/company-jobs.mjs';
+import { CompanyRunner, Ledger, validateConfig, Refusal, calendars, occurrencesSince, contentDigest, acceptedJob, options, bounded, machineEnvironment, serviceTimeoutSeconds, transientCommand, runLockTtlMs, refreshMachineTokens, processStatus, jobRunUnitsActive, writeServiceEnvironment, secretRuntimeDirectory, prepareServiceMaterial, releaseSecretsAfterActive, runnerUnitAlive, serviceUnitActive, secretSourcesReady, sweepStaleSecretDirs, MACHINE_TOKEN_BUDGET_MS, COMPANY_API_BUDGET_MS, classifySessionResponse, usageLimitRefusal, JOB_OUTCOME_INSTRUCTION, jobEnvironment, machineSessionEnvironment, machineSessionDocument, MACHINE_SESSION_FILE, sessionRuntimeDirectory, prepareSessionRoot, prepareSessionDir, writeMachineSessionFile, sweepStaleSessionDirs, hookEngineRequired, resolveHookEngine, SIGN_IN_RETRY_CODES, lockWaiterCap, CATCH_UP_RESERVE_MS, OWED_STATE_FRESH_MS, SIGN_IN_RETRY_FAST_MS, SIGN_IN_RETRY_SLOW_MS, SIGN_IN_BACKOFF_CODES, REFUSAL_RETRY_MS, MANUAL_SIGN_IN_RETRY_WINDOW_MS } from '../lib/company-jobs.mjs';
 const require = createRequire(import.meta.url);
+function pendingReport(f,id,now,metadata={}){
+ const d={...f.delivery(id,new Date(now).toISOString()),requestedAt:new Date(now).toISOString()},key=f.r.ledger.claim(d,100,now);
+ assert(key);
+ f.r.ledger.finish(key,{runId:id,jobId:d.jobId,requestedAt:d.requestedAt,outcome:'succeeded',endedAt:d.firedAt,reportDelivered:false,reportAttempts:1,...metadata});
+ return ()=>JSON.parse(f.r.ledger.db.prepare('SELECT receipt FROM runs WHERE run_id=?').get(id).receipt);
+}
+for(const refusal of [{status:400},{status:409,apiCode:'job_not_on_outpost'}])test(`permanent report refusal ${refusal.status} ${refusal.apiCode??''} stops retries`,async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),calls=0;const warnings=[];
+ f.r.clock=()=>now;f.r.warn=line=>warnings.push(JSON.parse(line));
+ const read=pendingReport(f,'permanent',now);
+ f.r.api=async()=>{calls++;throw Object.assign(new Refusal('refused'),refusal);};
+ await f.r.retryReports();assert.equal(read().reportGivenUp,true);
+ assert.equal(read().reportGiveUpReason,refusal.apiCode??`http_${refusal.status}`);
+ const file=path.join(f.c.stateDir,crypto.createHash('sha256').update('permanent').digest('hex')+'.json');
+ assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),read());
+ assert.equal(warnings.filter(w=>w.event==='report_gave_up'&&w.reason==='permanent_refusal').length,1);
+ now+=3600000;await f.r.retryReports();assert.equal(calls,1);
+});
+for(const status of [401,403,404,429,500,503,null])test(`transient report failure ${status??'network'} retains retries`,async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),calls=0;
+ f.r.clock=()=>now;f.r.warn=()=>{};const read=pendingReport(f,'transient',now);
+ f.r.api=async()=>{calls++;throw Object.assign(new Error('offline'),{status});};
+ await f.r.retryReports();assert.equal(read().reportGivenUp,undefined);
+ now+=120000;await f.r.retryReports();assert.equal(calls,2);assert.equal(read().reportAttempts,3);
+});
+test('report age and preexisting attempt cap give up without an API call',async t=>{
+ const f=fixture(t),now=Date.parse('2026-01-02T01:00:00Z');f.r.clock=()=>now;
+ const old=pendingReport(f,'old',now-86400000),capped=pendingReport(f,'capped',now,{reportAttempts:10});
+ f.r.api=async()=>assert.fail('terminal report sent');
+ await f.r.retryReports();assert.equal(old().reportGiveUpReason,'age_limit');assert.equal(capped().reportGiveUpReason,'attempt_limit');
+ assert.equal(old().reportGivenUp,true);assert.equal(capped().reportGivenUp,true);
+});
+test('accepted report with a failed local receipt write leaves the successful run successful',async t=>{
+ const f=fixture(t),warnings=[],api=f.r.api;
+ f.r.warn=line=>warnings.push(JSON.parse(line));
+ f.r.api=async(op,body)=>{
+  if(body.action==='report')f.r.ledger.receiptWrite=()=>{throw Object.assign(new Error('disk'),{code:'SQLITE_FULL'});};
+  return api(op,body);
+ };
+ const receipt=await f.r.runDelivery(f.j,f.delivery());
+ assert.equal(receipt.outcome,'succeeded');assert.equal(processStatus('run',receipt),0);
+ assert(warnings.some(w=>w.event==='delivered_write_failed'&&w.accepted&&w.code==='SQLITE_FULL'));
+});
+test('accepted tenth report with failed ledger persistence remains unknown after restart',async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),calls=0;const warnings=[];
+ f.r.clock=()=>now;f.r.warn=line=>warnings.push(JSON.parse(line));
+ pendingReport(f,'tenth',now,{reportAttempts:9});
+ f.r.api=async()=>{calls++;f.r.ledger.receiptWrite=()=>{throw new Error('disk full');};return {};};
+ await f.r.retryReports();
+ assert(warnings.some(w=>w.event==='delivered_write_failed'));
+ assert(!warnings.some(w=>w.event==='report_gave_up'));
+ now+=3600000;
+ const restarted=new CompanyRunner(f.c,async()=>{calls++;assert.fail('attempt cap exceeded');},{clock:()=>now,warn:line=>warnings.push(JSON.parse(line))});
+ t.after(()=>restarted.close());await restarted.retryReports();
+ const receipt=JSON.parse(restarted.ledger.db.prepare('SELECT receipt FROM runs WHERE run_id=?').get('tenth').receipt);
+ assert.equal(receipt.reportGiveUpReason,'report_delivery_unknown');assert.equal(receipt.reportDelivered,false);
+ assert.equal(calls,1);assert(warnings.some(w=>w.event==='report_delivery_unknown'));
+ assert(!warnings.some(w=>w.event==='report_gave_up'));
+});
+for(const status of [400,503])test(`known response ${status} clears pending outcome on tenth attempt`,async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),calls=0;const warnings=[];
+ f.r.clock=()=>now;f.r.warn=line=>warnings.push(JSON.parse(line));
+ const read=pendingReport(f,'known',now,{reportAttempts:9});
+ f.r.api=async()=>{calls++;throw Object.assign(new Refusal('refused'),{status});};
+ await f.r.retryReports();now+=3600000;await f.r.retryReports();
+ assert.equal(read().reportOutcomePending,false);assert.equal(read().reportGiveUpReason,status===400?'http_400':'attempt_limit');
+ assert.equal(calls,1);assert.equal(warnings.filter(w=>w.event==='report_gave_up').length,1);
+ assert(!warnings.some(w=>w.event==='report_delivery_unknown'));
+});
+test('network failure retains pending outcome instead of claiming an attempt-limit failure',async t=>{
+ const f=fixture(t),now=Date.parse('2026-01-02T01:00:00Z'),warnings=[];
+ f.r.clock=()=>now;f.r.warn=line=>warnings.push(JSON.parse(line));
+ const read=pendingReport(f,'network',now,{reportAttempts:9});
+ f.r.api=async()=>{throw new Error('connection reset');};
+ await f.r.retryReports();
+ assert.equal(read().reportOutcomePending,true);assert.equal(read().reportDelivered,false);
+ assert.equal(read().reportGiveUpReason,'report_delivery_unknown');
+ assert(warnings.some(w=>w.event==='report_delivery_unknown'));
+ assert(!warnings.some(w=>w.event==='report_gave_up'));
+});
+test('accepted tenth report keeps ledger acknowledgement if JSON mirror fails',async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),calls=0;const warnings=[];
+ f.r.clock=()=>now;f.r.warn=line=>warnings.push(JSON.parse(line));
+ const read=pendingReport(f,'mirror',now,{reportAttempts:9});
+ const file=path.join(f.c.stateDir,crypto.createHash('sha256').update('mirror').digest('hex')+'.json');
+ fs.mkdirSync(file);
+ f.r.api=async()=>{calls++;return {};};
+ await f.r.retryReports();now+=3600000;await f.r.retryReports();
+ assert.equal(read().reportDelivered,true);assert.equal(read().reportOutcomePending,false);assert.equal(calls,1);
+ assert(warnings.some(w=>w.event==='delivered_write_failed'));assert(!warnings.some(w=>w.event==='report_gave_up'));
+});
+test('age and attempt give-up journal and JSON match the ledger',async t=>{
+ const f=fixture(t),now=Date.parse('2026-01-02T01:00:00Z'),warnings=[];
+ f.r.clock=()=>now;f.r.warn=line=>warnings.push(JSON.parse(line));
+ const old=pendingReport(f,'old',now-86400000),capped=pendingReport(f,'cap',now,{reportAttempts:10});
+ await f.r.retryReports();
+ for(const [id,read,reason] of [['old',old,'max_age'],['cap',capped,'attempt_limit']]){
+  const file=path.join(f.c.stateDir,crypto.createHash('sha256').update(id).digest('hex')+'.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),read());
+  assert.equal(warnings.filter(w=>w.event==='report_gave_up'&&w.runId===id&&w.reason===reason).length,1);
+ }
+});
+test('reconcile failure still retries reports after heartbeat and preserves the failure',async t=>{
+ const f=fixture(t),now=Date.parse('2026-01-02T01:00:00Z'),events=[];
+ f.r.clock=()=>now;const read=pendingReport(f,'pending',now);
+ f.r.api=async(op,body)=>{events.push(body.action);if(body.action==='reconcile')throw new Refusal('offline');return {};};
+ await assert.rejects(f.r.reconcile(),e=>e.code==='offline');
+ assert.deepEqual(events,['heartbeat','reconcile','report']);assert.equal(read().reportDelivered,true);
+});
+test('retry failure does not replace an earlier reconcile failure',async t=>{
+ const f=fixture(t),warnings=[];f.r.warn=line=>warnings.push(JSON.parse(line));
+ f.r.reconcileJobs=async()=>{throw new Refusal('original_failure');};
+ f.r.retryReports=async()=>{throw new Refusal('retry_failure');};
+ await assert.rejects(f.r.reconcile(),e=>e.code==='original_failure');
+ assert(warnings.some(w=>w.event==='report_retry_failed'&&w.code==='retry_failure'));
+});
+test('slow retries share 20 seconds after heartbeat and due starts and preserve leftovers',async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z');const start=now,events=[];
+ f.r.clock=()=>now;f.r.warn=()=>{};
+ const a=pendingReport(f,'a',now),b=pendingReport(f,'b',now),c=pendingReport(f,'c',now);
+ const api=f.r.api;f.r.systemctl=args=>{if(args[0]==='start')events.push('start');};
+ f.r.api=async(op,body,request)=>{
+  if(body.action!=='report'){events.push(body.action);return api(op,body);}
+  events.push('report');assert.equal(request.deadlineAt,start+20000);assert.equal(request.clock(),now);
+  assert.equal(f.r.ledger.db.prepare('PRAGMA busy_timeout').get().timeout,0);
+  now=Math.min(now+15000,request.deadlineAt);throw new Refusal('report_deadline');
+ };
+ await f.r.reconcile();
+ assert.equal(now-start,20000);assert(events.indexOf('heartbeat')<events.indexOf('report'));
+ assert(events.indexOf('start')>=0&&events.lastIndexOf('start')<events.indexOf('report'));
+ assert.equal(a().reportAttempts,2);assert.equal(b().reportAttempts,2);assert.equal(c().reportAttempts,1);
+ assert.equal(c().reportNextAt,undefined);assert.equal(f.r.ledger.db.prepare('PRAGMA busy_timeout').get().timeout,5000);
+});
+test('deadline API awaits worker termination on timeout without real timers',async()=>{
+  let now=1000,fire,delay,cleared=false,worker,finishTermination,settled=false;
+  class FakeWorker extends EventEmitter {
+   constructor(source,options){super();worker=this;assert(!('deadlineAt' in options.workerData));}
+   terminate(){this.terminated=true;return new Promise(resolve=>{finishTermination=resolve;});}
+  }
+  const call=deadlineApiCall({},'jobs',{action:'report'},{deadlineAt:21000,clock:()=>now,WorkerClass:FakeWorker,setTimer:(fn,ms)=>{fire=fn;delay=ms;return 7;},clearTimer:id=>{assert.equal(id,7);cleared=true;}});
+  const rejected=assert.rejects(call,e=>e.code==='report_deadline').then(()=>{settled=true;});
+  assert.equal(delay,20000);now=21000;fire();await Promise.resolve();
+  assert(worker.terminated);assert(cleared);assert.equal(settled,false);
+  finishTermination();await rejected;
+});
+test('deadline API does not start work after the shared deadline',async()=>{
+ await assert.rejects(deadlineApiCall({},'jobs',{}, {deadlineAt:5,clock:()=>5,WorkerClass:class{constructor(){assert.fail('started expired call');}}}),e=>e.code==='report_deadline');
+});
+test('deadline API preserves permanent refusal fields and terminates on success and refusal',async()=>{
+ for(const message of [{value:{ok:true}},{error:{code:'company_api_403',status:403,apiCode:'job_not_on_outpost'}}]){
+  let worker,terminated=false;
+  class FakeWorker extends EventEmitter {constructor(){super();worker=this;}async terminate(){terminated=true;}}
+  const call=deadlineApiCall({},'jobs',{}, {deadlineAt:20,clock:()=>0,WorkerClass:FakeWorker,setTimer:()=>1,clearTimer:()=>{}});
+  const checked=message.error?assert.rejects(call,e=>e.status===403&&e.apiCode==='job_not_on_outpost'):call;
+  worker.emit('message',message);await checked;assert(terminated);
+ }
+});
+test('processExists uses the real ESRCH and current process checks',()=>{
+ assert.equal(processExists(2**31-1),false);
+ assert.equal(processExists(process.pid),true);
+});
+test('waitForRunLock passes its custom budget to queue admission',async t=>{
+ const f=fixture(t);f.c.lockWaitMs=12345;let seen;
+ f.r.ledger.joinLockQueue=options=>{seen=options;return false;};
+ assert.equal(await f.r.waitForRunLock('budget',120),null);
+ assert.equal(seen.waitMs,12345);
+});
+test('main logs masked unexpected errors without a receipt reason',()=>{
+ const script=new URL('../lib/company-jobs.mjs',import.meta.url);
+ const result=spawnSync(process.execPath,[script.pathname,'run',path.join(os.tmpdir(),'missing-company-config-'+crypto.randomUUID())],{encoding:'utf8'});
+ assert.equal(result.status,1);
+ const diagnostics=result.stderr.split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
+ assert.equal(diagnostics.length,1);
+ const message=diagnostics[0];
+ assert.equal(message.code,'company_runner_error');
+ assert.equal(message.errorClass,'Error');
+ assert.equal(message.message,'Required file is missing');
+ assert.equal(message.reason,undefined);
+ assert(!JSON.stringify(message).includes(os.tmpdir()));
+});
+test('in-run unexpected errors reach the runner journal but not receipt reason',async t=>{
+ const f=fixture(t),warnings=[];
+ f.r.warn=line=>warnings.push(JSON.parse(line));
+ f.r.providerSignIn=async()=>{throw new TypeError('ENOENT /private/secret');};
+ const result=await f.r.runDelivery(f.j,f.delivery());
+ assert.equal(result.errorCode,'execution_error');
+ assert.equal(result.reason,undefined);
+ assert(warnings.some(w=>w.event==='execution_error'&&w.errorClass==='TypeError'&&w.message==='Required file is missing'));
+ assert(!JSON.stringify(warnings).includes('/private/secret'));
+ assert(f.calls.filter(c=>c.action==='report').every(c=>c.reason===undefined));
+});
+test('unexpected runner diagnostics keep class and category without paths argv or short secrets',async()=>{
+ const {runnerErrorDiagnostic}=await import('../lib/company-jobs.mjs');
+ const error=new TypeError('ENOENT /customer/private.txt --password=short-secret');
+ assert.deepEqual(runnerErrorDiagnostic(error),{errorClass:'TypeError',message:'Required file is missing'});
+ assert.deepEqual(runnerErrorDiagnostic({name:'secret-name',message:'secret-message'}),{errorClass:'Error',message:'Unexpected error; message masked'});
+ assert(runnerErrorDiagnostic(new Error('database is locked '+'x'.repeat(10000))).message.length<=500);
+});
+test('lock refusal preserves the local receipt when the history check fails',async t=>{
+ const f=fixture(t),d=f.delivery();
+ const file=path.join(f.c.stateDir,crypto.createHash('sha256').update(d.runId).digest('hex')+'.json');
+ const previous=JSON.stringify({outcome:'succeeded',runId:d.runId});
+ fs.writeFileSync(file,previous);
+ f.r.ledger.settled=()=>{throw new Error('unavailable');};
+ f.r.waitForRunLock=async()=>null;
+ f.r.warn=()=>{};
+ assert.equal((await f.r.runDelivery(f.j,d)).outcome,'succeeded');
+ assert.equal(fs.readFileSync(file,'utf8'),previous);
+ assert.equal(f.calls.filter(c=>c.action==='report').length,0);
+ for(const outcome of ['failed','timeout','uncertain','blocked','skipped-precondition']){
+   fs.writeFileSync(file,JSON.stringify({outcome,runId:d.runId,errorCode:'terminal'}));
+   assert.equal((await f.r.runDelivery(f.j,d)).outcome,outcome);
+   assert.equal(f.calls.filter(c=>c.action==='report').length,0);
+ }
+ fs.writeFileSync(file,JSON.stringify({outcome:'blocked',errorCode:'provider_not_signed_in'}));
+ await f.r.runDelivery(f.j,d);
+ assert.equal(f.calls.filter(c=>c.action==='report').length,1);
+ fs.writeFileSync(file,JSON.stringify({outcome:'skipped_lock_busy',endedAt:'old'}));
+ f.r.lastLockWait='lock_wait_expired';
+ const skipped=await f.r.runDelivery(f.j,d);
+ assert.equal(f.calls.filter(c=>c.action==='report').length,2);
+ assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).endedAt,skipped.endedAt);
+ assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).errorCode,'lock_wait_expired');
+});
+test('lock refusal replaces a malformed receipt atomically',async t=>{
+ const f=fixture(t),d=f.delivery(),warnings=[];
+ const file=path.join(f.c.stateDir,crypto.createHash('sha256').update(d.runId).digest('hex')+'.json');
+ fs.writeFileSync(file,'{"outcome":');
+ f.r.waitForRunLock=async()=>null;f.r.warn=line=>warnings.push(JSON.parse(line));
+ const receipt=await f.r.runDelivery(f.j,d);
+ assert.equal(receipt.outcome,'skipped_lock_busy');
+ assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),receipt);
+ assert(warnings.some(w=>w.event==='receipt_parse_failed'));
+ assert.equal(f.calls.filter(c=>c.action==='report').length,1);
+});
+test('finished report failure survives restart and retries on reconcile with backoff',async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),fail=true;const sent=[],api=f.r.api;
+ f.r.clock=()=>now;f.r.warn=()=>{};
+ f.r.api=async(op,body)=>{if(body.action==='report'){sent.push(body);if(fail)throw new Error('offline');return {};}return api(op,body);};
+ const result=await f.r.runDelivery(f.j,f.delivery());
+ const read=()=>JSON.parse(f.r.ledger.db.prepare('SELECT receipt FROM runs WHERE run_id=?').get('run1').receipt);
+ assert.equal(result.reportDelivered,false);assert.equal(read().reportAttempts,1);
+ assert.equal(read().reportNextAt,now+60000);assert.equal(sent.length,1);
+ f.r.ledger.close();f.r.ledger=new Ledger(f.c.stateDir);
+ now+=59999;await f.r.reconcile();assert.equal(sent.length,1);
+ now++;await f.r.reconcile();assert.equal(sent.length,2);
+ assert.equal(read().reportAttempts,2);assert.equal(read().reportNextAt,now+120000);
+ now+=119999;await f.r.reconcile();assert.equal(sent.length,2);
+ fail=false;now++;await f.r.reconcile();assert.equal(sent.length,3);
+ assert.equal(read().reportDelivered,true);
+ assert(sent.every(body=>body.endedAt===sent[0].endedAt));
+ const file=path.join(f.c.stateDir,crypto.createHash('sha256').update('run1').digest('hex')+'.json');
+ assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).reportDelivered,true);
+ now+=7200000;await f.r.reconcile();assert.equal(sent.length,3);assert.equal(f.executed(),1);
+});
+test('report retries bound each cadence and stop at the hard attempt cap',async t=>{
+ const f=fixture(t);let now=Date.parse('2026-01-02T01:00:00Z'),calls=0;f.r.clock=()=>now;f.r.api=async()=>{calls++;throw Object.assign(new Error('unavailable'),{status:503});};
+ for(let i=0;i<12;i++){
+  const d=f.delivery('report'+i,new Date(Date.parse('2026-01-02T01:00:00Z')+i*60000).toISOString());
+  const key=f.r.ledger.claim(d,100,now);
+  f.r.ledger.finish(key,{runId:d.runId,jobId:d.jobId,outcome:'succeeded',endedAt:d.firedAt,reportDelivered:false});
+ }
+ await f.r.retryReports();assert.equal(calls,10);
+ await f.r.retryReports();assert.equal(calls,12);
+ await f.r.retryReports();assert.equal(calls,12);
+ for(let i=0;i<12;i++){now+=3600000;await f.r.retryReports();await f.r.retryReports();}
+ const receipts=f.r.ledger.db.prepare("SELECT receipt FROM runs WHERE state='done'").all().map(r=>JSON.parse(r.receipt));
+ assert(receipts.every(r=>r.reportAttempts===10&&r.reportGivenUp&&r.reportGiveUpReason==='attempt_limit'&&!r.reportDelivered));
+ const stoppedCalls=calls;
+ f.r.api=async()=>{calls++;return {};};now+=3600000;
+ await f.r.retryReports();await f.r.retryReports();
+ assert.equal(calls,stoppedCalls);
+});
+test('legacy receipts without explicit false delivery metadata are never replayed',async t=>{
+ const f=fixture(t);let sent=0;f.r.clock=()=>Date.parse('2026-01-02T01:00:00Z');f.r.report=async()=>{sent++;return true;};
+ for(const [i,metadata] of [{},{reportDelivered:null},{reportDelivered:false}].entries()){
+  const d=f.delivery('legacy'+i,new Date(Date.parse('2026-01-02T01:00:00Z')+i*60000).toISOString());
+  const key=f.r.ledger.claim(d,100,1);
+  f.r.ledger.finish(key,{runId:d.runId,outcome:'succeeded',endedAt:d.firedAt,...metadata});
+ }
+ await f.r.retryReports();assert.equal(sent,1);
+});
+test('report acknowledgement cannot overwrite a newer receipt',async t=>{
+ const f=fixture(t),d=f.delivery(),key=f.r.ledger.claim(d,100,1);
+ const receipt={runId:d.runId,outcome:'succeeded',reportDelivered:false};f.r.ledger.finish(key,receipt);
+ const saved=JSON.stringify(receipt),newer=JSON.stringify({...receipt,reportNextAt:9000});
+ f.r.report=async()=>{f.r.ledger.db.prepare('UPDATE runs SET receipt=? WHERE run_id=?').run(newer,d.runId);return true;};
+ assert.equal(await f.r.deliverSavedReport(receipt,saved),true);
+ assert.equal(f.r.ledger.db.prepare('SELECT receipt FROM runs WHERE run_id=?').get(d.runId).receipt,newer);
+});
+test('waiter age expires despite liveness errors and respects custom wait budgets',t=>{
+ const f=fixture(t),l=f.r.ledger;
+ l.joinLockQueue({runId:'old',job:'old-job',cap:2,now:100,waitMs:120000,identityOf:()=> 'identity'});
+ const unavailable=()=>{throw new Error('unavailable');};
+ assert.equal(l.waiterCount(unavailable,125100),1);
+ assert.equal(l.db.prepare('SELECT COUNT(*) AS n FROM lock_waiters').get().n,1);
+ assert.equal(l.busyJobs(125101,unavailable).has('old-job'),false);
+ l.db.prepare('INSERT INTO lock_waiters (run_id,pid,identity,since) VALUES (?,?,?,?)').run('legacy',99,'identity',100);
+ assert.equal(l.firstInLine('new',unavailable,65101),true);
+});
 test('sign-in reclaim fences old owners and preserves execution admission after a crash', t=>{
  const f=fixture(t),d=f.delivery(),old=f.r.ledger.claim(d,100,1);
  f.r.ledger.finish(old,{outcome:'blocked',errorCode:'provider_not_signed_in'});
@@ -316,17 +618,25 @@ test('a fresh company job lock blocks overlap and a stale lock is reclaimed',t=>
 test('two company jobs never execute at the same time',async t=>{
   const f=fixture(t);
   f.c.lockPollMs=30;
+  f.r.unitsActive=()=>false;// never ask the host's systemd: a live job unit on a Linux test host would hold this test forever
   let entered=0;
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
-  f.r.execute=async()=>{entered+=1;await gate;return {code:0,text:'{"disposition":"reply","outcome":"complete"}'};};
+  let notifyEntered,notifyWaiting,resumeWaiter;
+  const started=new Promise(resolve=>{notifyEntered=resolve;});
+  const waiting=new Promise(resolve=>{notifyWaiting=resolve;});
+  const retry=new Promise(resolve=>{resumeWaiter=resolve;});
+  f.r.sleepFn=()=>{notifyWaiting();return retry;};
+  f.r.execute=async()=>{entered+=1;notifyEntered();await gate;return {code:0,text:'{"disposition":"reply","outcome":"complete"}'};};
   const first=f.r.runDelivery(f.j,f.delivery('run-lock-1','2026-01-02T01:00:00Z'));
-  for(let i=0;i<50&&entered<1;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  await started;
   assert.equal(entered,1);
-  const second=f.r.runDelivery(f.j,f.delivery('run-lock-2','2026-01-03T01:00:00Z'));
-  await new Promise(resolve=>setTimeout(resolve,40));
+  const second=f.r.runDelivery({...f.j,jobId:'job_def'},{...f.delivery('run-lock-2','2026-01-03T01:00:00Z'),jobId:'job_def'});
+  await waiting;
   assert.equal(entered,1);
   release();
+  await first;
+  resumeWaiter();
   await Promise.all([first,second]);
   assert.equal(entered,2);
 });
@@ -593,7 +903,7 @@ test('cleanup removes a run-home symlink entry and leaves its outside target',as
   assert.equal(fs.lstatSync(sentinel).ino,before.ino);
   const source=fs.readFileSync(new URL('../lib/company-jobs.mjs',import.meta.url),'utf8');
   const body=source.slice(source.indexOf('async runDelivery'),source.indexOf('function lstatOrNull'));
-  const fin=body.slice(body.indexOf('finally{'));
+  const fin=body.slice(body.indexOf('if(session)session.stop()'));
   assert.ok(fin.indexOf('removeRunHome(')>=0&&fin.indexOf('removeRunHome(')<fin.indexOf('release()'));
   assert.match(source,/runuser/);
   assert.match(source,/fs\.rmdirSync\(target\)/);
@@ -732,7 +1042,7 @@ test('a collected per-run unit is reclaimed only after its owner exits',async t=
   const dead=child.pid;
   await new Promise(resolve=>{child.once('exit',resolve);if(child.exitCode!==null)resolve();});
   const missing={alive:true,missing:true};
-  const held=f.r.ledger.acquireRunLock({runId:'run-dead',ttlMs:21600000,now:5000,owner:dead,runnerUnit:'hq-company-job-run-run-dead.service'});
+  const held=f.r.ledger.acquireRunLock({runId:'run-dead',ttlMs:21600000,now:5000,owner:dead,runnerUnit:'hq-company-job-run-run-dead.service',identityOf:()=>'dead-owner'});
   assert.ok(held);
   const reclaimed=f.r.ledger.acquireRunLock({runId:'run-next',ttlMs:21600000,now:6000,unitProbe:missing});
   assert.ok(reclaimed);
@@ -1340,3 +1650,507 @@ test('acceptedJob rejects a job owned by another Outpost of the same company',()
  const first=boxConfig('outpost_cmp_test');assert.throws(()=>acceptedJob(first,boxJobFor(first,ADDITIONAL_ID)),refusedWith('not_accepted'));});
 test('acceptedJob rejects a job for another company',()=>{const c=boxConfig(ADDITIONAL_ID);assert.throws(()=>acceptedJob(c,{...boxJobFor(c,ADDITIONAL_ID),companyUid:'cmp_other'}),refusedWith('not_accepted'));});
 test('acceptedJob rejects a job without an owning Outpost even when the config has none',()=>{const c={...boxConfig(ADDITIONAL_ID),outpostId:undefined};const j=boxJobFor(c,undefined);delete j.agentUid;delete j.target.outpostId;j.contentDigest=contentDigest(j);assert.throws(()=>acceptedJob(c,j),refusedWith('not_accepted'));});
+
+// Start-only-due-work (hq-core-staging#2396). Clocks are injected; nothing waits on a real timer.
+function onceFixture(t,{at='2026-01-02T01:00:00Z',now='2026-01-02T01:30:00Z'}={}){
+ const f=fixture(t);f.j.schedule={kind:'once',at,timezone:'UTC'};f.j.contentDigest=contentDigest(f.j);
+ f.r.clock=()=>Date.parse(now);f.d=f.delivery('once1',at);
+ // Never consult the host's systemd and never sleep for real: a live job unit on a Linux
+ // test host would otherwise make the lock wait run its full 60 s.
+ f.r.unitsActive=()=>false;f.r.sleepFn=async()=>{};
+ f.started=()=>f.units.some(a=>a.join(' ')===`start --no-block hq-company-job-${f.j.jobId}.service`);
+ return f;
+}
+// hook_engine_missing shares the same list and code path; lastSettled is covered for it below.
+for (const code of SIGN_IN_RETRY_CODES.filter(c=>c.startsWith('provider_'))) {
+ test('a one-time run blocked by '+code+' is started again by reconcile and runs once after sign-in',async t=>{
+  const f=onceFixture(t);
+  f.r.providerSignIn=async()=>{throw new Refusal(code);};
+  const blocked=await f.r.runDelivery(f.j,f.d);
+  assert.equal(blocked.outcome,'blocked');assert.equal(f.executed(),0);
+  f.units.length=0;await f.r.reconcile();
+  assert.equal(f.started(),true,'reconcile must keep starting a job whose only run is blocked on sign-in');
+  f.r.providerSignIn=async()=>null;
+  assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'succeeded');assert.equal(f.executed(),1);
+  f.units.length=0;await f.r.reconcile();
+  assert.equal(f.started(),false,'a one-time job finished on this box is not started again');
+  assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'duplicate');assert.equal(f.executed(),1);
+ });
+}
+test('lastSettled skips sign-in-blocked and manual runs; last() keeps its old meaning',t=>{
+ const f=fixture(t),l=f.r.ledger;
+ const ok=l.claim(f.delivery('a','2026-01-02T01:00:00Z'),100,1);l.finish(ok,{outcome:'succeeded'});
+ const blocked=l.claim(f.delivery('b','2026-01-03T01:00:00Z'),100,1);l.finish(blocked,{outcome:'blocked',errorCode:'provider_not_signed_in'});
+ const manual=l.claim({...f.delivery('c','2026-01-04T01:00:00Z'),requestedAt:'2026-01-04T01:00:00Z'},100,1);l.finish(manual,{outcome:'succeeded',requestedAt:'2026-01-04T01:00:00Z'});
+ assert.equal(l.lastSettled(f.j.jobId),'2026-01-02T01:00:00Z');
+ assert.equal(l.last(f.j.jobId),'2026-01-03T01:00:00Z');
+ for(const code of SIGN_IN_RETRY_CODES){
+  const g=fixture(t),m=g.r.ledger,c=m.claim(g.delivery('x','2026-01-05T01:00:00Z'),100,1);m.finish(c,{outcome:'blocked',errorCode:code});
+  assert.equal(m.lastSettled(g.j.jobId),undefined,code+' is still owed');
+ }
+});
+test('a crashed or rebooted run does not block the next occurrence of its job',t=>{
+ const f=fixture(t),l=f.r.ledger,first=f.delivery('first','2026-01-02T01:00:00Z'),next=f.delivery('next','2026-01-02T17:00:00Z');
+ const claim=l.claim(first,10_000_000,1);l.executing(claim);
+ l.db.prepare('UPDATE runs SET owner_identity=? WHERE run_id=?').run('owner-at-start','first');
+ assert.equal(l.previousRunActive(next,2,()=> 'owner-at-start'),true,'a live owner blocks');
+ assert.equal(l.previousRunActive(next,2,()=>null),false,'a dead owner does not block');
+ assert.equal(l.previousRunActive(next,2,()=> 'pid-reused-by-another-process'),false,'a reused pid does not block');
+ assert.equal(l.previousRunActive(first,2,()=> 'owner-at-start'),false,'a run never blocks itself');
+ l.db.prepare('UPDATE runs SET owner_identity=NULL').run();
+ assert.equal(l.previousRunActive(next,2,()=>null),true,'a row from an older runner blocks until it expires');
+ assert.equal(l.previousRunActive(next,20_000_000,()=>null),false,'an expired claim never blocks');
+});
+test('an already-run delivery answers duplicate without joining the lock queue',async t=>{
+ const f=fixture(t);f.r.unitsActive=()=>false;f.r.sleepFn=async()=>{};// no host systemd, no real sleep
+ assert.equal((await f.r.runDelivery(f.j,f.delivery())).outcome,'succeeded');
+ f.r.ledger.joinLockQueue=()=>{throw new Error('must not queue');};
+ assert.equal((await f.r.runDelivery(f.j,f.delivery())).outcome,'duplicate');
+});
+test('lock queue: cap per box, earliest due first, dead waiters pruned',t=>{
+ const f=fixture(t),l=f.r.ledger,alive=()=> 'alive';
+ assert.equal(lockWaiterCap({},2),2);assert.equal(lockWaiterCap({lockWaiterCap:5},2),5);assert.equal(lockWaiterCap({},0),2);assert.equal(lockWaiterCap({},1),2,'a 1-vCPU box still has a kept place');assert.equal(lockWaiterCap({lockWaiterCap:1},4),1);
+ const later=1_000_000;// both runs overdue, so both may use the kept place
+ assert.equal(l.joinLockQueue({runId:'late',cap:2,due:200,now:later,identityOf:alive}),true);
+ assert.equal(l.joinLockQueue({runId:'early',cap:2,due:100,now:later+1,identityOf:alive}),true);
+ assert.equal(l.joinLockQueue({runId:'third',cap:2,due:50,now:later+2,identityOf:alive}),false,'refused at the cap');
+ assert.equal(l.firstInLine('early',alive,later+2),true);assert.equal(l.firstInLine('late',alive,later+2),false);
+ assert.equal(l.firstInLine('early',()=>null,later+2),true,'an empty queue lets anyone try');
+ assert.equal(l.waiterCount(()=>null,later+2),0,'dead waiters are pruned');
+});
+test('reconcile starts catch-up work only into free lock-queue places',async t=>{
+ const f=onceFixture(t);f.c.lockWaiterCap=1;
+ f.r.ledger.joinLockQueue({runId:'someone-else',cap:1,due:1,now:f.r.clock()});
+ f.units.length=0;let result=await f.r.reconcile();
+ assert.equal(f.started(),false);assert.equal(result.catchUpDue,1);assert.equal(result.catchUpStarted,0);
+ f.r.ledger.leaveLockQueue('someone-else');
+ f.units.length=0;result=await f.r.reconcile();
+ assert.equal(f.started(),true);assert.equal(result.catchUpStarted,1);
+});
+test('an edit after the last run moves the owed count: an occurrence before the edit is not owed',t=>{
+ const f=fixture(t),l=f.r.ledger;
+ f.j.schedule={kind:'recurring',cron:'cron(0 9 * * ? *)',timezone:'UTC'};
+ // Ran at 09:00 on Jan 2.
+ const ran=l.claim({...f.delivery('ran','2026-01-02T09:00:00Z'),jobId:f.j.jobId},100,1);l.finish(ran,{outcome:'succeeded'});
+ // At noon the job is edited to 10:00 daily; the server refuses any occurrence before the edit (not_due).
+ const edited={...f.j,acceptedAt:'2026-01-02T12:00:00Z',schedule:{kind:'recurring',cron:'cron(0 10 * * ? *)',timezone:'UTC'}};
+ edited.contentDigest=contentDigest(edited);
+ assert.equal(f.r.catchUpDue(edited,Date.parse('2026-01-02T12:30:00Z')),false,'10:00 today was before the edit: not owed');
+ assert.equal(f.r.catchUpDue(edited,Date.parse('2026-01-03T09:59:00Z')),false,'nothing due before 10:00 tomorrow');
+ assert.equal(f.r.catchUpDue(edited,Date.parse('2026-01-03T10:01:00Z')),true,'owed once 10:00 tomorrow passes');
+ // Without an edit (acceptedAt before the last run) the last run still decides.
+ assert.equal(f.r.catchUpDue(f.j,Date.parse('2026-01-02T12:30:00Z')),false);
+ assert.equal(f.r.catchUpDue(f.j,Date.parse('2026-01-03T09:01:00Z')),true);
+});
+test('edited jobs do not take every catch-up place from a job that is truly due',async t=>{
+ const f=onceFixture(t);f.c.lockWaiterCap=1;// one place
+ const now=f.r.clock();
+ // Two daily jobs edited 30 minutes ago to a time that already passed today: nothing owed.
+ const editedJobs=['job_e1','job_e2'].map(id=>{const j={...f.j,jobId:id,acceptedAt:new Date(now-30*60_000).toISOString(),schedule:{kind:'recurring',cron:'cron(0 0 * * ? *)',timezone:'UTC'}};j.contentDigest=contentDigest(j);return j;});
+ f.r.api=async(op,body)=>body.action==='reconcile'?{jobs:[...editedJobs,f.j],pending:[],recoverable:[]}:null;
+ f.units.length=0;const result=await f.r.reconcile();
+ assert.equal(result.catchUpDue,1,'only the one-time job is owed');
+ assert.equal(f.started(),true,'the truly due job gets the place');
+ for(const j of editedJobs)assert(!f.units.some(a=>a.join(' ')===`start --no-block hq-company-job-${j.jobId}.service`));
+});
+test('a failed history read warns and still starts catch-up work',async t=>{
+ const f=onceFixture(t);const warnings=[];f.r.warn=line=>warnings.push(line);
+ f.r.ledger.lastSettled=()=>{throw Object.assign(new Error('disk'),{code:'SQLITE_IOERR'});};
+ f.units.length=0;await f.r.reconcile();
+ assert.equal(f.started(),true);assert(warnings.some(w=>w.includes('catch_up_check_failed')));
+});
+
+// Follow-ups to #2396 review round 2. Clock, sleep and identity are injected; nothing waits on a real timer.
+function manyOnce(t,n,{cap=1}={}){
+ const f=onceFixture(t);f.c.lockWaiterCap=cap;let now=Date.parse('2026-01-02T01:30:00Z');f.r.clock=()=>now;
+ const jobs=Array.from({length:n},(_,i)=>{const j={...f.j,jobId:`job_m${i}`,acceptedAt:new Date(Date.parse('2026-01-01T00:00:00Z')+i*1000).toISOString()};j.contentDigest=contentDigest(j);return j;});
+ const deliveryFor=j=>({...f.delivery(`run_${j.jobId}`,f.j.schedule.at),jobId:j.jobId});
+ f.r.api=async(op,body)=>{if(body.action==='reconcile')return {jobs,pending:[],recoverable:[]};return null;};
+ const started=()=>f.units.filter(a=>a[0]==='start').map(a=>a[2].replace(/^hq-company-job-|\.service$/g,''));
+ return {...f,jobs,deliveryFor,started,tick:(ms=60_000)=>{now+=ms;}};
+}
+test('owed jobs take turns for catch-up places instead of the same oldest job every minute',async t=>{
+ const f=manyOnce(t,3,{cap:1});const order=[];
+ for(let i=0;i<4;i++){f.units.length=0;await f.r.reconcile();order.push(...f.started());f.tick();}
+ assert.deepEqual(order,['job_m0','job_m1','job_m2','job_m0']);
+});
+test('more jobs blocked on sign-in than the cap: each runs exactly once after sign-in, oldest first',async t=>{
+ const f=manyOnce(t,3,{cap:1});
+ f.r.providerSignIn=async()=>{throw new Refusal('provider_not_signed_in');};
+ for(const j of f.jobs)assert.equal((await f.r.runDelivery(j,f.deliveryFor(j))).outcome,'blocked');
+ assert.equal(f.executed(),0);
+ f.r.providerSignIn=async()=>null;const ran=[];
+ for(let i=0;i<4;i++){
+  f.units.length=0;await f.r.reconcile();
+  for(const id of f.started()){const j=f.jobs.find(x=>x.jobId===id);assert.equal((await f.r.runDelivery(j,f.deliveryFor(j))).outcome,'succeeded');ran.push(id);}
+  f.tick();
+ }
+ assert.deepEqual(ran,['job_m0','job_m1','job_m2']);assert.equal(f.executed(),3);
+});
+// Sign-in retry backoff. The clock is stepped by hand; nothing waits for real.
+function blockedOnce(t){
+ const f=onceFixture(t);let now=Date.parse('2026-01-02T01:30:00Z');f.r.clock=()=>now;
+ let stamp=0;f.r.signInStamp=()=>stamp;
+ f.r.providerSignIn=async()=>{throw new Refusal('provider_not_signed_in');};
+ // A started unit runs the delivery (blocked again) at the same minute, as the box does,
+ // unless run=false: the start was refused or lost the lock wait and nothing ran.
+ const tick=async(run=true)=>{f.units.length=0;await f.r.reconcile();const s=f.started();if(s&&run)await f.r.runDelivery(f.j,f.d);now+=60_000;return s;};
+ return {...f,tick,now:()=>now,setStamp:v=>{stamp=v;}};
+}
+test('a job blocked on sign-in is retried every minute at first, then every 15 minutes',async t=>{
+ assert.equal(SIGN_IN_RETRY_FAST_MS,10*60_000);assert.equal(SIGN_IN_RETRY_SLOW_MS,15*60_000);
+ const f=blockedOnce(t);
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ const startedAt=[];
+ for(let m=0;m<40;m++)if(await f.tick())startedAt.push(m);
+ // Minutes 0-9 inside the fast window, then 15 minutes after the last start: 24 and 39.
+ assert.deepEqual(startedAt,[0,1,2,3,4,5,6,7,8,9,24,39]);
+});
+test('a deferred retry is counted and a new sign-in starts the job at once',async t=>{
+ const f=blockedOnce(t);
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ for(let m=0;m<11;m++)await f.tick();// past the fast window; last start at minute 9
+ f.units.length=0;let result=await f.r.reconcile();
+ assert.equal(f.started(),false);assert.equal(result.catchUpDeferred,1);assert.equal(result.catchUpDue,0);
+ f.setStamp(f.now());// the box sign-in file changed after the last retry
+ f.units.length=0;result=await f.r.reconcile();
+ assert.equal(f.started(),true);assert.equal(result.catchUpDeferred,0);
+ f.r.providerSignIn=async()=>null;
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'succeeded');
+ f.units.length=0;await f.r.reconcile();assert.equal(f.started(),false,'nothing owed after the run');
+});
+test('a sign-in file rewritten during the failed attempt does not count as a new sign-in',async t=>{
+ const f=blockedOnce(t);
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ for(let m=0;m<11;m++)await f.tick();// last start at minute 9
+ const real=f.r.ledger.signInBlockedRun.bind(f.r.ledger),ended=f.now()-60_000;
+ f.r.ledger.signInBlockedRun=job=>({...real(job),endedAt:ended});// the blocked attempt ended later than the start
+ f.setStamp(ended-1);// file touched while that attempt ran
+ f.units.length=0;assert.equal((await f.r.reconcile()).catchUpDeferred,1);
+ f.setStamp(ended+1);// changed after the attempt ended: a real new sign-in
+ f.units.length=0;await f.r.reconcile();assert.equal(f.started(),true);
+});
+test('a failed backoff check warns and does not hold the job back',async t=>{
+ const f=blockedOnce(t);const warnings=[];f.r.warn=line=>warnings.push(line);
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ for(let m=0;m<11;m++)await f.tick();
+ f.r.ledger.signInBlockedRun=()=>{throw Object.assign(new Error('disk'),{code:'SQLITE_IOERR'});};
+ f.units.length=0;await f.r.reconcile();
+ assert.equal(f.started(),true);assert(warnings.some(w=>w.includes('sign_in_backoff_check_failed')));
+});
+test('a refused retry is tried again the next minute instead of waiting 15 minutes',async t=>{
+ const f=blockedOnce(t);
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ const startedAt=[];
+ for(let m=0;m<26;m++)if(await f.tick(m!==24))startedAt.push(m);// the start at minute 24 runs nothing
+ assert.deepEqual(startedAt,[0,1,2,3,4,5,6,7,8,9,24,25]);
+});
+test('a newer due occurrence is not held back by an older blocked one',async t=>{
+ const f=blockedOnce(t);
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ for(let m=0;m<11;m++)await f.tick();
+ f.units.length=0;assert.equal((await f.r.reconcile()).catchUpDeferred,1);
+ // Same blocked run, but judged as an every-minute job: a newer occurrence is always due.
+ const everyMinute={...f.j,acceptedAt:'2026-01-01T00:00:00Z',schedule:{kind:'recurring',cron:'rate(1 minute)',timezone:'UTC'}};
+ assert(occurrencesSince(everyMinute,Date.parse(f.j.schedule.at),f.now())>0);
+ assert.equal(f.r.signInBackoff(everyMinute,f.now()),false,'a newer due occurrence is never held back');
+ assert.equal(f.r.signInBackoff(f.j,f.now()),true,'the one-time job itself is still deferred');
+});
+test('the sign-in stamp uses the later of mtime and ctime, treats a missing file as none, and fails open on other errors',async t=>{
+ const f=blockedOnce(t);const warnings=[];f.r.warn=line=>warnings.push(line);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cj-signin-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'credentials.json');fs.writeFileSync(file,'{}');fs.utimesSync(file,1,1);// mtime 1 s after epoch; ctime is now
+ delete f.r.signInStamp;f.c.providerAuthFile=file;
+ assert(f.r.signInStamp()>1000,'a preserved old mtime still counts through ctime');
+ f.c.providerAuthFile=path.join(dir,'missing.json');assert.equal(f.r.signInStamp(),0);
+ f.c.providerAuthFile=path.join(file,'child');// ENOTDIR: not a missing file
+ assert.throws(()=>f.r.signInStamp());
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ for(let m=0;m<11;m++)await f.tick();
+ f.units.length=0;await f.r.reconcile();
+ assert.equal(f.started(),true,'a stat error retries now');assert(warnings.some(w=>w.includes('sign_in_backoff_check_failed')));
+});
+test('hook_engine_missing is not a sign-in problem and never backs off',t=>{
+ assert(SIGN_IN_RETRY_CODES.includes('hook_engine_missing'));assert(!SIGN_IN_BACKOFF_CODES.includes('hook_engine_missing'));
+ const f=fixture(t),l=f.r.ledger;
+ const a=l.claim(f.delivery('h','2026-01-03T01:00:00Z'),100,1);l.finish(a,{outcome:'blocked',errorCode:'hook_engine_missing',endedAt:'2026-01-03T01:00:01Z'});
+ assert.equal(l.signInBlockedRun(f.j.jobId),null);
+});
+test('sign-in backoff reads the latest scheduled run, skips manual runs, and starts a new window per blocked run',t=>{
+ const f=fixture(t),l=f.r.ledger;
+ const a=l.claim(f.delivery('a','2026-01-03T01:00:00Z'),100,1);l.finish(a,{outcome:'blocked',errorCode:'provider_not_signed_in',endedAt:'2026-01-03T01:00:01Z'});
+ assert.deepEqual(l.signInBlockedRun(f.j.jobId),{runId:'a',scheduled:'2026-01-03T01:00:00Z',endedAt:Date.parse('2026-01-03T01:00:01Z')});
+ const m=l.claim({...f.delivery('manual','2026-01-05T01:00:00Z'),requestedAt:'2026-01-05T01:00:00Z'},100,1);l.finish(m,{outcome:'succeeded',requestedAt:'2026-01-05T01:00:00Z'});
+ assert.equal(l.signInBlockedRun(f.j.jobId)?.runId,'a','a later manual run is skipped');
+ assert.equal(l.signInBlockedSince(f.j.jobId,'a',1000),1000);assert.equal(l.signInBlockedSince(f.j.jobId,'a',5000),1000,'same run keeps its window');
+ assert.equal(l.signInBlockedSince(f.j.jobId,'b',9000),9000,'a different blocked run starts a new window');
+ const ok=l.claim(f.delivery('c','2026-01-04T01:00:00Z'),100,1);l.finish(ok,{outcome:'succeeded'});
+ assert.equal(l.signInBlockedRun(f.j.jobId),null,'a later settled run clears the block');
+});
+test('sign-in is checked before any secret is fetched or session minted',async t=>{
+ const f=onceFixture(t);f.j.context={companyJob:{secrets:['API_KEY']}};f.j.contentDigest=contentDigest(f.j);f.d=f.delivery('once1',f.j.schedule.at);
+ f.r.providerSignIn=async()=>{throw new Refusal('provider_not_signed_in');};
+ assert.equal((await f.r.runDelivery(f.j,f.d)).outcome,'blocked');
+ assert.equal(f.calls.filter(c=>c.op==='secret').length,0);assert.equal(f.mints.length,0);
+});
+test('reconcile spends no catch-up place on a job that is already running',async t=>{
+ const f=onceFixture(t);const claim=f.r.ledger.claim(f.d,10_000_000,f.r.clock());assert(claim);
+ f.units.length=0;await f.r.reconcile();assert.equal(f.started(),false);
+});
+test('the last place in line is kept for overdue work',t=>{
+ const f=fixture(t),l=f.r.ledger,now=10_000_000;
+ assert.equal(l.joinLockQueue({runId:'fresh1',cap:2,due:now,now}),true);
+ assert.equal(l.joinLockQueue({runId:'fresh2',cap:2,due:now,now}),false,'a just-fired run cannot take the kept place');
+ assert.equal(l.joinLockQueue({runId:'owed',cap:2,due:now-CATCH_UP_RESERVE_MS,now}),true,'an overdue run can');
+});
+test('the kept place is not held back when reconcile found nothing owed',t=>{
+ const f=fixture(t),l=f.r.ledger,now=10_000_000;l.prepareForReconcile();
+ l.recordOwed(0,now);
+ assert.equal(l.joinLockQueue({runId:'fresh1',cap:2,due:now,now}),true);
+ assert.equal(l.joinLockQueue({runId:'fresh2',cap:2,due:now,now}),true,'nothing owed: an on-time run may use the last place');
+ l.leaveLockQueue('fresh2');l.recordOwed(1,now);
+ assert.equal(l.joinLockQueue({runId:'fresh3',cap:2,due:now,now}),false,'owed work: the last place is kept');
+ l.recordOwed(0,now-OWED_STATE_FRESH_MS-1);
+ assert.equal(l.joinLockQueue({runId:'fresh4',cap:2,due:now,now}),false,'a stale count counts as owed');
+ l.recordOwed(0,now+60_000);
+ assert.equal(l.joinLockQueue({runId:'fresh5',cap:2,due:now,now}),false,'a count stamped in the future (clock jumped back) counts as owed');
+});
+test('owed count: jobs that fired seconds ago do not count, a pending run-now does',async t=>{
+ const f=onceFixture(t,{at:'2026-01-02T01:29:30Z',now:'2026-01-02T01:30:00Z'});
+ await f.r.reconcile();
+ assert.equal(f.r.ledger.db.prepare("SELECT value FROM runner_state WHERE key='catch_up_owed'").get().value,0,'a job due 30 s ago is not overdue work');
+ const runId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ f.r.api=async(_op,body)=>body.action==='reconcile'?{jobs:[f.j],pending:[{runId,jobId:f.j.jobId,revision:f.j.acceptedRevision}],recoverable:[]}:f.delivery();
+ await f.r.reconcile();
+ assert.equal(f.r.ledger.db.prepare("SELECT value FROM runner_state WHERE key='catch_up_owed'").get().value,1,'a run-now not yet completed is owed work');
+});
+const owedNow=f=>f.r.ledger.db.prepare("SELECT value FROM runner_state WHERE key='catch_up_owed'").get().value;
+test('owed count: a running scheduled claim does not count',async t=>{
+ const f=onceFixture(t);// due 30 minutes ago, so it would be overdue if it were not running
+ assert(f.r.ledger.claim(f.d,10_000_000,f.r.clock()));
+ await f.r.reconcile();
+ assert.equal(owedNow(f),0,'the run holding the lock is running, not owed');
+});
+test('owed count: a run-now that is running does not count; a dead one counts only while the server lists it',async t=>{
+ const f=onceFixture(t,{at:'2026-01-02T01:29:30Z',now:'2026-01-02T01:30:00Z'});
+ const runId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ const listed={jobs:[f.j],pending:[{runId,jobId:f.j.jobId,revision:f.j.acceptedRevision}],recoverable:[]};
+ f.r.api=async(_op,body)=>body.action==='reconcile'?listed:f.delivery();
+ const claim=f.r.ledger.claim({...f.delivery(runId),requestedAt:'2026-01-02T01:29:00Z'},10_000_000,f.r.clock());assert(claim);
+ await f.r.reconcile();
+ assert.equal(owedNow(f),0,'a live claim means it is running');
+ f.r.ledger.db.prepare('UPDATE runs SET owner_identity=? WHERE run_id=?').run('owner-gone',runId);
+ await f.r.reconcile();
+ assert.equal(owedNow(f),1,'its owner died and the server still lists it: owed, it will be recovered');
+ f.r.api=async(_op,body)=>body.action==='reconcile'?{jobs:[f.j],pending:[],recoverable:[]}:f.delivery();
+ await f.r.reconcile();
+ assert.equal(owedNow(f),0,'once the server no longer lists it, the dead claim stops counting');
+});
+test('kept place through a real run: an on-time delivery is refused the last place, an overdue one runs',async t=>{
+ const f=fixture(t);f.c.lockWaiterCap=2;const now=Date.now();
+ f.r.unitsActive=()=>false;f.r.sleepFn=async()=>{};// no host systemd, no real sleep
+ f.r.ledger.joinLockQueue({runId:'other',cap:2,due:now-3*60_000,now});
+ const fresh=await f.r.runDelivery(f.j,f.delivery('fresh',new Date(now).toISOString()));
+ assert.equal(fresh.outcome,'skipped_lock_busy');assert.equal(fresh.errorCode,'lock_waiters_full');
+ const owed=await f.r.runDelivery(f.j,f.delivery('owed',new Date(now-5*60_000).toISOString()));
+ assert.equal(owed.outcome,'succeeded');assert.equal(f.executed(),1);
+});
+test('a skip with no known cause reports lock_unavailable, never a waiting code',async t=>{
+ const f=fixture(t);f.r.waitForRunLock=async()=>{f.r.lastLockWait=null;return null;};
+ const skipped=await f.r.runDelivery(f.j,f.delivery('unknown'));
+ assert.equal(skipped.outcome,'skipped_lock_busy');assert.equal(skipped.errorCode,'lock_unavailable');
+ assert(!['lock_waiters_full','lock_wait_expired','previous_run_active'].includes(skipped.errorCode));
+ assert(f.calls.some(c=>c.action==='report'&&c.errorCode==='lock_unavailable'),'reported to the server with that code');
+});
+test('busy jobs ignore a waiter row whose process is gone',t=>{
+ const f=fixture(t),l=f.r.ledger,now=10_000_000;
+ l.joinLockQueue({runId:'w',cap:4,due:now,job:'job_gone',now,identityOf:()=> 'id-at-join'});
+ assert.equal(l.busyJobs(now,()=> 'id-at-join').has('job_gone'),true);
+ assert.equal(l.busyJobs(now,()=>null).has('job_gone'),false);
+});
+function lockFixture(t){
+ const f=fixture(t);let now=1_000_000;f.r.clock=()=>now;f.r.sleepFn=async ms=>{now+=ms;};f.r.unitsActive=()=>false;
+ const warnings=[];f.r.warn=line=>warnings.push(line);
+ return {...f,now:()=>now,warnings};
+}
+test('a waiter gives up after 60 s and reports lock_wait_expired',async t=>{
+ const f=lockFixture(t);f.r.holderAlive=true;
+ assert(f.r.ledger.acquireRunLock({runId:'holder',ttlMs:1e9,now:f.now(),holderAlive:true}));
+ const start=f.now();
+ assert.equal(await f.r.waitForRunLock('waiter',600),null);
+ assert.equal(f.r.lastLockWait,'lock_wait_expired');
+ assert(f.now()-start>=60_000&&f.now()-start<=65_000,'gave up between 60 and 65 s');
+ assert.equal(f.r.ledger.waiterCount(),0,'left the line');
+});
+test('only the first in line tries the lock',async t=>{
+ const f=lockFixture(t);let tries=0;const acquire=f.r.ledger.acquireRunLock.bind(f.r.ledger);
+ f.r.ledger.acquireRunLock=args=>{tries++;return acquire(args);};
+ f.r.ledger.joinLockQueue({runId:'older',cap:4,due:1,now:f.now()});
+ assert.equal(await f.r.waitForRunLock('newer',600,500_000),null);assert.equal(tries,0);
+ f.r.ledger.leaveLockQueue('older');
+ assert(await f.r.waitForRunLock('newer',600,500_000));assert.equal(tries,1);
+});
+test('a failed queue join falls back to waiting for the lock, with a warning',async t=>{
+ const f=lockFixture(t);f.r.ledger.joinLockQueue=()=>{throw Object.assign(new Error('busy'),{code:'SQLITE_BUSY'});};
+ assert(await f.r.waitForRunLock('w',600));assert(f.warnings.some(w=>w.includes('lock_queue_join_failed')));
+});
+
+test('run lock compares boot and start identity when the unit is missing',t=>{
+ const l=fixture(t).r.ledger, probe={alive:true,missing:true};
+ assert(l.acquireRunLock({runId:'first',owner:123,ttlMs:600000,now:100,identityOf:()=> 'boot-a:start-a'}));
+ assert.equal(l.acquireRunLock({runId:'live',owner:124,ttlMs:600000,now:101,unitProbe:probe,pidExists:()=>true,identityOf:()=> 'boot-a:start-a'}),null);
+ assert(l.acquireRunLock({runId:'reused',owner:124,ttlMs:600000,now:102,unitProbe:probe,pidExists:()=>true,identityOf:()=> 'boot-a:start-b'}));
+ l.db.prepare('UPDATE run_lock SET owner_identity=NULL').run();
+ assert.equal(l.acquireRunLock({runId:'legacy',owner:125,ttlMs:600000,now:103,unitProbe:probe,pidExists:()=>true,identityOf:()=> 'boot-b:start-b'}),null);
+ assert(l.acquireRunLock({runId:'gone',owner:125,ttlMs:600000,now:104,unitProbe:probe,pidExists:()=>false,identityOf:()=> 'boot-b:start-b'}));
+ for(const identityOf of [()=>null,()=>{throw new Error('unreadable');}]){
+   assert.equal(l.acquireRunLock({runId:'unknown',ttlMs:600000,now:105,unitProbe:probe,pidExists:()=>true,identityOf}),null);
+   assert.throws(()=>l.acquireRunLock({runId:'new',ttlMs:600000,now:106,holderAlive:false,identityOf}));
+ }
+});
+
+// Review fixes on top of the stack. The clock is stepped by hand; nothing waits for real.
+const RUN_NOW_ID='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const runNowUnit=f=>`hq-company-job-${f.j.jobId}-${RUN_NOW_ID}.service`;
+const startedUnit=(f,file)=>f.units.some(a=>a.join(' ')===`start --no-block ${file}`);
+function refusingFixture(t,apiCode){
+ const f=onceFixture(t);let now=Date.parse('2026-01-02T01:30:00Z');f.r.clock=()=>now;
+ const warnings=[];f.r.warn=line=>warnings.push(line);
+ f.r.api=async(_op,body)=>{
+  if(body.action==='reconcile')return {jobs:[f.j],pending:[],recoverable:[]};
+  if(body.action==='scheduled')throw Object.assign(new Error('refused'),{status:409,...(apiCode?{apiCode}:{})});
+  return f.d;
+ };
+ return {...f,warnings,advance:ms=>{now+=ms;},now:()=>now};
+}
+test('a refused scheduled run logs the server code and holds a changed-run refusal for 15 minutes',async t=>{
+ assert.equal(REFUSAL_RETRY_MS,15*60_000);
+ const f=refusingFixture(t,'run_target_changed');
+ assert.deepEqual(await f.r.scheduled(f.j),{outcome:'not_due_or_changed',code:'run_target_changed'});
+ assert(f.warnings.some(w=>w.includes('"event":"scheduled_refused"')&&w.includes('"code":"run_target_changed"')));
+ f.units.length=0;let result=await f.r.reconcile();
+ assert.equal(f.started(),false);assert.equal(result.catchUpRefused,1);
+ f.advance(REFUSAL_RETRY_MS-60_000);f.units.length=0;assert.equal((await f.r.reconcile()).catchUpRefused,1);
+ f.advance(60_000);f.units.length=0;result=await f.r.reconcile();
+ assert.equal(f.started(),true,'retried once the hold ends');assert.equal(result.catchUpRefused,0);
+});
+test('not_due, job_changed (a passing write conflict) and an unknown code are logged but never hold the job',async t=>{
+ for(const code of ['not_due','job_changed',undefined]){
+  const f=refusingFixture(t,code);
+  assert.equal((await f.r.scheduled(f.j)).code,code??'unknown');
+  assert(f.warnings.some(w=>w.includes('"event":"scheduled_refused"')));
+  f.units.length=0;assert.equal((await f.r.reconcile()).catchUpRefused,0);assert.equal(f.started(),true);
+ }
+});
+test('an edit clears a held refusal: the new revision is tried at once',async t=>{
+ const f=refusingFixture(t,'run_target_changed');
+ await f.r.scheduled(f.j);
+ assert.equal(f.r.ledger.refusedRecently(f.j.jobId,f.j.acceptedRevision,f.now()),'run_target_changed');
+ assert.equal(f.r.ledger.refusedRecently(f.j.jobId,'revision2',f.now()),null);
+ assert.equal(f.r.ledger.refusedRecently(f.j.jobId,f.j.acceptedRevision,f.now()-1),null,'a clock jump back does not hold');
+});
+test('an edit keeps a running run-now unit until the run ends; a delete still stops it',async t=>{
+ const f=onceFixture(t,{at:'2026-01-02T01:29:30Z',now:'2026-01-02T01:30:00Z'});
+ const pending={runId:RUN_NOW_ID,jobId:f.j.jobId,revision:f.j.acceptedRevision};
+ let listed={jobs:[f.j],pending:[pending],recoverable:[]};
+ f.r.api=async(_op,body)=>body.action==='reconcile'?listed:f.delivery(RUN_NOW_ID);
+ await f.r.reconcile();
+ assert(fs.existsSync(path.join(f.c.unitDir,runNowUnit(f))));
+ assert(f.r.ledger.claim({...f.delivery(RUN_NOW_ID),requestedAt:'2026-01-02T01:29:00Z'},10_000_000,f.r.clock()));
+ const edited={...f.j,acceptedRevision:'revision2'};edited.contentDigest=contentDigest(edited);
+ listed={jobs:[edited],pending:[],recoverable:[]};
+ f.units.length=0;await f.r.reconcile();
+ assert(fs.existsSync(path.join(f.c.unitDir,runNowUnit(f))),'the running run-now keeps its unit after the edit');
+ assert(!f.units.some(a=>a[0]==='disable'&&a[2]===runNowUnit(f)),'the running run-now is not stopped');
+ f.r.ledger.db.prepare("UPDATE runs SET state='done' WHERE run_id=?").run(RUN_NOW_ID);
+ f.units.length=0;await f.r.reconcile();
+ assert(!fs.existsSync(path.join(f.c.unitDir,runNowUnit(f))),'removed once the run has ended');
+ // A delete (the job is no longer listed) still stops a live run-now.
+ const g=onceFixture(t,{at:'2026-01-02T01:29:30Z',now:'2026-01-02T01:30:00Z'});
+ let gl={jobs:[g.j],pending:[{runId:RUN_NOW_ID,jobId:g.j.jobId,revision:g.j.acceptedRevision}],recoverable:[]};
+ g.r.api=async(_op,body)=>body.action==='reconcile'?gl:g.delivery(RUN_NOW_ID);
+ await g.r.reconcile();
+ assert(g.r.ledger.claim({...g.delivery(RUN_NOW_ID),requestedAt:'2026-01-02T01:29:00Z'},10_000_000,g.r.clock()));
+ gl={jobs:[],pending:[],recoverable:[]};
+ g.units.length=0;await g.r.reconcile();
+ assert(!fs.existsSync(path.join(g.c.unitDir,runNowUnit(g))));
+ assert(g.units.some(a=>a[0]==='disable'&&a[2]===runNowUnit(g)));
+});
+test('a run-now blocked on sign-in stays owed: retried after a new sign-in or 15 minutes, and only while the server lists it',async t=>{
+ // The job's own one-time occurrence is tomorrow, so only the run-now can be owed here.
+ const f=onceFixture(t,{at:'2026-01-03T00:00:00Z',now:'2026-01-02T01:30:00Z'});
+ let now=Date.parse('2026-01-02T01:30:00Z');f.r.clock=()=>now;
+ let stamp=0;f.r.signInStamp=()=>stamp;
+ const listed={jobs:[f.j],pending:[],recoverable:[{runId:RUN_NOW_ID,jobId:f.j.jobId,revision:f.j.acceptedRevision}]};
+ let serverLists=true;
+ f.r.api=async(_op,body)=>body.action==='reconcile'?(serverLists?listed:{jobs:[f.j],pending:[],recoverable:[]}):f.delivery(RUN_NOW_ID);
+ f.r.providerSignIn=async()=>{throw new Refusal('provider_not_signed_in');};
+ const d={...f.delivery(RUN_NOW_ID),requestedAt:'2026-01-02T01:29:00Z',requestedBy:'prs_admin'};
+ assert.equal((await f.r.runDelivery(f.j,d)).outcome,'blocked');
+ const ended=now;
+ now+=60_000;f.units.length=0;let result=await f.r.reconcile();
+ assert(fs.existsSync(path.join(f.c.unitDir,runNowUnit(f))),'the blocked run-now keeps its unit');
+ assert.equal(startedUnit(f,runNowUnit(f)),false,'held while nothing changed');assert.equal(result.catchUpDeferred,1);
+ assert.equal(owedNow(f),0,'a held run-now does not keep the last lock-queue place');
+ stamp=ended+1;f.units.length=0;await f.r.reconcile();
+ assert.equal(startedUnit(f,runNowUnit(f)),true,'a new sign-in starts it at once');
+ assert.equal(owedNow(f),1,'once it may start it is owed work');
+ stamp=0;now=ended+SIGN_IN_RETRY_SLOW_MS;f.units.length=0;await f.r.reconcile();
+ assert.equal(startedUnit(f,runNowUnit(f)),true,'started again 15 minutes after it ended');
+ f.r.providerSignIn=async()=>null;
+ assert.equal((await f.r.runDelivery(f.j,d)).outcome,'succeeded','the next delivery runs it');
+ f.units.length=0;await f.r.reconcile();
+ assert.equal(startedUnit(f,runNowUnit(f)),false,'nothing owed once it ran');
+ serverLists=false;f.units.length=0;await f.r.reconcile();
+ assert(!fs.existsSync(path.join(f.c.unitDir,runNowUnit(f))),'not kept once the server stops listing it');
+});
+test('one unit that fails to start does not stop the others that minute',async t=>{
+ const f=onceFixture(t,{at:'2026-01-02T01:00:00Z',now:'2026-01-02T01:30:00Z'});
+ const warnings=[];f.r.warn=line=>warnings.push(line);
+ f.r.api=async(_op,body)=>body.action==='reconcile'?{jobs:[f.j],pending:[{runId:RUN_NOW_ID,jobId:f.j.jobId,revision:f.j.acceptedRevision}],recoverable:[]}:f.delivery(RUN_NOW_ID);
+ f.r.systemctl=args=>{if(args[0]==='start'&&args[2]===runNowUnit(f))throw Object.assign(new Refusal('systemctl_failed'));f.units.push(args);};
+ const result=await f.r.reconcile();
+ assert.equal(f.started(),true,'the scheduled catch-up still starts');
+ assert.equal(result.unitStartFailed,1);assert.equal(result.errors,1,'the tick still reports the failure');assert(warnings.some(w=>w.includes('"event":"unit_start_failed"')));
+});
+test('a blocked run-now is dropped after 24 hours or once a later run of the job finished',async t=>{
+ assert.equal(MANUAL_SIGN_IN_RETRY_WINDOW_MS,24*60*60_000);
+ const f=onceFixture(t,{at:'2026-01-03T00:00:00Z',now:'2026-01-02T01:30:00Z'});
+ const now=Date.parse('2026-01-02T01:30:00Z');
+ f.r.providerSignIn=async()=>{throw new Refusal('provider_not_signed_in');};
+ const d={...f.delivery(RUN_NOW_ID,'2026-01-02T01:29:00Z'),requestedAt:'2026-01-02T01:29:00Z',requestedBy:'prs_admin'};
+ assert.equal((await f.r.runDelivery(f.j,d)).outcome,'blocked');
+ assert.equal(f.r.ledger.manualSignInBlocked(RUN_NOW_ID,now+60_000),now);
+ assert.equal(f.r.ledger.manualSignInBlocked(RUN_NOW_ID,now+MANUAL_SIGN_IN_RETRY_WINDOW_MS),null,'too old');
+ const laterId='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+ f.r.providerSignIn=async()=>null;
+ const later={...f.delivery(laterId,'2026-01-02T01:29:30Z'),requestedAt:'2026-01-02T01:29:30Z',requestedBy:'prs_admin'};
+ assert.equal((await f.r.runDelivery(f.j,later)).outcome,'succeeded');
+ assert.equal(f.r.ledger.manualSignInBlocked(RUN_NOW_ID,now+60_000),null,'a later run of the job finished: the blocked click is not fired again');
+});
+test('21 days signed out: a blocked run-now is retried for 24 hours from the click, then never again',async t=>{
+ const f=onceFixture(t,{at:'2026-01-03T00:00:00Z',now:'2026-01-02T01:30:00Z'});
+ let now=Date.parse('2026-01-02T01:30:00Z');f.r.clock=()=>now;f.r.signInStamp=()=>0;
+ const asked=Date.parse('2026-01-02T01:29:00Z');
+ f.r.api=async(_op,body)=>body.action==='reconcile'?{jobs:[f.j],pending:[],recoverable:[{runId:RUN_NOW_ID,jobId:f.j.jobId,revision:f.j.acceptedRevision}]}:f.delivery(RUN_NOW_ID);
+ f.r.providerSignIn=async()=>{throw new Refusal('provider_not_signed_in');};
+ const d={...f.delivery(RUN_NOW_ID,'2026-01-02T01:29:00Z'),requestedAt:'2026-01-02T01:29:00Z',requestedBy:'prs_admin'};
+ assert.equal((await f.r.runDelivery(f.j,d)).outcome,'blocked');
+ const startsAt=[];
+ for(let h=1;h<=21*24;h++){
+  now=Date.parse('2026-01-02T01:30:00Z')+h*3600_000;
+  f.units.length=0;await f.r.reconcile();
+  if(startedUnit(f,runNowUnit(f))){startsAt.push(now);assert.equal((await f.r.runDelivery(f.j,d)).outcome,'blocked');}
+ }
+ assert(startsAt.length>0,'retried while young');
+ assert.deepEqual(startsAt.filter(at=>at-asked>=MANUAL_SIGN_IN_RETRY_WINDOW_MS),[],'each retry does not renew the 24 hours');
+});
+test('two failing units never starve a due job: they lose their turn, not the place',async t=>{
+ const f=manyOnce(t,3,{cap:1});const warnings=[];f.r.warn=line=>warnings.push(line);
+ const failing=new Set(['hq-company-job-job_m0.service','hq-company-job-job_m1.service']);
+ f.r.systemctl=args=>{if(args[0]==='start'&&failing.has(args[2]))throw new Refusal('systemctl_failed');f.units.push(args);};
+ let due=0;
+ for(let m=0;m<600;m++){f.units.length=0;const result=await f.r.reconcile();if(f.started().includes('job_m2'))due++;assert(result.catchUpStarted<=1);f.tick();}
+ assert.equal(due,600,'the due job gets the free place every minute');
+ assert(warnings.some(w=>w.includes('"event":"unit_start_failed"')));
+});

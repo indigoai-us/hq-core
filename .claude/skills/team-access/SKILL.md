@@ -85,9 +85,9 @@ to push files they create there.
 ## Flow
 
 Ask one question at a time with `AskUserQuestion`. Never batch the per-folder decisions.
-In Codex, or any host without `AskUserQuestion`, ask the same single question in chat
-as a short numbered list of options, recommended first, and wait for the reply before
-the next one.
+In Codex use `request_user_input`, in Antigravity `ask_question`. Only on a host with no
+picker, ask the same single question in chat as a short numbered list, recommended first,
+and wait for the reply before the next one.
 
 ### 1. Resolve the company and confirm the caller can act
 

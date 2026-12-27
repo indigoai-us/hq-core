@@ -1,7 +1,7 @@
 ---
 name: prd
 description: "Create an execution-ready PRD (prd.json + README.md) with a light interview. For deep research use /deep-plan."
-allowed-tools: Read, Write, Edit, Grep, Glob, Task, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash(hq core register-project:*), Bash(hq core work-mesh-project-registration-offer:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
+allowed-tools: Read, Write, Edit, Grep, Glob, Task, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash, Bash(hq core work-mesh-bind-trusted:*), Bash(hq core resolve-company:*), Bash(hq core register-project:*), Bash(hq core work-mesh-project-registration-offer:*), Bash(hq conductor promote:*), Bash(hq members:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*), Bash(bash core/scripts/board-project-id.sh:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -392,7 +392,7 @@ Generate FROM the prd.json data. Human-friendly view.
 {Remaining unresolved questions from metadata.openQuestions[]. If all were resolved in Step 8.5, write "None — all resolved in decision mode (see Decisions above)." If any were deferred, list each with its deferredReason and link to the generated pre-flight story.}
 ```
 
-## Steps 5.5–8.5: Finalize (shared)
+## Steps 5.5–8.7: Finalize (shared)
 
 Follow `.claude/skills/_shared/prd-finalize.md` in order, as caller `/prd`. One line per step:
 
@@ -407,6 +407,7 @@ Follow `.claude/skills/_shared/prd-finalize.md` in order, as caller `/prd`. One 
 - Step 7.7: Spawn Knowledge Pulse (Background) — start a background knowledge pulse for the company.
 - Step 8: Linear Sync (best-effort, when configured) — create the Linear project and issues when configured; skip silently on failure.
 - Step 8.5: Resolve Open Questions (Decision Mode) — resolve open questions with AskUserQuestion, Defer option last; deferred ones become pre-flight investigation stories.
+- Step 8.7: Offer Project Super-Conductor Room — for cloud-backed companies without `conductor.yaml`, ask once whether to promote the project into a private or shared conductor room via `hq conductor promote`.
 
 ## Step 9: Confirm & STOP
 
@@ -415,6 +416,7 @@ Tell user:
 Project **{name}** created with {N} user stories.
 Decisions resolved: {metadata.decisions.length} (Step 8.5)
 Open questions remaining: {metadata.openQuestions.length}
+Conductor room: {room name/channel + invited co-pilots, "private", or "not promoted"}
 
 Files:
   companies/{co}/projects/{name}/prd.json   (source of truth — tracks all work)

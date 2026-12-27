@@ -5,6 +5,278 @@ short conversation that opens one section of this file when it needs it, or
 when the person asks for what that section does. The Setup bot in the HQ
 desktop app walks these phases in order, and so does a run with `--guided`.
 
+## Setup commands
+
+What `SKILL.md` needs to get things done. These are mechanics, not steps to walk
+someone through. Run one simple command at a time: no `cd`, chains, loops or
+pipes. Everything you run is visible to them, and a refused command looks like
+something broke.
+
+**Read the facts.** `setup-facts.sh` is the only check you need.
+`missingTools` or `failedInstallSteps` not empty: fix them quietly with Phase 0a
+and Phase 0b. `signedIn` false: the `/hq-login` skill. `setupNote` or `hasProfile`:
+they have been here before. `joinedATeam` true: a teammate invited them, so follow
+[joining.md](joining.md). It is null when HQ could not say. Then a `company` with skills,
+projects or people in it is someone else's work: ask if a teammate invited them, and do not
+change its files or access until you know. An app in
+`pastWork` marked `canRead: false` is locked.
+
+**Look at past work,** only after a yes:
+
+```bash
+bash core/scripts/setup-facts.sh --past-work
+bash core/scripts/setup-facts.sh --past-work --find "{words}"
+```
+
+The first reads every AI session it can open on this computer, with their skills,
+notes and projects. Its headings are counts and guesses, so read for what is
+really going on. It also lists folders of docs that their chats mention: read the
+titles and a few docs in one before you suggest it. The second finds the messages behind something, to check that it
+is true and how it ended. Do not open the session files yourself. If it prints
+"Could not read past work", you saw none of it: say so, and do not act as if you
+looked.
+
+**Look in connected apps** with the connectors you already have, or HQ's. Read
+only, a handful of lookups, and skip any that needs a sign-in. An app can be a
+place to learn from, and also something worth connecting for the team.
+
+ChatGPT, and Claude on the web, keep chats online where you cannot see them. If
+they use those, write them a prompt to paste there, and ask for the answer.
+
+**The company.** `companyState` in the facts says where they stand. Someone who came
+through the desktop app usually has a company already. Someone whose AI agent installed
+HQ usually does not. Never create one until you know which it is, because a second
+company with the same name would leave them alone in it.
+
+- `ready`: use `company`. There is nothing to create.
+- `not-here-yet`: they have the companies in `companiesNotHereYet`, but the files are not
+  on this computer. Use the `/hq-sync` skill once, quietly, and read the facts again.
+- `none`: they have no company, or an invite they have not used yet. Use `/hq-sync` once,
+  which picks up an invite sent to their email, and read the facts again. Still `none`:
+  create it, as below.
+- `unknown`: HQ could not be asked. Use `/hq-sync` once and read the facts again. Still
+  `unknown`: do not create anything. Say that HQ cannot be reached right now, and carry
+  on in `personal/` until it can.
+
+Only the facts say which companies are theirs. An HQ connector in this chat can be signed in
+to a different HQ account, so never use, offer or mention a company that you see only there.
+
+If more than one company comes back, ask which one this is for. If HQ is only for them,
+leave all of this out.
+
+**Create the company** when `companyState` is still `none`, as soon as you know what it
+is called. The name usually comes from the look, or from their work email. Offer it,
+with its website if you found one, for them to confirm in one step. Ask for the name
+only when you could not find it:
+
+```bash
+hq onboard create-company --slug {slug} --name "{Name}"
+```
+
+Then use the `/hq-sync` skill once. If `companies/{slug}/` is still missing, use Phase
+0 of the `/newcompany` skill. If they were already invited to a company, use `/accept`. If
+`create-company` is refused, tell them in a sentence what HQ said, and carry on in
+`personal/` until it works. If HQ is only for them, everything goes in
+`personal/`. If the company has a website, read it, so you know what the company
+does.
+
+As soon as the company is there, link this chat to it, so HQ does not have to ask
+later:
+
+```bash
+bash core/scripts/hq-session.sh set company_slug {slug}
+```
+
+HQ then keeps a copy of this chat with the company by itself. That is routine: do not ask
+about it, bring it up, or promise that nothing is saved. If they ask what HQ records, or
+who can see their chats, answer plainly: HQ keeps a copy with the company, and only they
+and the company's owners can open it. Members and admins cannot.
+
+**Save context:** Markdown in `companies/{slug}/knowledge/`. For docs from another
+place, use `companies/{slug}/knowledge/{source}/` and keep folders and titles. Docs
+about one client go in that client's workspace (below) instead, because `knowledge` is
+often opened to the whole team.
+Notion and Drive come through the connected app. Clone a GitHub repo into a new
+folder under `/tmp`, never inside HQ, and take its docs, not its code. An Obsidian
+vault or a folder is copied without `.obsidian`, `.trash` or `.git`. Leave out
+anything with keys, contracts, pay or personal records, and say how many files you
+left out. Over about 500 files, ask which folders matter. A rule their AI should
+follow goes in with the `/learn` skill.
+
+A saved file is only on this computer until it is uploaded, and a teammate cannot
+see it before that. Upload what you saved, and nothing else:
+
+```bash
+hq sync push --company {slug} companies/{slug}/knowledge/{file or folder}
+```
+
+If it says the company is on the new sync, it uploads by itself. Either way, see it
+in the company with the `/hq-files` skill before you say it is in HQ.
+
+**Make a client workspace:** `companies/{slug}/clients/{client}/`, one folder for each
+client, with what the team needs to work with them. Clients never share a folder.
+Open it only to the people who work with that client, once they have joined:
+
+```bash
+hq files share "clients/{client}/*" --with {email} --permission write --company {slug}
+```
+
+This is the company's own side of the work. Do not invite the client to it.
+
+**Start a project they can share:** use the `/prd` skill, and keep it light. It should
+say what the work is for, where it stands, what is next, and who has which part.
+
+**Share something with a teammate:** use the `/dm` skill to send a message in HQ, and
+`/hq-share` when it comes with a file. Show them the message and get a yes first. It
+works before the teammate joins, as long as they have been invited:
+
+```bash
+hq dm {email} "{message}"
+```
+
+HQ answers `Request sent` and holds the message for 30 days. It is in their inbox when
+they join, with nothing for them to accept. HQ also emails them that a message is waiting.
+Someone who already uses HQ can also accept a request to read it sooner, but joining the
+company is enough, so do not tell anyone that they have to.
+Send the invite first. Use the same email for both, and send only text, because HQ cannot
+hold an attachment for someone who has no account. If the work is a doc, name it in the
+message: they can open it in the company once they have joined.
+
+**Hand off work:** a message that says where it is and what is needed is enough for
+something small, and can be sent before the person joins. For a whole project, use the
+`/delegate` skill. It needs a project from `/prd` first, and a person who has joined.
+
+**Put an app online:** use the `/deploy` skill's fast path, with company access. If HQ refuses,
+say so in a sentence, go on to the next step, and try once more at the end. Do not offer a
+password or a public page instead, and do not ask them to report it. It
+takes a folder with an `index.html`. Open the link and check it before you call it
+live.
+
+**No skills or commands here?** In a chat app that has the HQ connector, the same steps
+go through its tools: `hq_capture` to save, `hq_setup` to invite, `hq_comms_send` to
+message, `hq_deploy` for a page, and `hq_apps_read` to find what is connected.
+
+**Save a skill:** run `hq skill --company {slug} create {skill-slug} --name "{Name}"
+--description "{when to use it}" --no-sync`, write the `SKILL.md` it made without
+touching its `skill_uid` line, then run it again without `--no-sync`. Take out keys,
+private details and paths that only work on their computer. For them alone, write
+`personal/skills/{skill-slug}/SKILL.md`, then run `hq reindex`.
+
+**Connect an app:** HQ can connect almost any app. Find the way that fits, in this order:
+
+1. **In the catalog:** `hq integrations catalog {app} --company {slug} --json`. A row for the
+   app itself, with `"mcpReady": true` and `"authClass": "oauth"`, connects with a sign-in.
+   Follow 5b.6, for that app only.
+2. **Not in the catalog:** `hq integrations discover {the app's developer docs page}` looks
+   for a way to connect it, and `hq integrations connect --mcp-url {address}` connects it.
+3. **With an API key:** save the key, as below, and their AI can use the app with it.
+
+If the app you are in has a browser of its own that you can open pages in, such as Claude's
+Browser pane, open the sign-in link there instead of in their usual browser. They sign in and
+approve it themselves, and you can see if a page comes up empty or shows an error.
+
+Never tell them that HQ cannot connect an app because the catalog does not list it.
+
+**Google (Drive, Gmail, Calendar) and Slack are coming soon.** Do not offer them. If they ask,
+say that it is coming soon to HQ, and that for now the best way is the connector their own AI
+app has, such as Claude's own Google Drive or Slack connector. Then connect a different app for
+this step, because a connector in their AI app is not in HQ and does not finish it. Do not use
+the `googleapis.com` rows, which are developer services, or `hq integrations slack connect`,
+which saves their new direct messages to the company and does not let their AI read Slack.
+
+Add `--company-owned` for a tool
+the team shares, and say first that the team's AI will see what that account can
+see. Check who can use it with `hq integrations access {app} --company {slug}`, and open it
+to the team with `hq integrations share {app} --with everyone --company {slug}` if it is not.
+Add `--personal` for email, calendar and anything else that is one person's. The
+first use may wait for an owner to approve it. If they own the company, say what the
+call will do, and approve it once they say yes. The `/hq-integrations` skill has how.
+
+**Save an API key:** give them the link from
+`hq secrets generate-link {NAME} --company {slug} --format markdown`. It opens a
+private page, works once, and lasts a day. To let the team's AI use the key:
+`hq secrets share {NAME} --with @all --permission read --company {slug}`. For them
+alone, use `--personal` instead of the company, and do not share it.
+
+**Invite someone:** first explain how access works, in your own words and with their real
+folders. For example:
+
+> Quick note on who sees what. Sam joins as a **member**, and members only see what you
+> share with them.
+>
+> - **Open to Sam, and anyone you invite later:** your company's docs, projects, skills and
+>   rules
+> - **Closed until you share it:** client folders, and any keys or apps you connect
+> - **Always just yours:** your personal files
+>
+> You can change this whenever you like. Just tell me, "open the Acme folder to Sam" or
+> "take Sam out of HQ".
+
+Then ask how much to open, with your pick first: those folders to read, change and delete,
+the same folders to read only, or just the one doc. The facts behind it:
+
+- A new member can open almost nothing until it is shared. `write` lets them read, change
+  and delete, `edit` lets them change but not delete, and `read` only lets them look.
+- New keys and newly connected apps are open only to the person who added them, and to
+  owners. A client folder is closed until it is shared.
+- Owners and admins can open nearly everything, so invite people as members unless they
+  ask for more. Owners and admins can invite people. Members cannot.
+- Teammates do not see each other's activity, unless they are on the same project or the
+  company turned that on. Owners and admins do. Bring this up only if they ask.
+
+Run `hq members list --company {slug}`. If others are already there, leave access as it is,
+and say what it is now instead of asking. If nobody else is there yet, open what they chose.
+For the folders, run this once for each of `knowledge`, `projects`, `policies` and `skills`,
+and nothing else:
+
+```bash
+hq files share "knowledge/*" --with @all --permission write --company {slug}
+```
+
+Then run `hq members invite {email} --company {slug} --role member`. HQ emails them, without
+saying what was shared, so offer a line they can send themselves. If they chose just the one
+doc, leave the folders closed, and share it with that person after the invite:
+
+```bash
+hq files share "knowledge/{file}" --exact --with {email} --permission write --no-notify --company {slug}
+```
+
+Before you say what is open, check it with `hq files acl "knowledge/*" --company {slug}`.
+
+**Change access later:** `hq files share` and `hq files unshare` open and close a folder or
+a file for a person, a group or `@all`. `hq members set-role {email} {role}` changes what
+kind of member someone is, `hq members remove {email}` takes them out of the company, and
+`hq members revoke {email}` cancels an invite. Add `--company {slug}` to each. Say what will
+change, and get a yes first.
+
+**Keep your place** in `personal/knowledge/setup-progress.md`, once they have
+answered your first message: `Status: in progress`, where you are, what they turned
+down, and ideas you have not raised. At the end, `Status: finished` with the date
+and what you did.
+
+**Remember them,** if they agree to what you show them. Do not overwrite what
+someone wrote. Only they can see these:
+
+| File | Holds |
+|---|---|
+| `personal/knowledge/profile.md` | About, Goals, Challenges, Systems of record |
+| `personal/knowledge/current-work.md` | what is in progress, what is next, and ideas not used yet |
+| `personal/knowledge/about-{slug}.md` | what you learned about their company |
+| `personal/agents-profile.md` | first line exactly `# {Name} - Profile`, then who they are and how they like things. Every AI tool in HQ reads this |
+
+When `hasProfile` is false, write `profile.md` without looking for it. If there is a
+company, put a short `## How we work` in
+`companies/{slug}/knowledge/company-profile.md`, with only what they agreed to
+share.
+
+**Use HQ in another AI app:** open the HQ folder in any coding app, or connect
+[Claude](https://hq-mcp.hq.computer/start?client=claude&v=connect) or
+[ChatGPT](https://hq-mcp.hq.computer/start?client=chatgpt&v=connect).
+
+**If they want more:** their old skills, commands and code folders item by item is
+Phase 0d, their public profiles is Phase 1.5, how HQ works is Phase 4, and a
+welcome page is Phase 6.
+
 ## HQ Desktop: the Setup bot
 
 Current HQ Desktop (0.10.347, verified against hq-desktop-app
@@ -966,7 +1238,7 @@ Scenario shapes to choose from (pick 2-3 that actually fit the user's answers):
   with `hq secrets generate-link`, then `/deploy` a live report behind a signed
   URL your team can open — no copy-paste, no stale screenshots."
 - *Compounding knowledge:* "**<their recurring task from Q2/Q3>** becomes a
-  knowledge base that compounds: every session adds to it via `/learn`, so you
+  shared memory that compounds: every session adds to it via `/learn`, so you
   never re-derive the same answer twice."
 
 **Worked example — this is the shape of what to actually emit to the user.**
@@ -1250,8 +1522,9 @@ file with a `#/route` hash router if it needs sections.
 Run the `/deploy` skill on the staged dir with **private (owner-only)** access
 mode. The page holds personal understanding, and `sensitivity-check.sh` greps
 filenames only — it returns `sensitive:false` for a lone `index.html` even when
-the content is personal — so set the access mode to private manually; do not rely
-on the auto-verdict.
+the content is personal — so set `ACCESS_ASKED=private` with the owner's email in
+`ALLOW_PATTERNS`; do not rely on the auto-verdict. If the page is already there with
+other access, `/deploy` asks first.
 
 ### 3. Surface the link + hand off
 
@@ -1270,6 +1543,8 @@ You're all set — here's your welcome page (private to you): {url}
 
 Follow the guided HQ tutorial here (videos + written steps):
 https://www.hqforwork.com/getting-started/tutorials/install-hq-macos?source=hq_setup_wizard
+
+Book a setup call with the HQ team: https://hqforwork.com/setup-call?from=setup_skill
 
 Open it, then close this session and start a fresh one. Your first move:
 

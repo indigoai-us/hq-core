@@ -11,31 +11,12 @@ provenance: prd-decision
 
 ## Rule
 
-Two hard constraints bind every delegation artifact and every step of the
-`/delegate` flow — the manifest, `BRIEF.md`, `PICKUP-PROMPT.md`, the DM
-headline/prompt/details, journal stanzas, commit messages, and any output the
-skill or its helpers produce:
+Every `/delegate` artifact (manifest, `BRIEF.md`, `PICKUP-PROMPT.md`, DM, journal, commits) obeys two fail-closed constraints:
 
-1. **No secret value, ever.** Secrets travel by NAME only
-   (`manifest.secrets[]`, granted via `hq secrets share <name>`); the
-   recipient consumes them at runtime through `hq run` / `hq secrets exec`.
-   No delegation step may invoke a value-reading command (`hq secrets get
-   --reveal`, `hq secrets env`, printing injected env) or interpolate a value
-   into any artifact. The bundle builder and send helper scan their own
-   output against `core/scripts/lib/secret-patterns.sh` and MUST fail closed
-   (non-zero, nothing written or sent) on any match.
+1. **No secret values, ever**: pass secrets by NAME only (`manifest.secrets[]` via `hq secrets share <name>`); recipients run `hq run` / `hq secrets exec`. Never call `--reveal` or `hq secrets env`, and never interpolate secret values.
+2. **No share-session URLs, ever**: grant access only via direct ACLs (`hq files share <prefix> --with <principal> --permission <level>`), never single-use `/share-session/` URLs.
 
-2. **No share-session URL, ever.** Delegation grants access exclusively via
-   direct ACL grants (`hq files share <prefix> --with <principal>
-   --permission <level>`). A share-session URL is a live, single-use
-   capability token — any holder can redeem it to write ACLs in the issuer's
-   name — and minting or embedding one in a delegation artifact would persist
-   a capability into surfaces that outlive its safety (vault, DMs, journals).
-   The send helper scans for `share-session/` shapes and aborts on a match.
-
-A failure from either scan is the policy working. Never weaken the patterns,
-whitelist a match, or route around a failed scan to make a delegation go
-through.
+Helpers scan output against `core/scripts/lib/secret-patterns.sh` and `share-session/` and fail closed — never weaken, whitelist, or bypass a failed scan.
 
 ## Rationale
 

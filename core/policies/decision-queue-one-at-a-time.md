@@ -1,23 +1,28 @@
 ---
 id: decision-queue-one-at-a-time
-title: Present decisions one question at a time, never batched
+title: Ask every choice with the picker, one question at a time
 when: decision || question || choose
 on: [UserPromptSubmit]
 enforcement: soft
 public: true
-version: 3
+version: 4
 created: 2026-05-08
-updated: 2026-08-22
+updated: 2026-12-25
 source: session-learning; user-correction
 ---
 
 ## Rule
 
-When a skill or session surfaces user-facing questions or decisions, prefer a clickable/structured picker whenever the runtime exposes one:
+ALWAYS ask a choice (a yes or no included) with the host's picker, never as a list or a question in plain text:
 
-- Claude Code: use `AskUserQuestion`.
-- Codex: use `request_user_input` when callable and the question can be expressed as 2-3 selectable choices.
-- Other runtimes: use the closest structured interactive picker available.
+- Claude Code: `AskUserQuestion`.
+- Codex: `request_user_input`, with 2-3 choices.
+- Antigravity: `ask_question`.
+- A numbered list in chat is only for a host with no picker (Grok, for example), or when the picker call is not available in the session.
+
+ALWAYS write the finding, opinion or review behind the choice in full first, as normal text in the same turn, then open the picker. Never shorten or drop it because a picker follows. The app can fold that text after the answer, so put the one or two sentences needed to decide into the question as well.
+
+A question that needs the person's own words (a name, a date, a file) is asked in plain text.
 
 When there are multiple questions or decisions, present them as a **sequential queue** — one structured question call per decision, wait for the answer, update working state (plan file, brainstorm.md, etc.), then ask the next.
 
@@ -46,4 +51,4 @@ Together: the harness's interactive picker is the canonical input surface, and i
 
 ## Hook gating
 
-No hook currently enforces this — it's a soft policy. If a hook is later added to count `questions[]` length and warn on batched calls, that hook can be installed without changing this rule body.
+With `HQ_ALWAYS_DECISION_QUEUE=1`, the end-of-turn check in `hq-hook` sends a final message that asks for a choice in plain text back once per turn, to be asked again with the picker. Nothing checks for batched questions.

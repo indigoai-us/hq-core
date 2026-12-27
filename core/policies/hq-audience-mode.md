@@ -36,7 +36,7 @@ Regardless of audience, these always hold (they are about safety and capability,
 - **Auto-Clarity → full prose.** Security warnings, irreversible-action confirmations, multi-step destructive sequences, and plan-mode plans are always written in careful, complete prose. Plain-language never means dropping a warning.
 - **Files written to disk → full prose.** Policies, ADRs, handoffs, checkpoints, plans, deploy reports, PRDs. The quiet/plain register is a conversation mode, not a content mode. `/handoff`, `/learn`, and `/checkpoint` chat reports follow the active audience; the files those commands write stay full prose.
 - **Capability URLs surface.** The `/hq-share` minting-turn URL prints inline; the `/deploy` preview link surfaces in one line.
-- **Decisions are clickable.** User choices use the runtime structured picker (numbered options), per `decision-queue-one-at-a-time`.
+- **Decisions are clickable.** User choices use the runtime's picker, never a list in plain text, per `decision-queue-one-at-a-time`.
 
 ## Rationale
 

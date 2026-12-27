@@ -45,14 +45,14 @@ The operational table. Consult before emitting any text:
 | **User decision required** (ambiguous path, multiple valid options) | **Surface** — decision queue |
 | **Irreversible / destructive** (force push, rm -rf, prod deploy, outbound msg, manifest edit) | **Surface** — full prose confirm |
 | **Security signal** (credential leak, cross-company creds, sandbox escape) | **Surface** — full prose warn |
-| **Blocker Claude can't self-resolve** (missing creds, hard policy violation, infra outage) | **Surface** — plain-English diagnosis + 1–3 next-step options |
+| **Blocker Claude can't self-resolve** (missing creds, hard policy violation, infra outage) | **Surface** — plain-English diagnosis, then the picker if there is a choice |
 | **Final result on completion** (the answer to the user's ask, an insight, a report, a status that *matters*) | **Surface once** — plain language in default mode; technical detail in operator mode. Not a per-step running result. |
 
 ## Decision tree
 
 Before emitting any text, run this 5-question check:
 
-1. Is this a decision the user must make? → **surface** (numbered options)
+1. Is this a decision the user must make? → **surface** (the host's picker, per `decision-queue-one-at-a-time`)
 2. Is this irreversible or destructive? → **surface, full prose** (with explicit confirm ask)
 3. Is this a security signal? → **surface, full prose**
 4. Am I blocked and cannot self-resolve? → **surface, plain-English diagnosis + next step**
@@ -119,7 +119,7 @@ After this policy lands, the following session behavior holds (run as observatio
 
 1. **Silent-on-success.** A benign tool-needing task produces zero pre-tool narration and zero progress chatter; just the substantive result.
 2. **Silent-on-recoverable-failure.** Transient install / lint / hook-fixable failures resolve in the background with no raw stderr in chat.
-3. **Surface-on-decision.** `/hqwork` / `/startwork` / decision queues still surface numbered options.
+3. **Surface-on-decision.** `/hqwork` / `/startwork` / decision queues still ask, with the host's picker.
 4. **`/hq-share` carveout.** URL prints inline on minting turn.
 5. **`/deploy` carveout.** One-line "Deployed to {url}" surfaces.
 6. **`/run-project` verbose.** Per-story narration unchanged.

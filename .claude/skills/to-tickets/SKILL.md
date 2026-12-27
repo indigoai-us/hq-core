@@ -63,9 +63,9 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 
-Ask the user:
+Then ask with the host's picker (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity), one question at a time:
 
-- Does the granularity feel right? (too coarse / too fine)
+- Does the granularity feel right? (right / too coarse / too fine)
 - Are the blocking edges correct — does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
 

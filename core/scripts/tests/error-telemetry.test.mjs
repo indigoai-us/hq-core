@@ -60,6 +60,18 @@ test("scrubSensitiveText redacts tokens, JWTs, AWS keys, emails, home paths, and
   assert.ok(clean.includes("~"));
 });
 
+test("scrubSensitiveText redacts the telemetry token under both header names", () => {
+  const value = ["tok", "core", "abc123"].join("_");
+  for (const header of ["x-hq-telemetry-service-token", "x-hq-telemetry-token"]) {
+    for (const separator of [": ", "="]) {
+      assert.equal(
+        scrubSensitiveText(`request failed ${header}${separator}${value} retrying`),
+        "request failed [REDACTED_HEADER] retrying",
+      );
+    }
+  }
+});
+
 test("reportErrorEvent posts scrubbed ClickHouse payload and fails open", async () => {
   const calls = [];
   const ok = await reportErrorEvent(new Error(`hook crashed for /Users/bob/hq with ${SAMPLE_GH_TOKEN}`), {
@@ -79,7 +91,8 @@ test("reportErrorEvent posts scrubbed ClickHouse payload and fails open", async 
   assert.equal(ok, true);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, "https://telemetry.example.com/v1/telemetry/errors");
-  assert.equal(calls[0].init.headers["x-hq-telemetry-token"], "tok_core_1");
+  assert.equal(calls[0].init.headers["x-hq-telemetry-service-token"], "tok_core_1");
+  assert.equal(Object.hasOwn(calls[0].init.headers, "x-hq-telemetry-token"), false);
   const body = JSON.parse(String(calls[0].init.body));
   assert.equal(body.service, "hq-core");
   assert.equal(body.release_sha, "0123456789abcdef0123456789abcdef01234567");

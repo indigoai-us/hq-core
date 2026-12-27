@@ -1,13 +1,13 @@
 ---
 id: hq-deleted-file-recovery
 title: Recover deleted HQ files with hq-cli
-when: ((delete || deleted || undelete || recover || recovery || restore || quarantine) && (hq || vault || company || companies || personal || mirror))
+when: undelete || (quarantine && (file || files || scope || scope-quarantine)) || (files && (versions || restore)) || ((recover || recovery || restore || restored || restoring || retrieve) && (deleted || delete || lost || vault || versions)) || (deleted && (bring || undo || gone))
 on: [UserPromptSubmit, PreToolUse]
 enforcement: hard
 tier: 1
-version: 4
+version: 5
 created: 2026-09-26
-updated: 2026-12-18
+updated: 2026-12-22
 source: owner-request
 public: true
 ---
@@ -24,6 +24,7 @@ To recover a specific deleted HQ file, follow this procedure, and confirm its ex
 6. After a company restore, confirm the local destination is correct and can be overwritten, then run `hq files --company "$company" get "$key" --hq-root "$hq_root"`. Verify the file exists and inspect its contents.
 7. The released hq-cli cannot restore from the Desktop local git mirror, list or restore scope-quarantined files (`<HQ>/.hq/scope-quarantine/`), or materialize a personal-vault file locally. For any of these, stop and ask the HQ maintainer for an approved procedure. Do not substitute a shell, Git, copy or sync workaround.
 8. If the company, key, version or local destination is unclear, stop and ask the owner.
+9. With safe deletes on, a file deleted locally is still in the vault. Check with `hq sync off --list` and bring it back with `hq sync on "$path"`. Undo a vault delete made with `hq files delete` from `hq sync activity --batches`, then `hq sync undo`. See "Off this device (safe deletes)" below.
 
 ## Reference
 
@@ -34,6 +35,24 @@ Use this procedure only to recover a specific HQ file. Confirm its exact path an
 Keep user-controlled values out of shell source. Read each exact key into a shell variable without evaluating it, then pass it as one quoted argument, such as `"$key"`. Quote the company slug and local HQ root the same way. Do not paste a raw vault key into a command.
 
 The hq-cli 5.224.0 help output confirms the `hq files` options and the `hq files versions`, `hq files restore` and `hq files get` forms used below. `hq daemon sync status --local` needs hq-cli 5.345.220 or later.
+
+### Off this device (safe deletes)
+
+Safe deletes is switched on per company. When it is on, deleting a synced file on this machine only takes it off this device. The vault copy stays, teammates keep theirs, and sync does not bring the file back here. This holds for every delete method and every role. The exception is a machine where `hq sync deletes status` shows deletes on, which is the default for hosted agents and Outposts: a local delete there also deletes from the vault.
+
+To see what is not syncing to this machine and why, run:
+
+```sh
+hq sync off --list
+```
+
+To bring a path back to this machine, run:
+
+```sh
+hq sync on "$path"
+```
+
+A delete made with `hq files delete` removes the file from the vault for everyone. It is logged as one batch. To undo it, find the batch with `hq sync activity --batches`, then run `hq sync undo "$batch_id" --actor "$uid"`, or `hq sync undo "$event_id" --event` for a single event. Confirm the batch or event with the user before undoing.
 
 ### Local mirror history
 

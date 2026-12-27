@@ -1,7 +1,7 @@
 ---
 name: deep-plan
 description: "Deep planning: research subagents plus a 15-question interview for large or strategic PRDs. For light planning use /prd."
-allowed-tools: Task, Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash(hq core work-mesh-bind-trusted:*), Bash, Bash(hq core resolve-company:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*)
+allowed-tools: Task, Read, Write, Edit, Grep, Glob, Bash(git:*), Bash(qmd:*), Bash(ls:*), Bash(date:*), Bash(stat:*), Bash(hq core policy frontmatter:*), Bash(npx:*), Bash(hq core work-mesh-bind-trusted:*), Bash, Bash(hq core resolve-company:*), Bash(hq core work-mesh-project-registration-offer:*), Bash(hq conductor promote:*), Bash(hq members:*), Bash(.claude/skills/_shared/journal.sh:*), AskUserQuestion, Bash(hq core policy frontmatter:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -712,7 +712,7 @@ Reasoning: a deep PRD already costs significant context. Bolting a multi-iterati
 
 Note in handoff (Step 9): `"Recommended next: /review-plan {slug}"`.
 
-## Steps 5.5–8.5: Finalize (shared)
+## Steps 5.5–8.7: Finalize (shared)
 
 Follow `.claude/skills/_shared/prd-finalize.md` in order, as caller `/deep-plan`. One line per step:
 
@@ -726,6 +726,7 @@ Follow `.claude/skills/_shared/prd-finalize.md` in order, as caller `/deep-plan`
 - Step 7.7: Spawn Knowledge Pulse (Background) — start a background knowledge pulse for the company.
 - Step 8: Linear Sync (best-effort, when configured) — create the Linear project and issues when configured; skip silently on failure.
 - Step 8.5: Resolve Open Questions (Decision Mode) — resolve open questions with AskUserQuestion, Defer option last; deferred ones become pre-flight investigation stories.
+- Step 8.7: Offer Project Super-Conductor Room — for cloud-backed companies without `conductor.yaml`, ask once whether to promote the project into a private or shared conductor room via `hq conductor promote`.
 
 ## Step 9: Confirm & STOP
 
@@ -734,6 +735,7 @@ Tell user:
 Project **{name}** created with {N} user stories.
 Decisions resolved: {metadata.decisions.length} (Step 8.5)
 Open questions remaining: {metadata.openQuestions.length}
+Conductor room: {room name/channel + invited co-pilots, "private", or "not promoted"}
 
 Files:
   companies/{co}/projects/{name}/prd.json   (source of truth — tracks all work)

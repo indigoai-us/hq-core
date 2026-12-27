@@ -157,6 +157,28 @@ Inside a job, `hq` calls run as the Outpost's own identity. A job can:
   may be queued for an owner's approval, depending on the app's policy;
 - read secrets that were explicitly granted to the Outpost.
 
+### When several jobs are due at once
+
+An Outpost runs one job at a time. When more jobs are due than can run, they
+wait in line. Among the jobs waiting, the one due longest goes next. While any
+overdue work is owed, one place in line is kept for it. At most one job per
+CPU waits at any moment, and at least two (set `lockWaiterCap` to change
+this). Any other due job is retried in a later minute, and
+owed jobs take turns, so each gets a retry. `runs` shows a run that is still
+waiting as `skipped_lock_busy`, with the reason `lock_waiters_full` (the line
+was full) or `lock_wait_expired` (it waited a minute and will try again).
+`lock_unavailable` means the box could not get its turn for a reason it did
+not know. That run is not counted as waiting, and it alerts as missed like
+any other run that did not happen.
+
+A recurring job never runs twice at the same time. If a run is still going
+when the next one is due, the new one is skipped (`previous_run_active`).
+After the first run ends, the job runs once to catch up, even if several runs
+were missed. A one-time job runs once. If it was blocked because the box was
+not signed in, it runs soon after sign-in. When several jobs were blocked,
+they run one at a time. A job started with `run-now` waits behind older
+scheduled work.
+
 The detailed runner design is in [outpost-jobs-spec.md](outpost-jobs-spec.md).
 
 ## Members

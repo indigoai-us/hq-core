@@ -1,0 +1,1 @@
+Changed (`/deploy`): the check after an upload counts every attempt, not only the last one, and its messages say what the page's address answered and when. A page whose record names a password or an email list that is no longer set is not published until somebody says who may open it.
