@@ -109,7 +109,7 @@ Determine mode from the user's argument (first match wins):
 - **Arg is a company alias or a repo name** — run `hq core startwork-context resolve --arg "{arg}"`. `via: slug|alias` → Company mode for that company; `via: repo` → Company mode with the repo noted for git state. Exit 3 means no match: continue below. Never grep the manifest by hand to find out which company an argument belongs to.
 - **Arg matches a directory** in `personal/projects/` (not `_archive/`) or `companies/*/projects/` — Project mode
 - **Arg matches a directory** in `repos/private/` or `repos/public/` — Repo mode
-- **Partial match** — arg is a substring of any company slug, project dir, or repo name. 1 match: use that mode. 2-5 matches: present numbered list, wait for user to pick. >5: ask user to be more specific
+- **Partial match** — arg is a substring of any company slug, project dir, or repo name. 1 match: use that mode. 2-5 matches: ask which one with the picker (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity); with more matches than it takes, offer the closest and name the rest in the question. >5: ask user to be more specific
 - **Free-text task** — arg is ≥3 words and doesn't match any company/project/repo/partial → Task mode
 - **No match** — ask user to clarify
 
@@ -364,7 +364,7 @@ Work mesh threads:
   {active mesh owners/blockers for the selected company/project, or omit if none/unavailable}
 ```
 
-Then present numbered options built from context:
+Then ask what to work on with the host's picker, one question, with choices built from context:
 
 - **Entry-gate mode (no arg)**: no orientation block is rendered before the gate — the AskUserQuestion gate (Gather Context → Entry-Gate Mode step 2) *is* the first interaction. Render an orientation block only *after* the user picks "Resume last session", using the loaded thread context; then offer next_steps items (up to 3) + "Pick a project" + "Something else".
 - **Company mode**: worker-recommended next actions + active projects for that company (up to 3) + "Run a worker" + "Something else"
@@ -372,7 +372,7 @@ Then present numbered options built from context:
 - **Repo mode**: related projects with incomplete work (up to 3) + "Open repo (no project)" + "Something else"
 - **Task mode**: proposed worker pipeline phases (up to 5) + "Run this worker pipeline" + "Modify pipeline" + "Do it directly (no worker)" + "Plan it with /prd (send /prd as its own message)" + "Something else"
 
-Output the numbered list and wait for user input. When an option starts another skill, phrase it as the skill name for the user to send as its own message (for example "send `/deep-plan {co} {description}` as a new message"). Never suggest a message that chains two slash commands, such as `/startwork {co} /deep-plan ...`: the desktop app refuses to send it. If the user picks such an option by number, run the skill in this session instead of asking them to type it. After user picks, proceed directly into the work.
+The picker takes at most 4 choices (3 in Codex): put the strongest first with `(Recommended)`, and leave out "Something else" where the picker adds its own free-text choice. Name what did not fit in the orientation block. Use a numbered list only on a host with no picker. When an option starts another skill, phrase it as the skill name for the user to send as its own message (for example "send `/deep-plan {co} {description}` as a new message"). Never suggest a message that chains two slash commands, such as `/startwork {co} /deep-plan ...`: the desktop app refuses to send it. If the user picks such an option, run the skill in this session instead of asking them to type it. After user picks, proceed directly into the work.
 
 ## Rules
 

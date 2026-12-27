@@ -23,8 +23,8 @@
     },
     {
       "path": "core/policies/brainstorm-use-decision-mode.md",
-      "trigger_sha256": "bbccd9acf65a6158520597027111a72a0569a62008deb1be5007c89d21513202",
-      "when": "command",
+      "trigger_sha256": "d7f97780cbf41fcaad0b1ff22e0ddd454f84dfc392e95f7cc323072ed0f773f9",
+      "when": "/brainstorm || brainstorm.md || (brainstorm && (command || command-name || command-message))",
       "on": "[PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]"
     },
     {
@@ -41,8 +41,8 @@
     },
     {
       "path": "core/policies/company-skill-bridge.md",
-      "trigger_sha256": "e0af4f845cd964d2881715916980ea24ad909d524f61f46e65724bdea6f201d1",
-      "when": "(company && skill) || skill.md",
+      "trigger_sha256": "74338b3610b9adaf00d5f1ba15e865607fa33963d6f8b9d494bcd5371e81335d",
+      "when": "skill_uid || /create-skill || (companies && skills) || (skill && create)",
       "on": "[UserPromptSubmit, AssistantIntent, PreToolUse]"
     },
     {
@@ -65,8 +65,8 @@
     },
     {
       "path": "core/policies/e2e-testing-standards.md",
-      "trigger_sha256": "76ddf631312e5728c8eab1f77d5d17805c5af7fdf2b21de993f3af79295e8682",
-      "when": "test || e2e",
+      "trigger_sha256": "0c7b1468151084c2ba0e04ed3cab23ab0f81336073b00bdae60c2bc51d44dc57",
+      "when": "e2e || e2etests || end-to-end || playwright || cypress || puppeteer || agent-browser || smoke || ((test || tests) && (story || stories || prd.json || deployable))",
       "on": "[PreToolUse, PostToolUse]"
     },
     {
@@ -149,8 +149,8 @@
     },
     {
       "path": "core/policies/hq-bash-non-subshell-cd-cwd-leak-cross-repo.md",
-      "trigger_sha256": "9abe915879ebb92f1051a82e0002c79482a2d3162094ec8bb07fc1ca20ff1208",
-      "when": "cd",
+      "trigger_sha256": "b21ca4440610343da9d06eee652bdb7a0a7005563ebfd5d3565d7f0878ea487d",
+      "when": "cd && (git || gh || repos || worktree || worktrees || pnpm || npm || yarn || cargo || make)",
       "on": "[PreToolUse]"
     },
     {
@@ -209,9 +209,9 @@
     },
     {
       "path": "core/policies/hq-company-scoped-writes-verify-company.md",
-      "trigger_sha256": "9aa946857cb8d8dc49ff378c36105fe7371091192f6432944970623d0ad435ad",
-      "when": "company",
-      "on": "[SessionStart]"
+      "trigger_sha256": "d1df37c2409e2636e6fb24ded5a7746ae206100506da75f919e1d9132ed0a102",
+      "when": "/learn || (companies && (policy || policies || knowledge || worker || workers || skill || skills) && (add || adding || write || writing || create || creating || save || saving || new || cp || mv || tee || mkdir || touch || rsync)) || (company && (policy || policies || knowledge || worker || workers) && (add || create || write || save || new))",
+      "on": "[UserPromptSubmit, AssistantIntent, PreToolUse]"
     },
     {
       "path": "core/policies/hq-compiled-ts-rebuild-after-src-edits.md",
@@ -251,8 +251,8 @@
     },
     {
       "path": "core/policies/hq-cross-company-warn-and-confirm.md",
-      "trigger_sha256": "418e7401e8e990b93d62464bdec99529a3d7e11b6df4595ba2948baa13df6b93",
-      "when": "(company || companies || cross-company || multi-company || tenant) && (session || scope || locked || isolation || add || guard || block || credential)",
+      "trigger_sha256": "70bdce6f31cc48a642ea2eb8581d4a0b2e3497a455a74e59ac5c89e6fecedab9",
+      "when": "cross-company || multi-company || tenant || tenants || (hq-session.sh && add) || (companies && (scope || locked || isolation || guard || credential || credentials || across || both || other || another || different || switch || switching || cp || mv || rsync))",
       "on": "[SessionStart, PreToolUse, UserPromptSubmit]"
     },
     {
@@ -263,9 +263,9 @@
     },
     {
       "path": "core/policies/hq-customizations-live-in-personal-or-company.md",
-      "trigger_sha256": "ceb40c0034676f524ba98ee7b26655d0f72aeab5c432e6689b7e784951f5e49d",
-      "when": "policy || worker || skill || knowledge",
-      "on": "[UserPromptSubmit, AssistantIntent]"
+      "trigger_sha256": "5c93ad50d8d888d948e6e7a40e731be271e851872e2d72d774048cf05d6e1d8e",
+      "when": "/learn || /create-skill || /newworker || (core && (customize || customization || customizations || personalize || personalization || scaffold || ((policy || policies || skill || skills || worker || workers || knowledge || settings || hooks) && (add || adding || write || writing || edit || editing || create || creating || change || changing || put || new || update || cp || mv || tee || mkdir || touch || rsync || ln))))",
+      "on": "[UserPromptSubmit, AssistantIntent, PreToolUse]"
     },
     {
       "path": "core/policies/hq-data-collection-isolation.md",
@@ -293,8 +293,8 @@
     },
     {
       "path": "core/policies/hq-deleted-file-recovery.md",
-      "trigger_sha256": "245f400827e268ad9a14087b768921b1a26984441238384a111fb98fafcbb4ee",
-      "when": "((delete || deleted || undelete || recover || recovery || restore || quarantine) && (hq || vault || company || companies || personal || mirror))",
+      "trigger_sha256": "fde6c48648a8b5f1bee688d028f1db8a377bdbffb9f04cdc59393fb4a7dd4d16",
+      "when": "undelete || (quarantine && (file || files || scope || scope-quarantine)) || (files && (versions || restore)) || ((recover || recovery || restore || restored || restoring || retrieve) && (deleted || delete || lost || vault || versions)) || (deleted && (bring || undo || gone))",
       "on": "[UserPromptSubmit, PreToolUse]"
     },
     {
@@ -461,9 +461,9 @@
     },
     {
       "path": "core/policies/hq-load-company-hard-policies-on-mid-session-bind.md",
-      "trigger_sha256": "a9935d8e3e87ee39f126ee019e0364e511d54095364651188df45ad786e6a2b0",
-      "when": "company",
-      "on": "[SessionStart, PreToolUse, UserPromptSubmit]"
+      "trigger_sha256": "d9a518d58182bf16a191a84470fbf94ad7a4b2eddb14ed3764fc9782c956fa31",
+      "when": "((company || companies) && (bind || binding || mid-session || company_slug || nocredentials || aws_profile)) || (hq-session.sh && (set || add))",
+      "on": "[PreToolUse, UserPromptSubmit]"
     },
     {
       "path": "core/policies/hq-mcp-absolute-paths.md",
@@ -569,8 +569,8 @@
     },
     {
       "path": "core/policies/hq-no-test-shortcuts.md",
-      "trigger_sha256": "76ddf631312e5728c8eab1f77d5d17805c5af7fdf2b21de993f3af79295e8682",
-      "when": "test || e2e",
+      "trigger_sha256": "e16252b61d264e303d09975976228094f36141d0070f59d7e3a19a7ec8f95a1f",
+      "when": "flaky || xit || xdescribe || xtest || test.skip || describe.skip || it.skip || test.todo || ((test || tests || testing || e2e || spec || specs || pytest || vitest || jest || assertion || assertions) && (fail || fails || failed || failing || failure || failures || skip || skipped || skipping || disable || disabled || loosen || loosening || weaken || quarantine || ignore || ignored || comment || commented || relax || relaxed || workaround)) || ((test || tests || spec || specs) && (expect || assert || assertion || assertions))",
       "on": "[PreToolUse, PostToolUse]"
     },
     {
@@ -584,6 +584,12 @@
       "trigger_sha256": "2f7e0ae5619ff9107041053b520bcd669c609169c333d041758956611db8f2dc",
       "when": "git && commit",
       "on": "[AssistantIntent, PreToolUse]"
+    },
+    {
+      "path": "core/policies/hq-offer-conductor-room-on-new-project.md",
+      "trigger_sha256": "457dd7123bcffd40cb27f75be45d3baff7b093091827e7a693b79ec0cd508f1d",
+      "when": "project || prd || deep-plan || new-project",
+      "on": "[UserPromptSubmit, AssistantIntent]"
     },
     {
       "path": "core/policies/hq-orthogonal-filters-over-overlapping-presets.md",
@@ -815,8 +821,8 @@
     },
     {
       "path": "core/policies/hq-suggest-vyg-for-big-data.md",
-      "trigger_sha256": "48f8d94081b994a73a93a2adafda6d93d15759d3dc9151e9f40da29c137c7606",
-      "when": "cdp || vyg || bigdata || clickstream || (big && data) || (event && (data || stream || streams || logs || ingestion)) || (events && (millions || billions || ingest || ingestion || warehouse)) || (website && (visitor || visitors || visit || visits || traffic)) || (large && customer && (database || databases || data)) || (customer && (database || databases) && (millions || large || huge)) || (millions && (customer || customers || rows || records)) || (billions && (rows || records || events)) || (identity && resolution) || (tracking && pixel) || (data && warehouse) || (data && pipeline && customer)",
+      "trigger_sha256": "60f0ebef37b4cd48321e422d888ead13f82b9e4a706d2f653e85883a8041d2a6",
+      "when": "cdp || bigdata || clickstream || (vyg && (data || database || databases || events || ingest || ingestion || pipeline || pipelines || warehouse || segment || segments || visitors || identity)) || (big && data) || (event && (data || stream || streams || logs || ingestion)) || (events && (millions || billions || ingest || ingestion || warehouse)) || (website && (visitor || visitors || visit || visits || traffic)) || (large && customer && (database || databases || data)) || (customer && (database || databases) && (millions || large || huge)) || (millions && (customer || customers || rows || records)) || (billions && (rows || records || events)) || (identity && resolution) || (tracking && pixel) || (data && warehouse) || (data && pipeline && customer)",
       "on": "[UserPromptSubmit, AssistantIntent]"
     },
     {
@@ -845,8 +851,8 @@
     },
     {
       "path": "core/policies/hq-task-chip-worktree-isolation.md",
-      "trigger_sha256": "665e6b1b55ce08edb5bc2afe628620fb8a05ac9f7f4b8b7ea14bc9788ffd374c",
-      "when": "git",
+      "trigger_sha256": "edb78deb165056808dcedb00e672422fa7fc26a2d078289bbe145bd11bec784d",
+      "when": "(git || commit || commits || checkout || branch || branches || worktree || worktrees) && (subagent || subagents || agent || agents || lane || lanes || chip || chips || spawn || spawning || parallel || concurrent || concurrently || isolation)",
       "on": "[AssistantIntent, PreToolUse]"
     },
     {
@@ -1150,7 +1156,7 @@
       "on": "[AssistantIntent, PreToolUse]"
     }
   ],
-  "vocabulary_policy": "core/policies/brainstorm-use-decision-mode.md",
+  "vocabulary_policy": "core/policies/hq-slack.md",
   "cases": [
     {
       "hook_id": "block-hq-worktree-session",
@@ -9546,7 +9552,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9556,8 +9562,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic"
       }
@@ -9596,7 +9602,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9606,8 +9612,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "turn_id": "synthetic-turn"
@@ -9647,7 +9653,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9657,8 +9663,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "SyntheticNonMatchingTool",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic"
       }
@@ -9697,7 +9703,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9707,8 +9713,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "SyntheticNonMatchingTool",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "turn_id": "synthetic-turn"
@@ -9748,7 +9754,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9758,8 +9764,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic"
       }
@@ -9798,7 +9804,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9808,8 +9814,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "turn_id": "synthetic-turn"
@@ -9849,7 +9855,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -9898,7 +9904,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26419,7 +26425,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26429,8 +26435,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic",
         "tool_response": {
@@ -26471,7 +26477,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26481,8 +26487,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "tool_response": {
@@ -26524,7 +26530,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26534,8 +26540,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "SyntheticNonMatchingTool",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic",
         "tool_response": {
@@ -26576,7 +26582,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26586,8 +26592,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "SyntheticNonMatchingTool",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "tool_response": {
@@ -26629,7 +26635,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26639,8 +26645,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic",
         "tool_response": {
@@ -26681,7 +26687,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26691,8 +26697,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Bash",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "tool_response": {
@@ -26734,7 +26740,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -26785,7 +26791,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32335,7 +32341,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32345,8 +32351,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Agent",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic",
         "tool_response": {
@@ -32387,7 +32393,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32397,8 +32403,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Agent",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "tool_response": {
@@ -32440,7 +32446,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32450,8 +32456,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "SyntheticNonMatchingTool",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic",
         "tool_response": {
@@ -32492,7 +32498,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32502,8 +32508,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "SyntheticNonMatchingTool",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "tool_response": {
@@ -32545,7 +32551,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32555,8 +32561,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Agent",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "toolu_synthetic",
         "tool_response": {
@@ -32597,7 +32603,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32607,8 +32613,8 @@
         "transcript_path": "$FIXTURE/transcript.jsonl",
         "tool_name": "Agent",
         "tool_input": {
-          "command": "command",
-          "file_path": "command"
+          "command": "slack",
+          "file_path": "slack"
         },
         "tool_use_id": "exec-synthetic",
         "tool_response": {
@@ -32650,7 +32656,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {
@@ -32701,7 +32707,7 @@
       },
       "env": {},
       "files": {
-        "core/policies/brainstorm-use-decision-mode.md": "---\nwhen: command\non: [PreToolUse, PostToolUse, UserPromptSubmit, AssistantIntent]\n---\nSynthetic corpus policy.\n",
+        "core/policies/hq-slack.md": "---\nwhen: slack\non: [PreToolUse, PostToolUse, UserPromptSubmit]\n---\nSynthetic corpus policy.\n",
         "workspace/orchestrator/policy-trigger-state/synthetic-corpus.txt": ""
       },
       "payload": {

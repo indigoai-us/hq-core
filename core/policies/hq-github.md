@@ -17,9 +17,11 @@ source: split-from-hq-github
 
 ## Rule
 
-ALWAYS pass an explicit `-R {owner}/{repo}` (or `--repo`) to every resource-scoped `gh` command, and use a fully-qualified path for every `gh api repos/{owner}/{repo}/...` call. NEVER trust a bare `gh pr/run/issue/release/workflow <id>` when the working directory is HQ, a git worktree, or any repo other than the one the resource lives in — IDs are ambiguous across repos, and `gh` resolves them against the current repo's `origin`, so it will silently act on the wrong resource or return a misleading 404.
+ALWAYS pass explicit `-R {owner}/{repo}` (or `--repo`) to every resource-scoped `gh` command (`pr`, `run`, `issue`, `release`, `workflow`), and use fully-qualified `gh api repos/{owner}/{repo}/...` paths — never rely on cwd `origin`.
 
-Even with `--repo`, verify the returned identity before acting on it: `gh pr view <N> --repo <owner>/<repo> --json number,headRefName,state,url` and confirm `headRefName`/`url` match what you expected. A same-numbered stale or merged PR in the right repo looks identical to the live one; the branch name is the cheapest disambiguator.
+Before acting on a PR, verify its identity (`gh pr view <N> -R <owner>/<repo> --json number,headRefName,state,url`) and confirm `headRefName`/`url` match the expected branch and repo.
+
+## Reference
 
 ```bash
 gh pr merge <N> --repo {owner}/{repo} --squash
@@ -27,4 +29,4 @@ gh run view <run-id> -R {owner}/{repo}
 gh api repos/{owner}/{repo}/actions/runs/<id>
 ```
 
-**Full GitHub reference** (review-thread resolution via GraphQL, commit-status slicing, archive-flag verification, GitHub App vs PAT, Tailwind lib distribution) is on-demand in `hq-github-reference` — it is not auto-injected. Read it before deep GitHub work, or `qmd get -c hq-infra hq-github-reference`.
+Full GitHub reference (GraphQL review threads, commit status slicing, GitHub App vs PAT) lives on demand in `hq-github-reference` (`qmd get -c hq-infra hq-github-reference`).

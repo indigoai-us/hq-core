@@ -445,8 +445,9 @@ Phase 2: {worker} -> {phase description}
 Phase 3: {worker} -> {phase description}
 
 Phases: {N} | Type: {type}
-Proceed? [Y/n]
 ```
+
+When a person is attending, ask whether to proceed with the host's picker (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity).
 
 ### 5. Initialize Execution State
 

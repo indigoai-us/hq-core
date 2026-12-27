@@ -1,7 +1,7 @@
 ---
 id: hq-bash-non-subshell-cd-cwd-leak-cross-repo
 title: Non-subshell cd in a single Bash call persists across later calls and silently contaminates other repos
-when: cd
+when: cd && (git || gh || repos || worktree || worktrees || pnpm || npm || yarn || cargo || make)
 on: [PreToolUse]
 enforcement: hard
 public: true

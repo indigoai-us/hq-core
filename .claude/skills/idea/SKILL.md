@@ -34,7 +34,7 @@ If description text is present (>5 words after flag extraction), skip the descri
 Read `companies/manifest.yaml`. Validate company slug exists and has a non-empty `board_path`.
 
 If `board_path` is empty or missing:
-- Ask: "Company {slug} has no board. Create one? [Y/n]"
+- Ask with the host's picker: "Company {slug} has no board. Create one?" (`Create it (Recommended)` / `Stop here`)
 - If yes: write fresh board.json at `companies/{slug}/board.json` with `{"company":"{slug}","updated_at":"ISO8601","initiatives":[],"projects":[]}`, update manifest `board_path`
 - If no: abort
 

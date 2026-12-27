@@ -1,8 +1,8 @@
 ---
 id: hq-load-company-hard-policies-on-mid-session-bind
 title: Load a company's hard policies when it is bound mid-session, before any infra/deploy/credential work
-when: company
-on: [SessionStart, PreToolUse, UserPromptSubmit]
+when: ((company || companies) && (bind || binding || mid-session || company_slug || nocredentials || aws_profile)) || (hq-session.sh && (set || add))
+on: [PreToolUse, UserPromptSubmit]
 enforcement: hard
 public: true
 vendor_public_ok: true
@@ -15,24 +15,10 @@ tags: [hq-core, company-isolation, credentials, policies, session]
 
 ## Rule
 
-When a company is bound mid-session, read its hard policies in `companies/{co}/policies/` BEFORE any infrastructure, deploy or credential work.
+When a company is bound mid-session (`hq-session.sh set company_slug` or entering a company task), read its hard policies in `companies/{co}/policies/` BEFORE any infra, deploy, or credential work. Never fall back to another company's credentials or profile (`NoCredentials` is not permission to guess). Adding a second company for a member operator warns and confirms once per pair (`hq-cross-company-warn-and-confirm`), never blocked locally.
 
-SessionStart injects company policies only for the company known at session start. A mid-session bind (`hq-session.sh set company_slug`, or working straight into a company task) leaves them unloaded until you read them.
-
-Never fall back to another company's profile or credentials. A `NoCredentials` error is not permission to guess.
-
-Binding or adding a second company mid-session is allowed for an operator who is a member of both. Warn in one line naming both companies and confirm once per pair (`hq-cross-company-warn-and-confirm`). It is never blocked locally.
-
-Unattended HQ agents (fleet agents, Outpost jobs, scheduled, cron or background sessions, or `HQ_UNATTENDED` / `HQ_SESSION_UNATTENDED` set) take production AWS credentials only through `hq secrets exec`. They have no local AWS-profile fallback.
-
-Interactive assistants (a person is driving this session) may use a named local AWS profile for company AWS or prod work only when all four are true:
-
-1. A verified company member in this conversation explicitly named the profile.
-2. The name matches the company's manifest `aws_profile` or a profile documented in that company's settings or policies. Do not invent a name.
-3. The call verifies the profile's account belongs to that company (for example `AWS_PROFILE=<name> aws sts get-caller-identity`) without reading `~/.aws/credentials`, `~/.aws/config`, env files, or printing secret values.
-4. The command uses the profile reference (`AWS_PROFILE=...`), never pasted keys.
-
-Prefer the vault when it authenticates as the identity the task needs. If vault-injected keys authenticate as the wrong identity, stop using them. In an interactive session use the owner-named profile above; if the owner has not named an allowed one, say the vault identity is wrong and stop.
+- **Unattended agents** (fleet, Outpost, cron, `HQ_UNATTENDED`/`HQ_SESSION_UNATTENDED`): production AWS creds via `hq secrets exec` only; no local AWS-profile fallback.
+- **Interactive sessions**: prefer vault; may use `AWS_PROFILE=<name>` only if explicitly named by a member, documented in manifest/company settings, account-verified (`aws sts get-caller-identity`) without reading `~/.aws/*`, and never pasted keys. If vault identity is wrong and no allowed profile was named, stop. Details: `## Reference` below.
 
 ## Reference
 

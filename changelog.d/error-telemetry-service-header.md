@@ -1,0 +1,1 @@
+Fixed (error reports): the script error reporter (`core/scripts/lib/error-telemetry.mjs`) now sends its token in the header the error ingest reads. With the old header name every report was refused. Regression tests: `core/scripts/tests/error-telemetry.test.mjs` checks the header that is sent and that the old name is not sent.

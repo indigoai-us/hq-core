@@ -15,6 +15,6 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["lib/**/*", "index.ts", "cli.ts"],
+  "include": ["lib/**/*", "cli.ts"],
   "exclude": ["node_modules", "dist"]
 }

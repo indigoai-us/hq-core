@@ -29,6 +29,9 @@ Manage per-prefix file access controls in the HQ vault via the `hq files` CLI. A
 | `hq files cat <path>` | Stream a single vault object to stdout (or `--out <file>`) without syncing it. Refuses `--out` destinations under `<hqRoot>/companies/`. |
 | `hq files search <query>` | Case-insensitive path/name search over a company (or `--personal`) vault listing, no download. `--company <slug>` required (or `--personal`). |
 | `hq files get <path>` | **On-demand materialize.** Download a file/prefix into local HQ. Default writes in place under `companies/<slug>/<path>` and registers a pin (see "Pins") so a scoped sync keeps it; `--into <dir>` writes elsewhere (no pin). |
+| `hq files delete <path> [--dry-run] [--yes]` | **Delete from the vault.** Previews the exact count first, then asks for confirmation. Over 1,000 objects you must type the count in a terminal, and `--yes` does not skip that. A trailing slash deletes a folder recursively. The delete appears in `hq sync activity` and can be reversed with `hq sync undo`. Needs `write` or higher. |
+| `hq files delete --off-device [folder] [--dry-run] [--yes]` | Delete from the vault the paths this computer has already taken off the device (all of them, or those under `folder`). Leaves out HQ core files and required folders, and says how many it left out and why. |
+| `hq files required mark <path>` / `unmark <path>` / `list` | Mark or unmark a company folder as required (owners and admins only), or list required folders. Every member's sync keeps a required folder on their computer, so a local delete of it comes back. |
 | `hq files shared-with-me [--company]` | List the exact prefixes explicitly shared with you, retaining `foo/` private-folder rows separately from `foo/*` shared globs. Omit `--company` for a cross-company roll-up. Pure read — owner/admin role-bypass reach is NOT listed (explicit grants only). |
 
 All commands accept `--company <slug>` to target a specific company. If omitted, the CLI resolves the company from your membership.
@@ -95,10 +98,11 @@ Examples:
 
 ## Permission Model
 
-Each ACL entry grants one of two permission levels via the `--permission` flag.
+Each ACL entry grants one of three permission levels via the `--permission` flag.
 For exact keys and `/*` shared-folder globs:
 
 - **`read`** — caller may list, download, and view metadata for files matching the prefix.
+- **`edit`** — full `read` plus upload, overwrite, and restoring an older version. It cannot delete, move, or rename, from `hq files` or from shell commands in an HQ session. `hq files acl` and `hq access` show it.
 - **`write`** — full `read` plus upload, overwrite, and delete.
 
 For a trailing-slash **private folder** (`foo/`), the same words are narrower:
@@ -106,7 +110,7 @@ For a trailing-slash **private folder** (`foo/`), the same words are narrower:
 does not grant any child read/list/overwrite/delete authority; child access
 locks to the first uploader until someone creates an explicit child grant.
 
-The CLI accepts only `read` or `write` for `--permission`. The ACL row's **creator** additionally gets effective `admin` automatically via creator-bypass at resolution time — visible as `Your effective permission: admin` in `hq files acl` output even when no entry grants admin explicitly. Company **owners and admins** additionally get role-bypass at resolution time — they resolve to `admin` on any prefix, ACL row or not, so `hq files share`-session minting works for them even on prefixes they have no explicit grant on.
+The CLI accepts `read`, `edit`, or `write` for `--permission` (`edit` needs an hq-cli release with safe deletes). `hq workers share --permission edit` grants the same level on a worker. The ACL row's **creator** additionally gets effective `admin` automatically via creator-bypass at resolution time — visible as `Your effective permission: admin` in `hq files acl` output even when no entry grants admin explicitly. Company **owners and admins** additionally get role-bypass at resolution time — they resolve to `admin` on any prefix, ACL row or not, so `hq files share`-session minting works for them even on prefixes they have no explicit grant on.
 
 **Who can mutate an ACL:**
 
@@ -192,6 +196,40 @@ before the next sync rejects or clobbers them.
   `"HQ_BYPASS_VAULT_WRITE_PROTECT": "1"` under `env` in
   `.claude/settings.local.json` — never set it autonomously.
 
+## Deleting from the vault
+
+When a company has safe deletes on, deleting a file on your computer only takes it off that device. The file stays in the vault and on teammates' machines, and it does not come back to your machine. This holds for every way of deleting (Finder, Explorer, `rm`, an agent's tool) and for every role, owners and admins included. Hosted agents and Outposts are the exception: they keep sending deletes to the vault.
+
+Two kinds of path always come back after a local delete: HQ core files, and company folders marked required with `hq files required mark`.
+
+To delete a file from the vault for everyone, preview first, then delete:
+
+```bash
+hq files delete reports/q3/old-summary.pdf --company <slug> --dry-run
+hq files delete reports/q3/old-summary.pdf --company <slug>
+```
+
+The first command lists exactly what would go and changes nothing. The second shows the count again and asks before deleting.
+
+If it was a mistake, find the change and undo it:
+
+```bash
+hq sync activity --company <slug> --batches
+hq sync undo <batch-id> --actor <uid> --company <slug>
+hq sync undo <event-id> --event --company <slug>
+```
+
+`--batches` prints the undo command for each bulk change. Use `--event` to undo a single change.
+
+Related commands:
+
+- `hq sync off --list` shows what is not syncing on this machine and why, including paths that went off because they were deleted here.
+- `hq sync on <path>` brings a path back to this machine. The vault copy replaces the local one.
+- `hq files delete --off-device [folder]` deletes from the vault what you already deleted on this machine.
+- `hq sync deletes status|on|off [vault]` is the per-machine switch. It is off by default on people's machines. Turning it on needs `write` or admin access on the vault, or the owner or admin role; `edit` access is not enough. Anyone can turn it off.
+
+Deleting a file locally is a supported way to free disk space. The vault copy stays, and `hq sync on <path>` or `hq files get <path>` brings it back when you need it.
+
 ## Rules for Agent Workflows
 
 1. **Choose the folder pattern deliberately before calling `share`.** Pass
@@ -238,6 +276,7 @@ before the next sync rejects or clobbers them.
     When demonstrating the flow in documentation, redact the token segment as `https://hq.{co}.com/share-session/<TOKEN_REDACTED>`. The 15-minute TTL is a defense in depth, not a license to log them.
 
 15. **Mint fresh URLs rather than re-sending stale ones.** If a recipient says "the link doesn't work," mint a new one — do not extend TTLs server-side or attempt to debug an expired token. Mint cost is one round-trip; a stale token can mask scope drift if the issuer's permissions changed since mint.
+16. **A local delete does not delete from the vault.** Removing a synced file with `rm`, Finder, or a file tool only takes it off this device once a company has safe deletes on. To delete for everyone, run `hq files delete <path> --dry-run`, show the user the preview, and run it again without `--dry-run` only after they confirm. Never pass `--yes` unless the user has approved the previewed count.
 
 ## Common Workflows
 

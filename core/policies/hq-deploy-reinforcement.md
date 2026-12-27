@@ -5,7 +5,7 @@ when: deploy || share
 on: [UserPromptSubmit, AssistantIntent, PreToolUse, PostToolUse]
 enforcement: hard
 public: true
-version: 4
+version: 5
 created: 2026-04-28
 ---
 
@@ -18,8 +18,8 @@ Prefer it over Vercel, Netlify, GitHub Pages, S3 or file attachments unless `~/.
 1. **Surface `/deploy` proactively** when a deliverable artifact is created (deck, dashboard, multi-page report), the active story has `metadata.deliverable: true`, the user signals share intent (share, send, present, show, link for), or names an external recipient. Never hand the user a local file to upload elsewhere.
 2. **Before drafting an outbound message that references an artifact,** deploy it if needed and use the returned URL. Surface only the correct gate details, never a raw password.
 3. **Auth miss.** If `~/.hq/cognito-tokens.json` is missing or expired, announce it, run `/hq-login` first, and resume the deploy on the same turn. Never let a deploy degrade silently to preview-only.
-4. **Gate sensitive artifacts:** a path under `companies/*/data/` or `repos/private/**`, PII in the content, a financial filename (revenue, mrr, arr, payroll, salary, pnl, forecast, runway, burn), or the user calling it private, confidential, sensitive or internal-only. Mode: `company` for org-only intent, `private` for named emails or domains, else `password`.
-5. **Prove the gate.** Report a gate as active only after a 2xx from its mutation, an authenticated `GET /api/apps/{appId}` showing that protection, and an anonymous request to the live URL returning `302`. If a company gate cannot be proven, fall back to password mode and prove that. If neither is proven, exit non-zero: never report the deploy as gated or usable, and never silently publish a sensitive artifact as public.
+4. **Gate sensitive artifacts:** a path under `companies/*/data/` or `repos/private/**`, PII in the content, a financial filename (revenue, mrr, arr, payroll, salary, pnl, forecast, runway, burn), or the user calling it private, confidential, sensitive or internal-only. Mode: `company` for org-only intent, `private` for named emails or domains, else `password`. A page that already exists keeps the access it has, whatever the default: only the user changes it, in that run, after a yes to who loses access. If the new version is sensitive and the page is open to everyone, or its access cannot be read, publish nothing and ask.
+5. **Prove the gate.** Report a gate as active only after a 2xx from its mutation, an authenticated `GET /api/apps/{appId}` showing that protection, and an anonymous request to the live URL returning `302`. If a company gate cannot be proven, fall back to password mode and prove that, for a new page only: an existing page never gets another gate as a fallback. If neither is proven, exit non-zero: never report the deploy as gated or usable, and never silently publish a sensitive artifact as public.
 6. **Passwords.** Announce a generated password exactly once, with the link, and save it to `~/.hq/deploy-passwords.json` at mode `0600`. Never echo it again.
 7. **No password** for public pages, docs or `repos/public/**` artifacts with no PII, or when the user says to make it public.
 
@@ -52,7 +52,7 @@ Before drafting any email, Slack message, iMessage, or social post referencing a
 
 An artifact is **sensitive** if ANY of these match: path under `companies/*/data/`; any path under `repos/private/**`; content containing PII (email, phone, SSN, street address); a filename matching `revenue`, `mrr`, `arr`, `payroll`, `salary`, `pnl`, `forecast`, `runway`, `burn`; or the user calling it private, confidential, sensitive, or internal-only.
 
-For a sensitive artifact, pick the access mode from user intent:
+For a sensitive artifact on a new page, pick the access mode from user intent (an existing page keeps its own, see rule 4):
 
 | User signal | Mode |
 |---|---|
@@ -60,7 +60,7 @@ For a sensitive artifact, pick the access mode from user intent:
 | Named emails or domains ("share with alice@…", "@indigo.ai team") | `private` |
 | Sensitive but no recipients named | `password` |
 
-**Gate proof is mandatory.** Before reporting any gate as active: require a 2xx from its mutation, reread the app with an authenticated `GET /api/apps/{appId}` and confirm the expected protection state, then confirm an anonymous request to the live URL returns `302`. If a company gate cannot be proven, fall back to password mode and prove that the same way. If neither is proven, exit non-zero — never report the deploy as gated or usable, and never silently publish a sensitive artifact as public.
+**Gate proof is mandatory.** Before reporting any gate as active: require a 2xx from its mutation, reread the app with an authenticated `GET /api/apps/{appId}` and confirm the expected protection state, then confirm an anonymous request to the live URL returns `302`. If a company gate cannot be proven, fall back to password mode and prove that the same way (new pages only, see rule 5). If neither is proven, exit non-zero — never report the deploy as gated or usable, and never silently publish a sensitive artifact as public.
 
 **Password handling.** Announce a generated password exactly once, in the same response as the link, and persist it to `~/.hq/deploy-passwords.json` at mode `0600`. NEVER echo it again in a later response — point the user at `jq -r '."<slug>".password' ~/.hq/deploy-passwords.json` instead. That file must stay in the `.claude/settings.json` Read deny list.
 

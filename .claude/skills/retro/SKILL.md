@@ -206,9 +206,8 @@ For each detected pattern:
    1. {rule} — Scope: {company|global} — {new|already exists}
    2. {rule} — Scope: {company|global} — {new|already exists}
    ...
-
-   Run /learn for new learnings? [Y/n]
    ```
+   Then ask with the host's picker: "Run /learn for the new learnings?" (`Run it (Recommended)` / `Not now`)
 
 5. If user approves: suggest running `/learn` with each new learning. Do NOT write policy files directly — `/learn` handles dedup, formatting, and injection.
 

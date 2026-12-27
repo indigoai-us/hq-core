@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { StringDecoder } from 'node:string_decoder';
+import { Worker, isMainThread } from 'node:worker_threads';
 
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 const iso = ms => new Date(ms).toISOString();
@@ -419,6 +420,42 @@ export function runLockTtlMs(c = {}, env = process.env) {
   if (Number.isInteger(configured) && configured > 0) return configured * 1000;
   return 21600 * 1000;
 }
+// Waiting for the box-wide run lock polls at most this often once backed off.
+export const LOCK_POLL_MAX_MS = 5000;
+// A waiter stops waiting after this long (or the job timeout if shorter); the next due tick retries.
+export const LOCK_WAIT_MAX_MS = 60000;
+// A run due at least this long ago may take the lock queue's last place (kept for overdue work).
+export const CATCH_UP_RESERVE_MS = 120000;
+// The owed-work count reconcile records is trusted for this long; older means unknown (owed).
+export const OWED_STATE_FRESH_MS = 3 * 60000;
+// A scheduled job blocked on provider sign-in is retried every minute for this long after
+// reconcile first sees it blocked (a quick sign-in is picked up at once) ...
+export const SIGN_IN_RETRY_FAST_MS = 10 * 60000;
+// ... then at most this often, or at once when the box sign-in file changes after the last
+// retry. Before this, one blocked daily job was retried and reported about 1,400 times a day.
+export const SIGN_IN_RETRY_SLOW_MS = 15 * 60000;
+// After the server refuses a scheduled run for a reason other than not_due (the run was issued
+// under a target that has since changed), the job's catch-up starts wait this long, so one
+// refused job does not take a lock-queue place every minute.
+export const REFUSAL_RETRY_MS = 15 * 60000;
+// Server refusal codes that mean "issued run no longer matches"; not_due and unknown codes are
+// never held back.
+// job_changed is left out: the server also returns it for a passing write conflict.
+// run_finished: the server refuses a run this box already reported, after the box lost its history.
+const HELD_REFUSAL_CODES = ['run_target_changed', 'run_finished'];
+// A run-now blocked on sign-in is retried until this long after it was asked for (requestedAt),
+// then dropped. Counted from the click, not the last attempt, so retries never extend it.
+export const MANUAL_SIGN_IN_RETRY_WINDOW_MS = 24 * 60 * 60000;
+const REFUSED_TABLE = 'CREATE TABLE IF NOT EXISTS refused (job TEXT PRIMARY KEY, revision TEXT NOT NULL, code TEXT NOT NULL, at INTEGER NOT NULL)';
+/**
+ * How many processes may wait for the run lock at once: config `lockWaiterCap`, else one per
+ * vCPU with a floor of 2, so even a 1-vCPU box has a place kept for overdue work. Waiters
+ * mostly sleep; the run lock still lets one job run at a time. A configured 1 has no kept place.
+ */
+export function lockWaiterCap(c = {}, cpus = (os.availableParallelism ? os.availableParallelism() : os.cpus().length)) {
+  if (Number.isInteger(c.lockWaiterCap) && c.lockWaiterCap > 0) return c.lockWaiterCap;
+  return Math.max(2, Number.isInteger(cpus) ? cpus : 2);
+}
 export function serviceTimeoutSeconds(timeoutSeconds, secretCount = 0) {
   const secrets = Number.isInteger(secretCount) && secretCount > 0 ? secretCount : 0;
   const callSeconds = CALL_BUDGET_MS / 1000;
@@ -449,12 +486,40 @@ export function runuserPath({exists = fs.existsSync} = {}) {
   return found;
 }
 
+// Token refresh has no cancellation interface. Deadline-bound calls own an isolated
+// worker for both refresh and HTTP, and always wait for its termination.
+export async function deadlineApiCall(c, operation, body, {deadlineAt, clock=Date.now, WorkerClass=Worker, setTimer=setTimeout, clearTimer=clearTimeout}={}) {
+  if(deadlineAt-clock()<=0)throw new Refusal('report_deadline');
+  const worker=new WorkerClass(`
+    const {parentPort,workerData}=require('node:worker_threads');
+    (async()=>{
+      const {apiClient}=await import(workerData.module);
+      const api=await apiClient(workerData.config);
+      try{parentPort.postMessage({value:await api(workerData.operation,workerData.body)});}
+      catch(error){parentPort.postMessage({error:{code:error.code,status:error.status,apiCode:error.apiCode}});}
+    })().catch(()=>parentPort.postMessage({error:{code:'report_worker_error'}}));
+  `,{eval:true,workerData:{module:import.meta.url,config:c,operation,body},stdout:true,stderr:true});
+  worker.stdout?.resume();worker.stderr?.resume();
+  let timer;
+  try {
+    return await new Promise((resolve,reject)=>{
+      worker.once('message',message=>{
+        if(message.error){const error=new Refusal(message.error.code??'report_error');Object.assign(error,message.error);reject(error);}
+        else resolve(message.value);
+      });
+      worker.once('error',()=>reject(new Refusal('report_worker_error')));
+      worker.once('exit',()=>reject(new Refusal('report_worker_exited')));
+      timer=setTimer(()=>reject(new Refusal('report_deadline')),Math.max(0,deadlineAt-clock()));
+    });
+  } finally { clearTimer(timer);await worker.terminate(); }
+}
 export async function apiClient(c) {
   Object.assign(process.env, machineEnvironment(c));
   const cloud = await import(pathToFileURL(c.cloudModule).href);
   const creds = cloud.loadMachineCreds();
   requireThat(creds?.entityType === 'company-outpost' && creds.entityUid === c.machineUid, 'company_machine_required');
-  const api = async (operation, body = {}) => {
+  const api = async (operation, body = {}, request = {}) => {
+    if(Number.isFinite(request.deadlineAt))return deadlineApiCall(c,operation,body,request);
     const tokens = await refreshMachineTokens(cloud, creds);
     const response = await fetch(`${c.apiUrl.replace(/\/$/,'')}/outpost/company/${operation}`, {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(15000),
@@ -589,7 +654,7 @@ export function occurrencesSince(j, after, through) {
 // systemd expands % specifiers and $$ to a single dollar in ExecStart.
 const quote = s => '"'+String(s).replace(/\\/g,'\\\\').replace(/%/g,'%%').replace(/"/g,'\\"').replace(/\$/g,'$$$$')+'"';
 function missingUnit(error){return /Unit( file)? [\s\S]*(does not exist|not found)|not loaded/i.test(`${error?.detail??''}\n${error?.message??''}`);}
-function atomic(file, value) { const tmp=`${file}.${crypto.randomUUID()}`; fs.writeFileSync(tmp,value,{mode:0o600}); fs.renameSync(tmp,file); }
+function atomic(file, value) { const tmp=`${file}.${crypto.randomUUID()}`; fs.writeFileSync(tmp,value,{mode:0o600,flag:'wx'}); try{fs.renameSync(tmp,file);}finally{try{fs.unlinkSync(tmp);}catch(e){if(e.code!=='ENOENT')throw e;}} }
 export function privateDirectory(dir) {
   requireThat(path.isAbsolute(dir),'absolute_directory_required');
   let current=path.parse(dir).root;
@@ -610,6 +675,10 @@ export function processIdentity(pid) {
   if(result.status===1&&!result.stdout.trim())return null;
   requireThat(result.status===0,'process_identity_unavailable');return result.stdout.trim();
 }
+/** Blocked outcomes that a later delivery reopens once the provider is signed in again. One list for claim() and the due check. */
+export const SIGN_IN_RETRY_CODES = Object.freeze(['provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','hook_engine_missing']);
+/** The sign-in codes whose catch-up retries back off (see CompanyRunner.signInBackoff). */
+export const SIGN_IN_BACKOFF_CODES = Object.freeze(['provider_not_signed_in','provider_token_expiring','provider_credential_unsafe']);
 export class Ledger {
   constructor(dir) {
     privateDirectory(dir);
@@ -623,24 +692,236 @@ export class Ledger {
     this.db.exec('CREATE TABLE IF NOT EXISTS run_lock (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, ttl INTEGER NOT NULL, token TEXT NOT NULL, run_id TEXT NOT NULL, owner INTEGER NOT NULL)');
     const lockColumns=this.db.prepare('PRAGMA table_info(run_lock)').all().map(c=>c.name);
     if(!lockColumns.includes('runner_unit'))this.db.exec('ALTER TABLE run_lock ADD COLUMN runner_unit TEXT');
+    // Processes waiting for run_lock. Bounded so a busy box cannot pile up waiters.
+    this.db.exec('CREATE TABLE IF NOT EXISTS lock_waiters (run_id TEXT PRIMARY KEY, pid INTEGER NOT NULL, identity TEXT, since INTEGER NOT NULL, due INTEGER)');
+    const waiterColumns=this.db.prepare('PRAGMA table_info(lock_waiters)').all().map(c=>c.name);
+    // Several processes open the ledger in the first minute after an update. Another one may
+    // add the column between our check and our ALTER; that is the same end state, not an error.
+    const addColumn=(table,col,type)=>{try{this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);}catch(e){if(!/duplicate column/i.test(String(e?.message)))throw e;}};
+    if(!lockColumns.includes('owner_identity'))addColumn('run_lock','owner_identity','TEXT');
+    if(!waiterColumns.includes('due'))addColumn('lock_waiters','due','INTEGER');
+    if(!waiterColumns.includes('job'))addColumn('lock_waiters','job','TEXT');
+    if(!waiterColumns.includes('deadline'))addColumn('lock_waiters','deadline','INTEGER');
   }
+  /**
+   * Schema only reconcile needs. Run by the single reconcile process, not by every job run,
+   * so only one process builds the indexes. The build still holds the ledger's write lock
+   * while it runs, so on a large existing ledger a job run in that same minute can give up
+   * on the 5 s busy timeout and exit; that run stays owed and is started again later.
+   * Job-run queries work without these indexes, only slower.
+   */
+  prepareForReconcile(){
+    // Reconcile reads each job's latest run every minute; without this it scans the whole ledger per job.
+    this.db.exec('CREATE INDEX IF NOT EXISTS runs_job_scheduled ON runs(job, scheduled)');
+    // Open runs only (running or executing): the busy check and pending() read just these rows.
+    this.db.exec("CREATE INDEX IF NOT EXISTS runs_open ON runs(state, expires) WHERE state!='done'");
+    // When reconcile last gave each job a catch-up start, so owed jobs take turns.
+    this.db.exec('CREATE TABLE IF NOT EXISTS catch_up (job TEXT PRIMARY KEY, last_at INTEGER NOT NULL)');
+    // When reconcile first saw each job's latest scheduled run blocked on sign-in (retry backoff).
+    this.db.exec('CREATE TABLE IF NOT EXISTS sign_in_blocked (job TEXT PRIMARY KEY, run_id TEXT NOT NULL, since INTEGER NOT NULL)');
+    // The server's last refusal of a scheduled run per job (code and revision), for REFUSAL_RETRY_MS.
+    this.db.exec(REFUSED_TABLE);
+    // How many scheduled jobs reconcile last found owed, and when. The lock queue keeps its
+    // last place for overdue work only while some is owed.
+    this.db.exec('CREATE TABLE IF NOT EXISTS runner_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL, at INTEGER NOT NULL)');
+  }
+  recordOwed(count,now){this.db.prepare("INSERT OR REPLACE INTO runner_state (key,value,at) VALUES ('catch_up_owed',?,?)").run(count,now);}
+  /**
+   * True when reconcile found overdue work within the last few minutes. Unknown (no table,
+   * no row, a read error) counts as owed. A count stamped in the future, as after a backward
+   * clock jump, is stale too, so a "nothing owed" is never trusted longer than intended.
+   */
+  /** The runner sets this to its own warn, so ledger warnings reach journald the same way. */
+  warn(line){console.error(line);}
+  /** True when a run with this id holds an unexpired claim whose owner process is alive: it is running now, not owed. */
+  liveClaim(runId,now=Date.now(),identityOf=processIdentity){
+    const row=this.db.prepare("SELECT owner,owner_identity FROM runs WHERE run_id=? AND state!='done' AND state IN ('running','executing') AND expires>?").get(runId,now);
+    if(!row)return false;
+    if(!row.owner_identity)return true;
+    try{return identityOf(row.owner)===row.owner_identity;}catch{return true;}
+  }
+  overdueWorkOwed(now,warn=line=>this.warn(line)){
+    try{
+      const row=this.db.prepare("SELECT value,at FROM runner_state WHERE key='catch_up_owed'").get();
+      if(!row)return true;
+      const age=now-row.at;
+      return row.value>0||age>OWED_STATE_FRESH_MS||age<0;
+    }catch(error){
+      if(!/no such table/i.test(String(error?.message)))warn(JSON.stringify({service:'company-jobs',event:'owed_state_read_failed',code:error?.code??'ledger_error'}));
+      return true;
+    }
+  }
+  /** Remember the server refused this job's scheduled run with a held code. */
+  recordRefusal(job,revision,code,now){
+    this.db.exec(REFUSED_TABLE);
+    this.db.prepare('INSERT OR REPLACE INTO refused (job,revision,code,at) VALUES (?,?,?,?)').run(job,revision,code,now);
+  }
+  /**
+   * The held refusal code when the server refused this job at this revision less than
+   * REFUSAL_RETRY_MS ago, else null. An edit (new revision) or a clock jump back clears it.
+   */
+  refusedRecently(job,revision,now){
+    const row=this.db.prepare('SELECT revision,code,at FROM refused WHERE job=?').get(job);
+    if(!row||row.revision!==revision||now<row.at||now-row.at>=REFUSAL_RETRY_MS)return null;
+    return row.code;
+  }
+  /**
+   * When a finished run-now (manual run) ended blocked on provider sign-in, its end time in ms;
+   * else null. Such a run reopens on its next delivery like a scheduled one (settled()).
+   */
+  manualSignInBlocked(runId,now=Date.now()){
+    const row=this.db.prepare("SELECT job,scheduled,receipt FROM runs WHERE run_id=? AND state='done'").get(runId);
+    if(!row)return null;
+    let receipt=null;try{receipt=JSON.parse(row.receipt);}catch{}
+    if(receipt?.requestedAt==null||!Ledger.signInRetryable(receipt))return null;
+    const ended=Date.parse(receipt.endedAt),asked=Date.parse(receipt.requestedAt);
+    if(!Number.isFinite(ended)||!Number.isFinite(asked)||now-asked>=MANUAL_SIGN_IN_RETRY_WINDOW_MS)return null;
+    // Superseded: a later run of the same job finished for real after this one was asked for.
+    for(const later of this.db.prepare("SELECT receipt FROM runs WHERE job=? AND state='done' AND run_id!=? AND scheduled>?").iterate(row.job,runId,row.scheduled)){
+      let r=null;try{r=JSON.parse(later.receipt);}catch{}
+      if(r&&!Ledger.signInRetryable(r)&&r.outcome!=='skipped_lock_busy')return null;
+    }
+    return ended;
+  }
+  lastCatchUp(job){return this.db.prepare('SELECT last_at FROM catch_up WHERE job=?').get(job)?.last_at??0;}
+  markCatchUp(job,now){this.db.prepare('INSERT OR REPLACE INTO catch_up (job,last_at) VALUES (?,?)').run(job,now);}
+  /**
+   * The job's latest finished scheduled run when it ended blocked on provider sign-in
+   * ({runId, scheduled, endedAt}), else null. Manual runs are skipped. hook_engine_missing is
+   * a box tooling problem, not sign-in, so it never backs off.
+   */
+  signInBlockedRun(job){
+    for(const row of this.db.prepare("SELECT run_id,scheduled,receipt FROM runs WHERE job=? AND state='done' ORDER BY scheduled DESC").iterate(job)){
+      let receipt=null;try{receipt=JSON.parse(row.receipt);}catch{}
+      if(receipt?.requestedAt!=null)continue;
+      if(!(Ledger.signInRetryable(receipt)&&SIGN_IN_BACKOFF_CODES.includes(receipt.errorCode)))return null;
+      return {runId:row.run_id,scheduled:row.scheduled,endedAt:Date.parse(receipt.endedAt)};
+    }
+    return null;
+  }
+  /**
+   * When reconcile first saw this blocked run. A different blocked run (a later occurrence)
+   * starts a new fast window, so an old record never shortens one.
+   */
+  signInBlockedSince(job,runId,now){
+    const row=this.db.prepare('SELECT run_id,since FROM sign_in_blocked WHERE job=?').get(job);
+    if(row&&row.run_id===runId)return row.since;
+    this.db.prepare('INSERT OR REPLACE INTO sign_in_blocked (job,run_id,since) VALUES (?,?,?)').run(job,runId,now);
+    return now;
+  }
+  /** Jobs that already have a live run or a live waiter; a catch-up start for them would do nothing. */
+  busyJobs(now=Date.now(),identityOf=processIdentity){
+    const busy=new Set();
+    this.pruneWaiters(identityOf,now);
+    for(const row of this.db.prepare('SELECT job FROM lock_waiters WHERE job IS NOT NULL').all())busy.add(row.job);
+    for(const row of this.db.prepare("SELECT job,owner,owner_identity FROM runs WHERE state!='done' AND state IN ('running','executing') AND expires>?").iterate(now)){
+      let alive=true;
+      if(row.owner_identity){try{alive=identityOf(row.owner)===row.owner_identity;}catch{alive=true;}}
+      if(alive)busy.add(row.job);
+    }
+    return busy;
+  }
+  // Serialize local receipt reads/replacements with final receipt persistence.
+  receiptWrite(fn){this.db.exec('BEGIN IMMEDIATE');try{const value=fn();this.db.exec('COMMIT');return value;}catch(error){this.db.exec('ROLLBACK');throw error;}}
   close(){this.db.close();}
   completed(runId){return this.db.prepare("SELECT 1 FROM runs WHERE run_id=? AND state='done'").get(runId)!==undefined;}
   pending(){return this.db.prepare("SELECT run_id AS runId,job AS jobId,revision FROM runs WHERE state!='done'").all();}
   last(job){return this.db.prepare("SELECT scheduled FROM runs WHERE job=? AND state='done' AND json_extract(receipt,'$.requestedAt') IS NULL ORDER BY scheduled DESC LIMIT 1").get(job)?.scheduled;}
+  /**
+   * Latest scheduled occurrence this box finished for good. Unlike last(), a run blocked
+   * on provider sign-in does not count: claim() reopens it, so it is still owed and
+   * reconcile must keep starting the job until it runs after sign-in.
+   */
+  lastSettled(job){
+    for(const row of this.db.prepare("SELECT scheduled,receipt FROM runs WHERE job=? AND state='done' ORDER BY scheduled DESC").iterate(job)){
+      let receipt=null;try{receipt=JSON.parse(row.receipt);}catch{}
+      if(receipt?.requestedAt!=null)continue;
+      if(Ledger.signInRetryable(receipt))continue;
+      return row.scheduled;
+    }
+    return undefined;
+  }
+  static runKey(d){return digest(`${d.companyUid}:${d.jobId}:${d.requestedAt ? 'manual:'+d.runId : d.firedAt}`);}
+  static signInRetryable(receipt){return receipt?.outcome==='blocked' && SIGN_IN_RETRY_CODES.includes(receipt.errorCode);}
+  // These refusals occur before executing() and before any job code. Older
+  // runners persisted them as done, permanently consuming the occurrence.
+  // Reopen only that exact delivery; successful/failed/uncertain effects
+  // retain their terminal claim, even after expiry or a provider sign-in.
+  static reopensForSignIn(row,d){
+    if(!(row?.state==='done' && row.run_id===d.runId && row.revision===d.acceptedRevision))return false;
+    try{return Ledger.signInRetryable(JSON.parse(row.receipt));}catch{return false;}
+  }
+  /** Read-only twin of claim()'s refusal: true when claim() would return null for this delivery. Checked before the box-wide lock, so a delivery this box already ran never queues for it. */
+  settled(d,now=Date.now()){
+    const row=this.db.prepare('SELECT * FROM runs WHERE key=? OR run_id=?').get(Ledger.runKey(d),d.runId);
+    return Boolean(row && !Ledger.reopensForSignIn(row,d) && (row.state==='done'||row.expires>now));
+  }
+  /**
+   * True when another delivery of this job holds an unexpired claim whose owner process is
+   * still alive, by the same pid plus start-time identity claim() trusts. A run that crashed,
+   * was killed, or died in a reboot stops blocking its job at once instead of at claim expiry.
+   * A row without a recorded identity (older runner) blocks until it expires, as before.
+   */
+  previousRunActive(d,now=Date.now(),identityOf=processIdentity){
+    for(const row of this.db.prepare("SELECT owner,owner_identity FROM runs WHERE job=? AND run_id!=? AND state IN ('running','executing') AND expires>?").iterate(d.jobId,d.runId,now)){
+      if(!row.owner_identity)return true;
+      let alive=true;
+      try{alive=identityOf(row.owner)===row.owner_identity;}catch{alive=true;}
+      if(alive)return true;
+    }
+    return false;
+  }
+  /**
+   * Admit this process to the lock queue when fewer than `cap` live processes are waiting.
+   * Rows of dead or reused pids are pruned first, so a crashed waiter frees its slot at once.
+   */
+  joinLockQueue({runId,cap,due=null,job=null,now=Date.now(),waitMs=LOCK_WAIT_MAX_MS,pid=process.pid,identityOf=processIdentity}){
+    requireThat(Number.isInteger(cap)&&cap>0,'invalid_waiter_cap');
+    requireThat(Number.isFinite(waitMs)&&waitMs>0,'invalid_wait_budget');
+    const identity=identityOf(pid);
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      this.pruneWaiters(identityOf,now);
+      const others=this.db.prepare('SELECT COUNT(*) AS n FROM lock_waiters WHERE run_id!=?').get(runId).n;
+      // With more than one place, the last place is kept for overdue work (catch-up and
+      // retries), so runs a timer just fired cannot fill the line ahead of older owed work.
+      // The place is kept only while reconcile has found overdue work owed, so an on-time run
+      // is never held back when nothing is waiting to catch up.
+      const overdue=Number.isFinite(due)&&now-due>=CATCH_UP_RESERVE_MS;
+      const room=cap>1&&!overdue&&this.overdueWorkOwed(now)?cap-1:cap;
+      if(others>=room){this.db.exec('COMMIT');return false;}
+      this.db.prepare('INSERT OR REPLACE INTO lock_waiters (run_id,pid,identity,since,due,job,deadline) VALUES (?,?,?,?,?,?,?)').run(runId,pid,identity,now,Number.isFinite(due)?due:null,job,now+waitMs);
+      this.db.exec('COMMIT');return true;
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
+  }
+  /** Drop rows whose process is gone or whose pid was reused. Call inside a write transaction or on its own. */
+  pruneWaiters(identityOf=processIdentity,now=Date.now()){
+    // Failed liveness probes cannot retain a waiter past its budget plus a 5s margin.
+    this.db.prepare('DELETE FROM lock_waiters WHERE COALESCE(deadline,since+?) + 5000 < ?').run(LOCK_WAIT_MAX_MS,now);
+    for(const row of this.db.prepare('SELECT run_id,pid,identity FROM lock_waiters').all()){
+      let alive=true;
+      try{alive=row.identity!==null&&identityOf(row.pid)===row.identity;}catch{alive=true;}
+      if(!alive)this.db.prepare('DELETE FROM lock_waiters WHERE run_id=?').run(row.run_id);
+    }
+  }
+  /** Live waiters right now. */
+  waiterCount(identityOf=processIdentity,now=Date.now()){this.pruneWaiters(identityOf,now);return this.db.prepare('SELECT COUNT(*) AS n FROM lock_waiters').get().n;}
+  /**
+   * True when this waiter is first in line: earliest due occurrence first, then earliest to join.
+   * Only the first in line tries the run lock, so a freed lock goes to the most overdue job, not a race.
+   */
+  firstInLine(runId,identityOf=processIdentity,now=Date.now()){
+    this.pruneWaiters(identityOf,now);
+    const head=this.db.prepare('SELECT run_id FROM lock_waiters ORDER BY COALESCE(due,since), since, run_id LIMIT 1').get();
+    return !head || head.run_id===runId;
+  }
+  leaveLockQueue(runId,pid=process.pid){this.db.prepare('DELETE FROM lock_waiters WHERE run_id=? AND pid=?').run(runId,pid);}
   claim(d,ttl,now=Date.now()) {
-    const key=digest(`${d.companyUid}:${d.jobId}:${d.requestedAt ? 'manual:'+d.runId : d.firedAt}`),token=crypto.randomUUID();
+    const key=Ledger.runKey(d),token=crypto.randomUUID();
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const row=this.db.prepare('SELECT * FROM runs WHERE key=? OR run_id=?').get(key,d.runId);
-      // These refusals occur before executing() and before any job code. Older
-      // runners persisted them as done, permanently consuming the occurrence.
-      // Reopen only that exact delivery; successful/failed/uncertain effects
-      // retain their terminal claim, even after expiry or a provider sign-in.
-      let retrySignIn=false;
-      if(row?.state==='done' && row.run_id===d.runId && row.revision===d.acceptedRevision){
-        try{const receipt=JSON.parse(row.receipt);retrySignIn=receipt?.outcome==='blocked' && ['provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','hook_engine_missing'].includes(receipt.errorCode);}catch{}
-      }
+      const retrySignIn=Ledger.reopensForSignIn(row,d);
       if(row && !retrySignIn && (row.state==='done'||row.expires>now)){this.db.exec('COMMIT');return null;}
       if(row && !retrySignIn && row.owner_identity && processIdentity(row.owner)===row.owner_identity)throw new Refusal('expired_claim_owner_alive');
       const uncertain=row?.state==='executing';
@@ -655,21 +936,23 @@ export class Ledger {
   // A dead holder is reclaimed immediately when no job-run unit is active.
   // An unknown holder stays alive and keeps the ttl. A live job-run unit blocks reclaim even after ttl.
   // The unit probe stays outside the write transaction so systemctl cannot pin the ledger.
-  acquireRunLock({runId, ttlMs, now = Date.now(), owner = process.pid, unitsActive = false, runnerUnit = null, holderAlive, unitAlive, unitProbe} = {}) {
+  acquireRunLock({runId, ttlMs, now = Date.now(), owner = process.pid, unitsActive = false, runnerUnit = null, holderAlive, unitAlive, unitProbe, identityOf = processIdentity, pidExists = processExists} = {}) {
     requireThat(Number.isInteger(ttlMs) && ttlMs > 0, 'invalid_lock_ttl');
-    const peek = this.db.prepare('SELECT since, ttl, runner_unit, owner FROM run_lock WHERE id=1').get();
+    const peek = this.db.prepare('SELECT since, ttl, runner_unit, owner, owner_identity FROM run_lock WHERE id=1').get();
     let probedAlive = true;
-    if (peek) probedAlive = holderAliveNow(peek.runner_unit, holderAlive, unitAlive, peek.owner, unitProbe);
+    if (peek) probedAlive = holderAliveNow(peek.runner_unit, holderAlive, unitAlive, peek.owner, unitProbe, peek.owner_identity, identityOf, pidExists);
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const row = this.db.prepare('SELECT since, ttl, runner_unit, owner FROM run_lock WHERE id=1').get();
+      const row = this.db.prepare('SELECT since, ttl, runner_unit, owner, owner_identity FROM run_lock WHERE id=1').get();
       if (row) {
-        const same = peek && row.since === peek.since && row.ttl === peek.ttl && row.runner_unit === peek.runner_unit && row.owner === peek.owner;
+        const same = peek && row.since === peek.since && row.ttl === peek.ttl && row.runner_unit === peek.runner_unit && row.owner === peek.owner && row.owner_identity === peek.owner_identity;
         const alive = same ? probedAlive : true;
         if (unitsActive || (alive && now < row.since + row.ttl)) { this.db.exec('COMMIT'); return null; }
       }
       const token = crypto.randomUUID();
-      this.db.prepare('INSERT OR REPLACE INTO run_lock (id, since, ttl, token, run_id, owner, runner_unit) VALUES (1,?,?,?,?,?,?)').run(now, ttlMs, token, runId, owner, runnerUnit ?? null);
+      const ownerIdentity=identityOf(owner);
+      requireThat(typeof ownerIdentity==='string'&&ownerIdentity.length>0,'process_identity_unavailable');
+      this.db.prepare('INSERT OR REPLACE INTO run_lock (id, since, ttl, token, run_id, owner, runner_unit, owner_identity) VALUES (1,?,?,?,?,?,?,?)').run(now, ttlMs, token, runId, owner, runnerUnit ?? null, ownerIdentity);
       this.db.exec('COMMIT');
       return {token, since: now, reclaimed: Boolean(row)};
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
@@ -733,18 +1016,21 @@ export function secretSourcesReady(unit, run = spawnSync) {
   const type = /^Type=(.*)$/m.exec(text)?.[1]?.trim();
   return state === 'active' && type === 'exec';
 }
-function processAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return true;
-  try { return processIdentity(pid) !== null; }
-  catch { return true; }
+export function processExists(pid){
+  if(!Number.isInteger(pid)||pid<=0)return true;
+  try{process.kill(pid,0);return true;}catch(error){return error.code!=='ESRCH';}
 }
-function holderAliveNow(unit, holderAlive, unitAlive, owner, probe) {
+function holderAliveNow(unit, holderAlive, unitAlive, owner, probe, identity, identityOf=processIdentity,pidExists=processExists) {
   if (typeof holderAlive === 'boolean') return holderAlive;
   if (typeof unitAlive === 'function') return unitAlive(unit) !== false;
   const seen = probe ?? probeRunnerUnit(unit);
   if (!seen.alive) return false;
-  // --collect removes the per-run unit after a crash. The owner pid distinguishes that from a live holder whose unit has not started.
-  if (seen.missing && !processAlive(owner)) return false;
+  if (seen.missing) {
+    try{if(!pidExists(owner))return false;}catch{return true;}
+    // Old runners can hold the lock while preparing a job before its unit exists.
+    if (!identity) return true;
+    try { const current=identityOf(owner);return current==null||current===identity; } catch { return true; }
+  }
   return true;
 }
 // A transient service stays in the runner's stop set. A scope would not.
@@ -986,7 +1272,7 @@ function ensureUnitDirectory(dir) {
   privateDirectory(dir);
 }
 export class CompanyRunner {
-  constructor(config,api,{systemctl,execute,clock=Date.now,warn,machineTokens,machineIdentity}={}){this.c=config;this.api=api;this.machineTokens=machineTokens??api?.machineTokens;this.machineIdentity=machineIdentity??api?.machineIdentity;this.clock=clock;this.warn=warn??(line=>console.error(line));this.ledger=new Ledger(config.stateDir);this.systemctl=systemctl??(args=>{const r=spawnSync('systemctl',args,{encoding:'utf8',timeout:15000});if(r.status!==0){const error=new Refusal('systemctl_failed');error.detail=`${r.stderr??''}\n${r.stdout??''}`.trim();throw error;}});this.execute=execute??bounded;}
+  constructor(config,api,{systemctl,execute,clock=Date.now,warn,machineTokens,machineIdentity}={}){this.c=config;this.api=api;this.machineTokens=machineTokens??api?.machineTokens;this.machineIdentity=machineIdentity??api?.machineIdentity;this.clock=clock;this.warn=warn??(line=>console.error(line));this.ledger=new Ledger(config.stateDir);this.ledger.warn=line=>this.warn(line);this.systemctl=systemctl??(args=>{const r=spawnSync('systemctl',args,{encoding:'utf8',timeout:15000});if(r.status!==0){const error=new Refusal('systemctl_failed');error.detail=`${r.stderr??''}\n${r.stdout??''}`.trim();throw error;}});this.execute=execute??bounded;}
   close(){this.ledger.close();}
   // Freshness signals feed `hq outposts status` and missed-run alerts. A failed post is
   // logged to stderr (journald) and never changes the run or reconcile result.
@@ -994,16 +1280,93 @@ export class CompanyRunner {
     try{await this.api('jobs',{action:'heartbeat'});return true;}
     catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'heartbeat_post_failed',code:error instanceof Refusal?error.code:'heartbeat_error',status:error?.status??null}));return false;}
   }
-  async report(receipt){
+  async report(receipt,request={}){
     const body={action:'report',jobId:receipt.jobId,revision:receipt.revision,runId:receipt.runId,scheduledAt:receipt.scheduledAt,endedAt:receipt.endedAt,outcome:receipt.outcome};
     if(Number.isFinite(receipt.exitCode))body.exitCode=receipt.exitCode;
     if(typeof receipt.coalesced==='boolean')body.coalesced=receipt.coalesced;
     if(typeof receipt.errorCode==='string')body.errorCode=receipt.errorCode;
     if(typeof receipt.reason==='string'&&receipt.reason)body.reason=receipt.reason;
-    try{await this.api('jobs',body);return true;}
-    catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'report_post_failed',jobId:receipt.jobId,runId:receipt.runId,outcome:receipt.outcome,code:error instanceof Refusal?error.code:'report_error',status:error?.status??null}));return false;}
+    try{await this.api('jobs',body,request);return true;}
+    catch(error){
+      // Without an HTTP response, the server may have accepted before transport failed.
+      receipt.reportOutcomePending=!Number.isInteger(error?.status);
+      if(error?.status===400||error?.apiCode==='job_not_on_outpost'||error?.code==='job_not_on_outpost')receipt.reportGiveUpReason=error.apiCode==='job_not_on_outpost'||error.code==='job_not_on_outpost'?'job_not_on_outpost':`http_${error.status}`;
+      this.warn(JSON.stringify({service:'company-jobs',event:'report_post_failed',jobId:receipt.jobId,runId:receipt.runId,outcome:receipt.outcome,code:error instanceof Refusal?error.code:'report_error',status:error?.status??null}));return false;}
+  }
+  async deliverSavedReport(receipt,saved,request={}){
+    const accepted=await this.report(receipt,request);
+    const updated={...receipt,reportOutcomePending:accepted?false:receipt.reportOutcomePending,...(accepted?{reportDelivered:true}:receipt.reportGiveUpReason?{reportGivenUp:true}:{})};
+    // Acceptance wins in this process even if neither local persistence surface works.
+    if(accepted)receipt.reportDelivered=true;
+    try {
+      const persisted=this.ledger.receiptWrite(()=>{
+        const changed=this.ledger.db.prepare("UPDATE runs SET receipt=? WHERE run_id=? AND state='done' AND receipt=?").run(JSON.stringify(updated),receipt.runId,saved);
+        if(changed.changes!==1)return false;
+        return true;
+      });
+      if(!persisted)throw new Refusal('report_receipt_changed');
+      Object.assign(receipt,updated);
+      if(updated.reportGivenUp)this.gaveUp(receipt,false);
+      // A JSON mirror failure must not roll back a committed acknowledgement.
+      atomic(path.join(this.c.stateDir,`${digest(receipt.runId)}.json`),JSON.stringify(updated,null,2)+'\n');
+      return accepted;
+    }catch(error){
+      this.warn(JSON.stringify({service:'company-jobs',event:accepted?'delivered_write_failed':'report_receipt_write_failed',runId:receipt.runId,accepted,code:error?.code??'ledger_error'}));
+      return accepted;
+    }
+  }
+  async retryReports(){
+    const deadlineAt=this.clock()+20000;
+    const busyTimeout=this.ledger.db.prepare('PRAGMA busy_timeout').get().timeout;
+    this.ledger.db.exec('PRAGMA busy_timeout=0');
+    try {
+    const rows=this.ledger.db.prepare("SELECT run_id,receipt FROM runs WHERE state='done' AND json_valid(receipt) AND json_type(receipt,'$.reportDelivered')='false' AND COALESCE(json_extract(receipt,'$.reportGivenUp'),0)=0 AND COALESCE(json_extract(receipt,'$.reportNextAt'),0)<=? ORDER BY COALESCE(json_extract(receipt,'$.reportNextAt'),0),run_id LIMIT 10").all(this.clock());
+    for(const row of rows){
+      if(this.clock()>=deadlineAt)break;
+      const receipt=JSON.parse(row.receipt),now=this.clock();
+      const attempts=Number.isInteger(receipt.reportAttempts)&&receipt.reportAttempts>=0?receipt.reportAttempts:0;
+      const endedAt=Date.parse(receipt.endedAt);
+      const limitReason=attempts>=10?'attempt_limit':!Number.isFinite(endedAt)?'invalid_report_age':now-endedAt>=86400000?'age_limit':null;
+      // The prior process may have received acceptance but failed to persist it.
+      const reason=limitReason&&receipt.reportOutcomePending?'report_delivery_unknown':limitReason;
+      if(reason){receipt.reportGivenUp=true;receipt.reportGiveUpReason=reason;}
+      else {
+        receipt.reportAttempts=attempts+1;
+        receipt.reportOutcomePending=true;
+        receipt.reportNextAt=now+Math.min(3600000,60000*2**attempts);
+      }
+      const saved=JSON.stringify(receipt);
+      // Reserve only the next call; deadline leftovers keep their attempt count.
+      const changed=this.ledger.receiptWrite(()=>this.ledger.db.prepare("UPDATE runs SET receipt=? WHERE run_id=? AND state='done' AND receipt=?").run(saved,row.run_id,row.receipt));
+      if(changed.changes!==1)continue;
+      if(reason){this.gaveUp(receipt);continue;}
+      await this.deliverSavedReport(receipt,saved,{deadlineAt,clock:this.clock});
+      if(!receipt.reportDelivered&&!receipt.reportGivenUp&&(receipt.reportAttempts>=10||this.clock()-endedAt>=86400000)){
+        const current=JSON.stringify(receipt);
+        receipt.reportGivenUp=true;receipt.reportGiveUpReason=receipt.reportOutcomePending?'report_delivery_unknown':receipt.reportAttempts>=10?'attempt_limit':'age_limit';
+        const changed=this.ledger.receiptWrite(()=>this.ledger.db.prepare("UPDATE runs SET receipt=? WHERE run_id=? AND state='done' AND receipt=?").run(JSON.stringify(receipt),row.run_id,current));
+        if(changed.changes===1)this.gaveUp(receipt);
+      }
+    }
+    } finally {this.ledger.db.exec(`PRAGMA busy_timeout=${busyTimeout}`);}
+  }
+  gaveUp(receipt,writeFile=true){
+    this.warn(JSON.stringify({service:'company-jobs',event:receipt.reportGiveUpReason==='report_delivery_unknown'?'report_delivery_unknown':'report_gave_up',runId:receipt.runId,reason:receipt.reportGiveUpReason==='age_limit'?'max_age':['attempt_limit','invalid_report_age','report_delivery_unknown'].includes(receipt.reportGiveUpReason)?receipt.reportGiveUpReason:'permanent_refusal',code:receipt.reportGiveUpReason}));
+    if(writeFile)atomic(path.join(this.c.stateDir,`${digest(receipt.runId)}.json`),JSON.stringify(receipt,null,2)+'\n');
   }
   async reconcile(){
+    try{return await this.reconcileJobs();}
+    finally {
+      try{await this.retryReports();}
+      catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'report_retry_failed',code:error?.code??'ledger_error'}));}
+    }
+  }
+  async reconcileJobs(){
+    // Schema only reconcile needs (indexes, catch-up turns). Logged with its time so the first
+    // build on a large ledger is visible; a failure is logged and reconcile carries on.
+    const schemaStarted=Date.now();
+    try{this.ledger.prepareForReconcile();const ms=Date.now()-schemaStarted;if(ms>1000)this.warn(JSON.stringify({service:'company-jobs',event:'ledger_schema_prepared',ms}));}
+    catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'ledger_schema_failed',code:error?.code??'ledger_error',ms:Date.now()-schemaStarted}));}
     await this.heartbeat();
     const data=await this.api('jobs',{action:'reconcile'});
     requireThat(Array.isArray(data.jobs)&&Array.isArray(data.pending)&&Array.isArray(data.recoverable),'invalid_reconcile');
@@ -1025,41 +1388,222 @@ export class CompanyRunner {
     // Manual runs use separate service instances, including recovery after queue expiry.
     // US-004 uses UUIDs for manual run IDs, SHA-256 for scheduled IDs.
     const manual = new Map([...data.pending,...data.recoverable.filter(r=>/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(r.runId)),...this.ledger.pending()].map(r=>[r.runId,r]));
+    // Owed run-nows: manual run ids (UUIDs) the server still lists as pending or recoverable,
+    // with no live local claim. A scheduled run in the ledger, the run holding the lock right
+    // now, or a ledger-only row the server no longer lists never counts, so the kept place is
+    // not held just because something is running, and a dead claim stops counting as soon as
+    // the server stops listing it.
+    const MANUAL_ID=/^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
+    const serverOwed=new Set([...data.pending,...data.recoverable].filter(r=>MANUAL_ID.test(String(r?.runId))).map(r=>r.runId));
+    const ownedNow=this.clock();
+    let manualOwed=0;
+    // Run-now units written this tick but not started yet: a run-now blocked on sign-in waits.
+    const manualHold=new Set();
+    const manualWarn=(event,error)=>this.warn(JSON.stringify({service:'company-jobs',event,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));
     for(const r of manual.values()){
       // Run ids become unit filenames. Reject anything that can leave unitDir.
       if(!safe(r?.runId))continue;
-      if(this.ledger.completed(r.runId))continue;
+      let hold=false;
+      if(this.ledger.completed(r.runId)){
+        // A run-now that ended blocked on sign-in is still owed while the server lists it. It is
+        // retried once the box sign-in changes after it ended, or SIGN_IN_RETRY_SLOW_MS after it
+        // ended; a failure to decide retries now.
+        let ended=null;
+        try{ended=this.ledger.manualSignInBlocked(r.runId,ownedNow);}catch(error){manualWarn('manual_blocked_read_failed',error);}
+        if(ended===null||!serverOwed.has(r.runId))continue;
+        try{hold=ownedNow-ended<SIGN_IN_RETRY_SLOW_MS&&ownedNow>=ended&&!(this.signInStamp()>ended);}
+        catch(error){manualWarn('sign_in_stamp_read_failed',error);hold=false;}
+      }
       const j=jobs.find(j=>j.jobId===r.jobId&&j.acceptedRevision===r.revision);if(!j)continue;
+      if(serverOwed.has(r.runId)){
+        let live=true;
+        try{live=this.ledger.liveClaim(r.runId,ownedNow);}catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'live_claim_read_failed',code:error?.code??'ledger_error'}));live=false;}
+        // A held run-now waits for sign-in like a deferred scheduled job: it does not keep the last place.
+        if(!live&&!hold)manualOwed++;
+      }
       const body=desired.get(`hq-company-job-${j.jobId}.service`);
       desired.set(`hq-company-job-${j.jobId}-${r.runId}.service`,body.replace('\nTimeoutStartSec=',` ${quote(r.runId)}\nTimeoutStartSec=`));
+      if(hold)manualHold.add(`hq-company-job-${j.jobId}-${r.runId}.service`);
     }
+    // An edit drops the old revision's run-now unit. A run-now that is running now (live claim)
+    // keeps its unit until it ends, so an edit never kills it; a later tick removes the unit.
+    // Disable and delete still stop it: the job is no longer listed. A failed read keeps it.
+    const RUN_NOW_UNIT=/^hq-company-job-(.+)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$/i;
+    const runningRunNow=file=>{
+      const m=RUN_NOW_UNIT.exec(file);
+      if(!m||!jobs.some(j=>j.jobId===m[1]))return false;
+      try{return this.ledger.liveClaim(m[2],ownedNow);}catch(error){manualWarn('live_claim_read_failed',error);return true;}
+    };
     for(const file of fs.readdirSync(this.c.unitDir).filter(f=>/^hq-company-job-.*\.(timer|service)$/.test(f))){
-      if(!desired.has(file)){try{this.systemctl(['disable','--now',file]);}catch(error){if(!missingUnit(error))throw error;}fs.unlinkSync(path.join(this.c.unitDir,file));}
+      if(desired.has(file)||runningRunNow(file))continue;
+      try{this.systemctl(['disable','--now',file]);}catch(error){if(!missingUnit(error))throw error;}
+      fs.unlinkSync(path.join(this.c.unitDir,file));
     }
     for(const [file,body]of desired)atomic(path.join(this.c.unitDir,file),body);
     this.systemctl(['daemon-reload']);
     for(const file of desired.keys())if(file.endsWith('.timer'))this.systemctl(['enable','--now',file]);
     // Workers have independent bounded cgroups; reconciliation never waits for model work.
-    for(const file of desired.keys())if(file.endsWith('.service'))this.systemctl(['start','--no-block',file]);
-    const errors = rejected.length;
-    return {jobs:jobs.length,timers:[...desired.keys()].filter(f=>f.endsWith('.timer')).length,rejected,errors};
+    // Start only due work. Timers (Persistent=true) fire each occurrence, including ones missed
+    // while the box was down. Reconcile adds a catch-up start only for a scheduled job whose box
+    // ledger has no finished run for an occurrence that is already due; manual run instances
+    // always start. Starting every job every tick queued one process per job behind the lock.
+    // Catch-up starts are limited to the free places in the lock queue, longest-owed first, so
+    // a backlog costs at most lockWaiterCap processes a minute and the oldest work goes first.
+    // Owed jobs take turns: the one given a catch-up start longest ago goes first, then the one
+    // owed longest. Jobs already running or waiting are skipped, so no place is spent on them.
+    const now=this.clock(), byService=new Map(jobs.map(j=>[`hq-company-job-${j.jobId}.service`,j]));
+    const ledgerWarn=(event,error)=>this.warn(JSON.stringify({service:'company-jobs',event,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));
+    let busy=new Set();
+    try{busy=this.ledger.busyJobs(now);}catch(error){ledgerWarn('busy_jobs_read_failed',error);}
+    const catchUp=[];let deferred=0,refusedHeld=0,startFailed=0,started=0;
+    for(const file of desired.keys()){
+      if(!file.endsWith('.service'))continue;
+      const j=byService.get(file);
+      if(!j){
+        if(manualHold.has(file)){deferred++;continue;}
+        // One unit that fails to start does not stop the others this minute.
+        try{this.systemctl(['start','--no-block',file]);}catch(error){startFailed++;this.warn(JSON.stringify({service:'company-jobs',event:'unit_start_failed',code:error?.code??'systemctl_error'}));}
+        continue;
+      }
+      if(busy.has(j.jobId))continue;
+      const anchor=this.catchUpAnchor(j,now);
+      if(anchor===null)continue;
+      if(this.signInBackoff(j,now)){deferred++;continue;}
+      let refused=null;try{refused=this.ledger.refusedRecently(j.jobId,j.acceptedRevision,now);}catch(error){if(!/no such table/i.test(String(error?.message)))ledgerWarn('refusal_read_failed',error);}
+      if(refused!==null){refusedHeld++;continue;}
+      let lastAt=0;try{lastAt=this.ledger.lastCatchUp(j.jobId);}catch(error){ledgerWarn('catch_up_turn_read_failed',error);}
+      catchUp.push({file,job:j,jobId:j.jobId,anchor,lastAt});
+    }
+    catchUp.sort((a,b)=>a.lastAt-b.lastAt||a.anchor-b.anchor||a.file.localeCompare(b.file));
+    // Owed work for the kept place: scheduled jobs with an occurrence due at least
+    // CATCH_UP_RESERVE_MS ago (not ones that fired seconds ago), plus every manual run not yet
+    // completed, so a run-now is never shut out by a steady stream of fresh runs.
+    const overdue=catchUp.filter(({job,anchor})=>{
+      try{return occurrencesSince(job,anchor,now-CATCH_UP_RESERVE_MS)>0;}
+      catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'overdue_check_failed',jobId:job.jobId,code:error instanceof Refusal?error.code:(error?.code??'schedule_error')}));return true;}
+    }).length;
+    try{this.ledger.recordOwed(overdue+manualOwed,now);}catch(error){ledgerWarn('owed_state_write_failed',error);}
+    // A ledger that cannot be read still starts at most the cap, never every owed job.
+    let free=Math.min(catchUp.length,lockWaiterCap(this.c));
+    try{free=Math.max(0,lockWaiterCap(this.c)-this.ledger.waiterCount(undefined,now));}
+    catch(error){ledgerWarn('lock_queue_read_failed',error);}
+    // A unit that fails to start uses its turn (it goes to the back of the line) but not a
+    // place: the next owed job takes the place, so failing units never starve a due one.
+    for(const {file,jobId} of catchUp){
+      if(started>=free)break;
+      let ok=true;
+      try{this.systemctl(['start','--no-block',file]);}
+      catch(error){ok=false;startFailed++;this.warn(JSON.stringify({service:'company-jobs',event:'unit_start_failed',jobId,code:error?.code??'systemctl_error'}));}
+      if(ok)started++;
+      try{this.ledger.markCatchUp(jobId,now);}catch(error){ledgerWarn('catch_up_turn_write_failed',error);}
+    }
+    // A unit systemd refused to start fails the tick, as before, after the others were started.
+    const errors = rejected.length + startFailed;
+    return {jobs:jobs.length,timers:[...desired.keys()].filter(f=>f.endsWith('.timer')).length,rejected,errors,catchUpDue:catchUp.length,catchUpStarted:started,catchUpDeferred:deferred,catchUpRefused:refusedHeld,unitStartFailed:startFailed};
   }
-  async waitForRunLock(runId, timeoutSeconds) {
+  /**
+   * True when a catch-up start for a job blocked on sign-in should wait. Retries stay every
+   * minute for SIGN_IN_RETRY_FAST_MS after reconcile first sees the block, then happen at most
+   * every SIGN_IN_RETRY_SLOW_MS. It never waits when:
+   * - the box sign-in file changed after the last retry and after the blocked attempt ended;
+   * - the last catch-up start produced no new blocked attempt (the blocked receipt ended
+   *   before that start, so the start was refused or lost the lock wait);
+   * - a newer occurrence than the blocked one is already due.
+   * New scheduled occurrences still fire from their own timers. Any failure to decide does
+   * not wait, with a warning, so a bad row never holds a job back.
+   */
+  signInBackoff(j,now=this.clock()){
+    try{
+      const blocked=this.ledger.signInBlockedRun(j.jobId);
+      if(blocked===null)return false;
+      if(now-this.ledger.signInBlockedSince(j.jobId,blocked.runId,now)<SIGN_IN_RETRY_FAST_MS)return false;
+      const last=this.ledger.lastCatchUp(j.jobId);
+      if(now-last>=SIGN_IN_RETRY_SLOW_MS||now<last)return false;
+      if(!(blocked.endedAt>=last))return false;
+      if(occurrencesSince(j,Date.parse(blocked.scheduled),now)>0)return false;
+      // Compare with the blocked attempt's end too: a failed attempt (or the sign-in watcher
+      // during it) may rewrite the file, and that change must not count as a new sign-in.
+      return !(this.signInStamp()>Math.max(last,blocked.endedAt));
+    }catch(error){
+      this.warn(JSON.stringify({service:'company-jobs',event:'sign_in_backoff_check_failed',jobId:j.jobId,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));
+      return false;
+    }
+  }
+  /**
+   * Last change time of the box sign-in file (ms): the later of its content and metadata
+   * change times, so a permission fix or a replacement that keeps the old mtime still counts.
+   * 0 when there is no file. Any other stat error throws, so signInBackoff warns and retries
+   * now (fails open). Test seam.
+   */
+  signInStamp(){
+    const file=this.c.providerAuthFile;if(typeof file!=='string'||!file)return 0;
+    let stat;try{stat=fs.statSync(file);}catch(error){if(error?.code==='ENOENT')return 0;throw error;}
+    return Math.max(stat.mtimeMs,stat.ctimeMs);
+  }
+  /**
+   * When a scheduled job is owed a run, the time it has been owed since (the later of its
+   * last settled occurrence and its acceptance); null when nothing is due. A run blocked on sign-in is
+   * still owed (lastSettled). Any failure to decide counts as owed, with a warning, so one
+   * bad row never stops the minute's other catch-up starts.
+   */
+  catchUpAnchor(j,now=this.clock()){
+    try{
+      // Owed is counted from the later of the last finished run and the job's acceptance. An
+      // edit re-accepts the job, and the server refuses any occurrence before it (not_due), so
+      // an occurrence between the last run and the edit is not owed and must not take a place.
+      const settled=this.ledger.lastSettled(j.jobId);
+      const after=Math.max(...[settled===undefined?NaN:Date.parse(settled),Date.parse(j.acceptedAt)].filter(Number.isFinite));
+      if(!Number.isFinite(after))return 0;
+      return occurrencesSince(j,after,now)>0?after:null;
+    }catch(error){
+      this.warn(JSON.stringify({service:'company-jobs',event:'catch_up_check_failed',jobId:j.jobId,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));
+      return 0;
+    }
+  }
+  catchUpDue(j,now=this.clock()){return this.catchUpAnchor(j,now)!==null;}
+  /** Test seam: real code waits on a timer; tests pass a sleep that returns at once. */
+  sleep(ms){return this.sleepFn?this.sleepFn(ms):new Promise(resolve=>setTimeout(resolve,ms));}
+  async waitForRunLock(runId, timeoutSeconds, due = null, job = null) {
     // One hq-jobs uid can read another job's /proc environ. Hold one run at a time.
     // DynamicUser is not used: provider CLI auth and the mode-700 workspace belong to hq-jobs.
     const ttlMs = runLockTtlMs(this.c);
     const poll = Number.isInteger(this.c.lockPollMs) && this.c.lockPollMs > 0 ? this.c.lockPollMs : 1000;
-    const waitMs = Number.isInteger(this.c.lockWaitMs) && this.c.lockWaitMs > 0 ? this.c.lockWaitMs : timeoutSeconds * 1000;
+    // A waiter gives up after LOCK_WAIT_MAX_MS (or the job timeout if shorter) and the next
+    // due tick tries again, so a long-running holder never pins the queue for hours.
+    const waitMs = Number.isInteger(this.c.lockWaitMs) && this.c.lockWaitMs > 0 ? this.c.lockWaitMs : Math.min(timeoutSeconds * 1000, LOCK_WAIT_MAX_MS);
     const waitUntil = this.clock() + waitMs;
     const spins = Math.max(1, Math.ceil(waitMs / poll));
+    // At most lockWaiterCap processes wait at once (default: one per vCPU). The rest are
+    // reported as skipped and the next due tick tries again, instead of piling up.
+    this.lastLockWait = null;
+    let queued = true;
+    try {
+      if (!this.ledger.joinLockQueue({runId, cap: lockWaiterCap(this.c), due, job, now: this.clock(), waitMs})) { this.lastLockWait = 'lock_waiters_full'; return null; }
+    } catch (error) {
+      // Fail open to the old unbounded behaviour rather than drop a due run.
+      queued = false;
+      this.warn(JSON.stringify({service:'company-jobs',event:'lock_queue_join_failed',runId,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));
+    }
+    const inLine = () => { if (!queued) return true; try { return this.ledger.firstInLine(runId,undefined,this.clock()); } catch { return true; } };
+    try {
+    // Back off from `poll` to lockPollMaxMs: each check runs systemctl and a SQLite write.
+    const maxPoll = Math.max(poll, Number.isInteger(this.c.lockPollMaxMs) && this.c.lockPollMaxMs > 0 ? this.c.lockPollMaxMs : LOCK_POLL_MAX_MS);
+    let delay = poll;
     for (let attempt = 0; ; attempt++) {
-      const unitsActive = this.unitsActive ? this.unitsActive() : jobRunUnitsActive();
-      // The scheduled unit is shared and reconcile restarts it, so it looks alive to the next tick.
-      // The per-run unit is unique; a crash leaves that unit inactive.
-      const lock = this.ledger.acquireRunLock({runId, ttlMs, now: this.clock(), unitsActive, runnerUnit: safe(runId) ? `hq-company-job-run-${runId}.service` : null, holderAlive: this.holderAlive, unitAlive: this.runnerAlive});
-      if (lock) return lock;
-      if (this.clock() >= waitUntil || attempt >= spins) return null;
-      await new Promise(resolve => setTimeout(resolve, poll));
+      // Only the first in line (earliest due) tries the lock; the others just wait their turn.
+      if (inLine()) {
+        const unitsActive = this.unitsActive ? this.unitsActive() : jobRunUnitsActive();
+        // The scheduled unit is shared and reconcile restarts it, so it looks alive to the next tick.
+        // The per-run unit is unique; a crash leaves that unit inactive.
+        const lock = this.ledger.acquireRunLock({runId, ttlMs, now: this.clock(), unitsActive, runnerUnit: safe(runId) ? `hq-company-job-run-${runId}.service` : null, holderAlive: this.holderAlive, unitAlive: this.runnerAlive});
+        if (lock) return lock;
+      }
+      if (this.clock() >= waitUntil || attempt >= spins) { this.lastLockWait = 'lock_wait_expired'; return null; }
+      await this.sleep(Math.min(delay, Math.max(1, waitUntil - this.clock())));
+      delay = Math.min(maxPoll, delay * 2);
+    }
+    } finally {
+      if (queued) { try { this.ledger.leaveLockQueue(runId); } catch (error) { this.warn(JSON.stringify({service:'company-jobs',event:'lock_queue_leave_failed',runId,code:error?.code??'ledger_error'})); } }
     }
   }
   // `engine` (resolveHookEngine) is linked into the new home before the home is
@@ -1088,7 +1632,18 @@ export class CompanyRunner {
   async scheduled(j){
     let d;
     try{d=await this.api('jobs',{action:'scheduled',jobId:j.jobId,revision:j.acceptedRevision});}
-    catch(e){if(e.status===409)return {outcome:'not_due_or_changed'};throw e;}
+    catch(e){
+      if(e.status!==409)throw e;
+      // Say why the server refused. A held code (the issued run no longer matches the box) also
+      // spaces this job's catch-up starts by REFUSAL_RETRY_MS instead of retrying every minute.
+      const code=typeof e.apiCode==='string'&&/^[a-z0-9_]{1,64}$/.test(e.apiCode)?e.apiCode:'unknown';
+      this.warn(JSON.stringify({service:'company-jobs',event:'scheduled_refused',jobId:j.jobId,code}));
+      if(HELD_REFUSAL_CODES.includes(code)){
+        try{this.ledger.recordRefusal(j.jobId,j.acceptedRevision,code,this.clock());}
+        catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'refusal_write_failed',jobId:j.jobId,code:error?.code??'ledger_error'}));}
+      }
+      return {outcome:'not_due_or_changed',code};
+    }
     return this.runDelivery(j,d);
   }
   /** Budget slots for provider auth (one broker call, or a sign-in read plus a bounded CLI refresh) plus the job's machine session mint. */
@@ -1147,10 +1702,35 @@ export class CompanyRunner {
     const {timeout,secrets}=options(d);
     const ttl=Math.max(timeout*1000+120000,Number(this.c.claimTtlMs??0));
     requireThat(Number.isFinite(ttl),'invalid_claim_ttl');
-    const lock=await this.waitForRunLock(d.runId, timeout);
+    // The server hands a past once-job's occurrence back for days after it ran. Answer a delivery
+    // this box already ran, or is running now, without queueing for the box-wide lock.
+    // claim() below repeats the check under the lock, so this only removes waiters.
+    // A failed ledger read here is logged and falls through to the old path: claim() under the
+    // lock makes the binding check, so failing open cannot double-run.
+    const early=(event,fn)=>{try{return fn();}catch(error){this.warn(JSON.stringify({service:'company-jobs',event,jobId:j.jobId,runId:d.runId,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));return false;}};
+    if(early('settled_check_failed',()=>this.ledger.settled(d,this.clock())))return {outcome:'duplicate'};
+    // Skip-if-running: a new occurrence never queues behind a live run of the same job.
+    const busy=early('previous_run_check_failed',()=>this.ledger.previousRunActive(d,this.clock()))?'previous_run_active':null;
+    const lock=busy?null:await this.waitForRunLock(d.runId, timeout, Date.parse(d.firedAt), j.jobId);
     if(!lock){
-      const skipped={companyUid:this.c.companyUid,jobId:j.jobId,revision:d.acceptedRevision,runId:d.runId,scheduledAt:d.firedAt,outcome:'skipped_lock_busy',endedAt:iso(this.clock())};
-      atomic(path.join(this.c.stateDir,`${digest(d.runId)}.json`),JSON.stringify(skipped,null,2)+'\n');
+      // An unknown cause gets its own code. The server reads the three waiting codes as
+      // "queued", so a failure must never borrow one of them.
+      const errorCode=busy??this.lastLockWait??'lock_unavailable';
+      const skipped={companyUid:this.c.companyUid,jobId:j.jobId,revision:d.acceptedRevision,runId:d.runId,scheduledAt:d.firedAt,outcome:'skipped_lock_busy',errorCode,endedAt:iso(this.clock())};
+      // Keep final outcomes local and on the server when the early ledger read failed.
+      const receiptFile=path.join(this.c.stateDir,`${digest(d.runId)}.json`);
+      const kept=this.ledger.receiptWrite(()=>{
+      let existing=null,receiptFd;
+      try{
+        receiptFd=fs.openSync(receiptFile,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+        existing=JSON.parse(fs.readFileSync(receiptFd,'utf8'));
+      }catch(error){if(error instanceof SyntaxError)this.warn(JSON.stringify({service:'company-jobs',event:'receipt_parse_failed'}));else if(error.code!=='ENOENT')throw error;}
+      finally{if(receiptFd!==undefined)fs.closeSync(receiptFd);}
+      if(existing&&typeof existing.outcome==='string'&&existing.outcome!=='skipped_lock_busy'&&!Ledger.signInRetryable(existing))return existing;
+      atomic(receiptFile,JSON.stringify(skipped,null,2)+'\n');
+      return null;
+      });
+      if(kept)return kept;
       await this.report(skipped);
       return skipped;
     }
@@ -1175,6 +1755,12 @@ export class CompanyRunner {
     try{
       if(account)requireThat(account.uid!==process.getuid(),'job_not_isolated');
       if(key.uncertain){receipt.outcome='uncertain';receipt.errorCode='supervisor_lost_after_admission';return receipt;}
+      // Check box sign-in first, so a box that is not signed in makes no secret-broker calls and
+      // mints no machine session on each retry. Usually this only reads the local credential
+      // file. When the token expires before the job could finish, it runs the bounded CLI
+      // refresh (up to about 60 s), under the run lock as on main. The real token is read again
+      // below with the remaining budget.
+      await this.providerSignIn(timeout*1000);
       // The guard hooks of this HQ root call the hq-hook engine from the run's HOME. No engine: no run.
       const engine=hookEngineRequired(this.c.hqRoot)?resolveHookEngine(this.c):null;
       homes=this.prepareRunHome(d.runId,account,engine);
@@ -1226,15 +1812,18 @@ export class CompanyRunner {
         if(verdict.errorCode)receipt.errorCode=verdict.errorCode;
         if(verdict.reason)receipt.reason=verdict.reason;
       }
-    }catch(e){if(e instanceof Refusal&&typeof e.reason==='string'&&e.reason)receipt.reason=boundReason(e.reason,values);receipt.outcome=['secret_denied','secret_unavailable','provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','machine_session_unavailable','hook_engine_missing'].includes(e.code)?'blocked':e.code==='timeout'?'timeout':'failed';receipt.errorCode=e instanceof Refusal?e.code:'execution_error';}
+    }catch(e){
+      if(!(e instanceof Refusal))this.warn(JSON.stringify({service:'company-jobs',event:'execution_error',...runnerErrorDiagnostic(e)}));
+      if(e instanceof Refusal&&typeof e.reason==='string'&&e.reason)receipt.reason=boundReason(e.reason,values);receipt.outcome=['secret_denied','secret_unavailable','provider_not_signed_in','provider_token_expiring','provider_credential_unsafe','machine_session_unavailable','hook_engine_missing'].includes(e.code)?'blocked':e.code==='timeout'?'timeout':'failed';receipt.errorCode=e instanceof Refusal?e.code:'execution_error';}
     finally{
       if(session)session.stop();
       if(sessionDir)removeSessionDir(this.sessionRoot(),sessionDir);
       if(homes)removeRunHome(homes.parent,homes.runHome,account);
       const released=release();
       if(!released)receipt.lockRelease='lost';
-      receipt.endedAt=iso(this.clock());log('\n'+JSON.stringify(receipt)+'\n');fs.closeSync(outputFd);this.ledger.finish(key,receipt);atomic(path.join(this.c.stateDir,`${digest(d.runId)}.json`),JSON.stringify(receipt,null,2)+'\n');
-      await this.report(receipt);
+      receipt.reportDelivered=false;receipt.reportAttempts=1;receipt.reportOutcomePending=true;receipt.reportNextAt=this.clock()+60000;
+      receipt.endedAt=iso(this.clock());log('\n'+JSON.stringify(receipt)+'\n');fs.closeSync(outputFd);this.ledger.receiptWrite(()=>{this.ledger.finish(key,receipt);atomic(path.join(this.c.stateDir,`${digest(d.runId)}.json`),JSON.stringify(receipt,null,2)+'\n');});
+      await this.deliverSavedReport(receipt,JSON.stringify(receipt));
       if(!released)throw new Refusal('run_lock_lost');
     }
     return receipt;
@@ -1301,6 +1890,16 @@ function removeRunHome(parent, runHome, account) {
   try { fs.rmdirSync(target); }
   catch (error) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; }
 }
+export function runnerErrorDiagnostic(error){
+  // Error messages can embed argv, paths and arbitrary short secrets. Token
+  // scrubbing alone is insufficient: retain only recognized diagnostic categories.
+  const names=new Set(['Error','TypeError','RangeError','SyntaxError','ReferenceError','AggregateError']);
+  const errorClass=names.has(error?.name)?error.name:'Error';
+  const raw=typeof error?.message==='string'?error.message:'';
+  const categories=[[/database is locked/i,'Database is locked'],[/no such table/i,'Database table is missing'],[/no such column/i,'Database column is missing'],[/disk.*full|no space left/i,'Storage is full'],[/permission denied|EACCES|EPERM/i,'Permission denied'],[/ENOENT|no such file/i,'Required file is missing'],[/timed out|timeout/i,'Operation timed out']];
+  const message=categories.find(([pattern])=>pattern.test(raw))?.[1]??'Unexpected error; message masked';
+  return {errorClass,message:boundReason(scrubTokens(message))};
+}
 export async function main(args){
   const [action,configPath,jobId,revision,runId]=args;
   requireThat(['reconcile','run'].includes(action),'invalid_action');
@@ -1321,4 +1920,4 @@ export async function main(args){
     if(status!==0)process.exitCode=status;
   }finally{runner.close();}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main(process.argv.slice(2)).catch(e=>{console.error(JSON.stringify({outcome:'blocked',code:e instanceof Refusal?e.code:'company_runner_error'}));process.exitCode=1;});
+if(isMainThread&&process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main(process.argv.slice(2)).catch(e=>{console.error(JSON.stringify({outcome:'blocked',code:e instanceof Refusal?e.code:'company_runner_error',...(e instanceof Refusal?{}:runnerErrorDiagnostic(e))}));process.exitCode=1;});

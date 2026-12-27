@@ -1,7 +1,7 @@
 ---
 name: deploy
 description: Deploy or share generated HQ artifacts through hq-deploy.
-allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(printf:*), Bash(python3:*), Bash(hq core deploy-identity-resolve:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ORG_JSON=$(hq deploy resolve-org:*), Bash(API="$(.claude/skills/deploy/scripts/resolve-deploy-api.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(SHRINK_JSON=$(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(hq core deploy-comments-watch:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Bash(hq deploy:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core deploy-summary:*), Bash(HQ_DEPLOY_SUMMARY_REGATE=1 hq core deploy-summary:*), Edit, Write
+allowed-tools: Read, Grep, Bash(tar:*), Bash(curl:*), Bash(npm:*), Bash(npx:*), Bash(bun:*), Bash(pnpm:*), Bash(yarn:*), Bash(docker:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(aws:*), Bash(jq:*), Bash(op:*), Bash(source:*), Bash(pbcopy:*), Bash(chmod:*), Bash(node:*), Bash(lsof:*), Bash(mkdir:*), Bash(echo:*), Bash(wait:*), Bash(disown:*), Bash(test:*), Bash(touch:*), Bash(rm:*), Bash(paste:*), Bash(printf:*), Bash(python3:*), Bash(hq core deploy-identity-resolve:*), Bash(.claude/skills/deploy/scripts/page-access.sh:*), Bash(ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh:*), Bash(ACCESS_RUN=$(.claude/skills/deploy/scripts/page-access.sh:*), Bash(.claude/skills/deploy/scripts/sensitivity-check.sh:*), Bash(.claude/skills/deploy/scripts/guardrails-check.sh:*), Bash(.claude/skills/deploy/scripts/og-inject.sh:*), Bash(.claude/skills/deploy/scripts/route-host.sh:*), Bash(ORG_JSON=$(hq deploy resolve-org:*), Bash(API="$(.claude/skills/deploy/scripts/resolve-deploy-api.sh:*), Bash(ROUTE_RECORD_JSON=$(.claude/skills/deploy/scripts/route-host.sh:*), Bash(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(RECORD_JSON=$(.claude/skills/deploy/scripts/deploy-record-step.sh:*), Bash(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(SHRINK_JSON=$(.claude/skills/deploy/scripts/shrink-check.sh:*), Bash(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(REUSE_JSON=$(.claude/skills/deploy/scripts/deploy-reuse-check.sh:*), Bash(hq core deploy-comments-watch:*), Bash(.claude/skills/deploy/scripts/deploy-record-backfill.sh:*), Bash(hq monitor:*), Bash(hq deploy:*), Bash(bash core/scripts/hq-cli-floor-check.sh:*), Bash(hq core deploy-summary:*), Bash(HQ_DEPLOY_SUMMARY_REGATE=1 hq core deploy-summary:*), Edit, Write
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity. Requires hq CLI."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -19,17 +19,30 @@ Skill for deploying web artifacts to hq-deploy infrastructure. Invoked directly 
 - a static site that is already built: a folder with `index.html` at its top level, plus non-`.html` assets. The host serves `index.html` for any other `.html` path, so build a multi-page site as one `index.html` with hash routes. No build step runs. The guardrails allow at most 100 files and 10 MB compressed;
 - company-only access: pass the active company's slug, taken from the session's company context. Never copy the example slug. For another company, follow the cross-company warn-and-confirm rule (`core/policies/hq-cross-company-warn-and-confirm.md`) first. The company needs a `cloud_uid` in `companies/manifest.yaml`; otherwise the script stops and deploys nothing. It never falls back to a password for a company;
 - password access: leave out the company slug. The deploy goes to the user's personal scope, not the company's, behind a generated password. The fast path does not read the `.deploy.access.sensitiveDefault` preference. For company work, prefer the company gate unless the user asks for a password;
-- redeploys: the same app name updates the same app and URL. The app is matched by exact name within the scope, so in company scope it can be a teammate's app. An existing app that its owner made public stays public. A new app is never public.
+- redeploys: the same app name updates the same app and URL. The app is matched by exact name within the scope, so in company scope it can be a teammate's app. An existing app that its owner made public stays public. A new app is never public. An existing app keeps who can open it: the first half of the command below reads that and refuses when `hq core deploy-summary` would change it.
 
-It needs hq-cli 5.345.311 or later, a signed-in `hq login`, `jq`, and an HQ checkout (or `HQ_ROOT`). Run it as one command with your three values. The folder is an absolute path or a path relative to the HQ root. In this example the folder is `workspace/reports/q3-summary`, the app name is `q3-summary` and the company slug is `acme`. Replace each with your own values:
+It needs hq-cli 5.345.311 or later, a signed-in `hq login`, `jq`, and an HQ checkout (or `HQ_ROOT`). Run both halves as one command from the HQ root, also for a first deploy. The folder is an absolute path or a path relative to the HQ root. In this example the folder is `workspace/reports/q3-summary`, the app name is `q3-summary` and the company slug is `acme`. Replace each with your own values:
 
 ```bash
-hq core deploy-summary workspace/reports/q3-summary q3-summary acme
+.claude/skills/deploy/scripts/page-access.sh read q3-summary --company acme --by summary --asked none --folder workspace/reports/q3-summary \
+  && hq core deploy-summary workspace/reports/q3-summary q3-summary acme
 ```
 
-It applies and proves the gate before uploading, and takes the app down if the gate cannot be proven afterwards. It prints `LIVE=`, `MODE=`, `GATE=` (and `PASSWORD=` in password mode).
+- Without a company, use `--personal` in the first half and leave the slug out of the second.
+- `--asked` is the access the user named in this run (`company` or `password`), else `none`. A preference is not the user asking.
+- `--folder` runs the sensitivity check. Add `--sensitive true` when the user called the content private, or you know it is.
+- When the first half ends with a `Run:` line, run that command as it is, without asking: the page is already limited (a password, an email list, chosen people), `hq core deploy-summary` would change that, and `page-access.sh update` puts the new version up and changes nothing about who can open it. It prints the same `LIVE=`, `MODE=` and `GATE=` lines.
+- When the first half refuses without a `Run:` line, nothing is published. Tell the user why, and ask what it says to ask: one question that names the page, who can open it now, who could after the change, and who loses access. In a headless run nobody can answer: stop there.
+- After a yes to changing an existing app, name what they asked for and the mode it had, and set the gate anew:
 
-Before a first deploy, pick a specific app name, not a generic one like `summary`. Before a redeploy, check that `hq deploy list <name> --company <slug> --json` (or `--personal`) shows only the app you expect. After the run, read the `MODE=` line. `MODE=public` means the app was already public by its owner's earlier choice: the script kept it public and printed a `NOTE:` saying so. If the user asked for a gate, tell them at once that the app is public, and offer to rerun with `HQ_DEPLOY_SUMMARY_REGATE=1` set, which puts the gate back.
+```bash
+.claude/skills/deploy/scripts/page-access.sh read q3-summary --company acme --by regate --asked company --yes-from private --folder workspace/reports/q3-summary \
+  && HQ_DEPLOY_SUMMARY_REGATE=1 hq core deploy-summary workspace/reports/q3-summary q3-summary acme
+```
+
+It applies and proves the gate before uploading, and takes the app down if the gate cannot be proven afterwards. It prints `LIVE=`, `MODE=`, `GATE=` (and `PASSWORD=` when it set a new password; without that line the page kept its old one, so say "same password as before" and never make one up or ask for it).
+
+Before a first deploy, pick a specific app name, not a generic one like `summary`. Before a redeploy, check that `hq deploy list <name> --company <slug> --json` (or `--personal`) shows only the app you expect. After the run, read the `MODE=` line. `MODE=public` means the app was already public by its owner's earlier choice: the script kept it public and printed a `NOTE:` saying so. If the user asked for a gate, tell them at once that the app is public, and offer the second command above with the gate they want, which puts it back.
 
 The fast path does not cover builds, `api/` backends, SSR or database apps, a public new app, email allowlists or selected people, route mode, comments, site events, the localhost preview, or the deploy record. For those, the full flow below may currently be refused by the HQ guards. Do not try the full flow for these cases. If any /deploy command, the fast path included, is refused by an HQ guard, stop. Do not rerun it in another form: no eval, bash -c, sh -c, heredoc, a script file written with Write or Edit, a split into smaller commands, or a different path or variable spelling. Tell the user what was refused, and anything that was already created. Tell the user that deploying this kind of artifact from HQ is not available yet, and that pre-built static sites behind a company or password gate can deploy through the fast path now.
 
@@ -664,11 +677,16 @@ fi
 - `BUILD_STATUS == "fail"` → abort the deploy entirely (silent skip). Localhost preview also skipped.
 - `IDENTITY_STATUS == "login_required"` → mark Phase C upload as no-op; Phase B preview still runs.
 - `IDENTITY_STATUS == "missing_dependency"` → **not** a sign-in problem. The A.3 parser has already printed per-OS jq guidance and set `BUILD_STATUS=fail`; abort the deploy without a login upsell or browser sign-in. When node exists, A.3 uses it and this hard-stop is not taken. Note: later Phase C steps still require `jq` even when identity itself used the node fallback.
-- `SENSITIVE == "true"` → choose an access mode for Phase C:
-  - If the latest user message asks for org/company/internal restriction (`"restricted to org"`, `"company-only"`, `"internal-only"`, `"HQ members only"`), set `ACCESS_MODE=${DEPLOY_ACCESS_INTERNAL_DEFAULT:-company}`.
-  - Else if the latest user message names specific recipients (`"share with alice@…"`, `"@example.com only"`, `"private to the design team"`), set `ACCESS_MODE=private` and parse the recipient list into `ALLOW_PATTERNS` (newline-separated, each either `[EMAIL]` or `@domain.tld`).
-  - Else if `DEPLOY_ORG_RESTRICTED_BY_DEFAULT=true` or `DEPLOY_ACCESS_SENSITIVE_DEFAULT=company`, set `ACCESS_MODE=company`.
-  - Otherwise set `ACCESS_MODE=password` — the historical default for sensitive auto-deploy.
+- Whatever `SENSITIVE` says, write down two things for the read step in C.2, which alone chooses the mode. Do not choose one here.
+  - `ACCESS_ASKED`: the access the user's own words name in this run. Take the first that fits, else `none`. A preference, a default or an earlier run is not the user asking.
+
+    | The user says | `ACCESS_ASKED` |
+    |---|---|
+    | org, company or internal only (`"restricted to org"`, `"company-only"`, `"internal-only"`, `"HQ members only"`) | `${DEPLOY_ACCESS_INTERNAL_DEFAULT:-company}` |
+    | named recipients (`"share with alice@…"`, `"@example.com only"`, `"private to the design team"`) | `private`, with the recipients in `ALLOW_PATTERNS` (newline-separated, each either `[EMAIL]` or `@domain.tld`); `selected` when they are people or groups with known HQ directory ids |
+    | a password (`"with a password"`, `"password-protect it"`) | `password` |
+    | open to everyone (`"make it public"`, `"no password"`) | `public` |
+  - `ACCESS_DEFAULT`: `company` if `DEPLOY_ORG_RESTRICTED_BY_DEFAULT=true` or `DEPLOY_ACCESS_SENSITIVE_DEFAULT=company`, else `password`. It counts only for a new app with sensitive content.
 
 The Identity script derives a filename-safe deploy user key from `${USER:-${USERNAME:-unknown}}` (replacing characters outside `[[:alnum:]_.-]` with `_`) and owns the one-shot login attempt internally (`${TMPDIR:-/tmp}/hq-deploy-login-attempted-<deploy-user-key>`); the main agent does NOT re-trigger login mid-deploy. Token JSON is read with jq first, then node via `core/scripts/hook-lib.sh` (`hq_json_get`) — never a second ad-hoc JSON engine.
 
@@ -734,22 +752,7 @@ fi
 
 After A.5, Phase C upload proceeds when **either** `$ORG_SLUG` is set (company deploy) **or** `PERSONAL_SCOPE=true` (a signed-in person with no company → personal deploy). Every hq-deploy call goes through `hq deploy` and carries the scope: `--company "$ORG_SLUG"` or `--personal` (`"${HQ_SCOPE_ARGS[@]}"`, or `EVENT_SCOPE` for site events), which sends `X-Org-Slug` for company deploys and `X-HQ-Deploy-Scope: personal` for personal deploys. `hq core deploy-comments-watch` takes `--org <slug>` or `--personal` and passes the same scope to `hq deploy comments list`. A machine identity can never use the personal fallback: zero memberships set `machine_no_orgs` and skip upload. Never silently fall back to a hardcoded org. The remaining unresolved states (`multi-org`, `missing_dependency`, `machine_no_orgs`, vault-unreachable) skip the upload and hit the state-aware CTA at C.5, which reads `$ORG_RESOLUTION_STATE`.
 
-A personal deploy has no company to gate against, so `company` / `selected` access modes are impossible. Normalize the access mode chosen in A.4 before Phase C:
-
-```bash
-# Personal scope can't use a Cognito company/selected gate. Sensitive content
-# falls back to a password; non-sensitive stays public (default, no policy).
-# NOTE: this default (public, or password when sensitive) is the security-
-# relevant choice flagged for confirmation at the hq-core-staging promotion gate.
-if [ "$PERSONAL_SCOPE" = "true" ]; then
-  case "$ACCESS_MODE" in
-    company|selected)
-      ACCESS_MODE="password"
-      echo "[deploy] personal scope: no company to gate on — using a password instead of company access." >&2
-      ;;
-  esac
-fi
-```
+A personal deploy has no company to gate against, so `company` / `selected` access is impossible there. The read step in C.2 uses a password instead and says so; non-sensitive content stays public (default, no policy).
 
 ### A.6 — Describe the deploy and check for an existing one
 
@@ -884,7 +887,7 @@ Every API call carries `Authorization: Bearer $JWT`. For a person, `$JWT` is the
 
 ### C.1 — Generate password (sensitive + password mode only)
 
-Only generated when `ACCESS_MODE=password`. Private mode uses the user's hq-auth identity, no password needed.
+Only generated when the check in C.3 prints `set password`. Private mode uses the user's hq-auth identity, no password needed.
 
 Password generation, gate application, `~/.hq/deploy-passwords.json` persistence (mode `0600`), clipboard copy, and single-line display are handled atomically by `hq deploy password set` in C.2 below (no password ever enters shell variables, argv, or logs).
 
@@ -992,7 +995,7 @@ When more than one candidate qualifies, never pick one yourself. List them in th
 
 **3. Blockers.** Check these once a host is chosen. Each one makes reuse unsafe for that host. Tell the user in one plain line and deploy as a new app, except where the row says to ask.
 
-- **Access mismatch.** The route inherits the host's gate; route mode never changes it. If `SENSITIVE=true` and the host's `liveAccess` is `public`, the page would go out ungated: deploy it as its own gated app. If the user named specific recipients (`ACCESS_MODE=private` or `selected`) and the host's gate is different, ask. A non-sensitive page on a gated host is fine. Say in the link line that it shares the host's access.
+- **Access mismatch.** The route inherits the host's gate; route mode never changes it. If `SENSITIVE=true` or `ACCESS_ASKED` names a gate, and the host's `liveAccess` is `public`, the page would go out ungated: deploy it as its own gated app. If the user named specific recipients (`ACCESS_ASKED=private` or `selected`) and the host's gate is different, ask. A non-sensitive page on a gated host is fine. Say in the link line that it shares the host's access.
 - **Stale snapshot.** The host's newest deploy that did not fail is not the `deployId` the registry recorded, so someone redeployed it from somewhere else and merging would roll that back. Ask: new app, or the folder that holds the current site. (A console rollback does not create a deploy record and is not detected here.)
 - **Merge refused.** `route_exists`: ask whether to replace that page (`ROUTE_REPLACE=1`), use another route, or make a new app. `root_absolute_paths`: the artifact loads files from `/…`, which break under a sub-path. Rebuild it with a relative base (Vite `base: './'`, Astro `base`) or deploy as a new app. `invalid_route`: pick a lowercase slug route. `no_index` and `route_blocked`: deploy as a new app.
 - **Host full.** Guardrails fail on the merged tree (more than 100 files or 10 MB gzipped). Deploy as a new app.
@@ -1087,22 +1090,40 @@ rerun_guardrails "$KEEP_OUT" || { rm -rf "$KEEP_OUT"; echo "[deploy] site too la
 
 If keeping the pages makes the site too large, ask whether to replace the whole site or cancel.
 
+#### Read who can open the page first
+
+An existing app keeps who can open it: its mode, its people and its password. No default changes that, only the user in this run. Run this before "Find or create the app", for new apps too; skip it only when `ROUTE_MODE=true`. It leaves a note (the page, the access it had, what the user asked for, what to do) that every later block reads with `check --run "$ACCESS_RUN"`. The note belongs to this run alone, so two runs on one page cannot disturb each other. When a block runs in a shell of its own, set `ACCESS_RUN` to the printed value first, like `APP_NAME` and the scope. Shell variables from an earlier block never decide about access, and a block without this run's fresh note stops.
+
+```bash
+if [ "$ROUTE_MODE" != "true" ]; then
+  ACCESS_RUN=$(.claude/skills/deploy/scripts/page-access.sh read "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --by deploy \
+    --asked "$ACCESS_ASKED" --default "$ACCESS_DEFAULT" --sensitive "$SENSITIVE") || exit 1
+  echo "ACCESS_RUN=$ACCESS_RUN"
+fi
+```
+
+When it stops to ask, ask one question that names the page, who can open it now, who could open it after the change, and who loses access: the addresses of a private page, the chosen people of a `selected` one, or everyone who has the password. Only after the user says yes in this run, run it again with `--asked <what they said>` and `--yes-from <the mode it has now>`. Never add `--yes-from` because of a preference, an earlier run or the first request. In a headless run nobody can answer: publish nothing and say why.
+
 #### Find or create the app
 
 ```bash
 # Route mode already chose the host app; everything else looks up or creates one.
 if [ "$ROUTE_MODE" != "true" ]; then
+ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh check "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN") || exit 1
+read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
 APP_ID=$(echo "$APPS_JSON" | jq -r --arg name "$APP_NAME" '.apps[] | select(.name == $name) | .id' | head -1)
 APP_SUBDOMAIN=$(echo "$APPS_JSON" | jq -r --arg name "$APP_NAME" '[.apps[] | select(.name == $name)][0].subdomain // empty')
 APP_URL=$(echo "$APPS_JSON" | jq -r --arg name "$APP_NAME" '[.apps[] | select(.name == $name)][0].url // empty')
-APP_EXISTED=false
-[ -n "$APP_ID" ] && APP_EXISTED=true
+if { [ -n "$APP_ID" ] && [ "$APP_EXISTED" != "true" ]; } || { [ -z "$APP_ID" ] && [ "$APP_EXISTED" != "false" ]; }; then
+  echo "[deploy] $APP_NAME appeared or went away since its access was read; nothing was deployed. Start again." >&2; exit 1
+fi
 
 if [ -z "$APP_ID" ]; then
   # hq deploy create sends POST /api/apps {name, type} and fails without an id.
   APP_RESPONSE=$(hq_deploy create "$APP_NAME" --type "$DEPLOY_TYPE" "${HQ_SCOPE_ARGS[@]}" --json) || exit 1
   APP_ID=$(echo "$APP_RESPONSE" | jq -r '.id // empty')
   [ -n "$APP_ID" ] || { echo "[deploy] app creation returned no id; nothing was uploaded." >&2; exit 1; }
+  .claude/skills/deploy/scripts/page-access.sh note "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" --app-id "$APP_ID" || exit 1
   APP_SUBDOMAIN=$(echo "$APP_RESPONSE" | jq -r '.subdomain')
   APP_URL=$(echo "$APP_RESPONSE" | jq -r '.url // empty')
 fi
@@ -1137,7 +1158,7 @@ fi
 
 #### C.3 — Wire access mode BEFORE upload (sensitive only)
 
-Skipped when `ROUTE_MODE=true`. The new route inherits the host's existing gate; route mode never changes a host's access mode, password, or allowlist. C.4 is skipped for the same reason.
+The check prints what to do: `keep` and `open` write nothing, `set <mode>` sets that mode. Skipped when `ROUTE_MODE=true`. The new route inherits the host's existing gate; route mode never changes a host's access mode, password, or allowlist. C.4 is skipped for the same reason.
 
 Run this right after "Find or create the app", **before** social preview tags and before any static, app, or SSR upload. The app id comes from the lookup or the create response; nothing here needs the upload. Applying the gate first means new content is never served without it. Until 2026-10-18 this step ran after the upload, so any failure between the upload and the gate (an expired token, an unresolved app id) left the artifact public; project-summary hit that twice that day. Branch on `ACCESS_MODE`. Use `PUT /access-policy` for first-class Cognito policy modes (`company`, `selected`, policy-versioned password); use `POST /access-mode` for legacy password/private transitions and allowlist cleanup.
 
@@ -1189,7 +1210,15 @@ report_gate_exposure_and_fail() {
   exit 1
 }
 
-if [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "company" ]; then
+ACCESS_DO=open # route mode: the host keeps its gate
+if [ "$ROUTE_MODE" != "true" ]; then
+  ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh check "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN") || exit 1
+  read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
+  echo "[deploy] access: $ACCESS_DO $ACCESS_MODE"
+fi
+if [ "$ACCESS_DO" != "set" ]; then
+  : # Keep what the app has, or a new app without a gate.
+elif [ "$ACCESS_MODE" = "company" ]; then
   # hq deploy access resolves the company id from the saved policy, the app
   # record or the company slug, then PUTs the policy. It exits non-zero on an
   # expired sign-in (401), a policy rejection, or a company id it cannot find.
@@ -1199,7 +1228,7 @@ if [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "company" ]; then
   COMPANY_UID=$(echo "$POLICY_OUT" | jq -r '.policy.companyUid // empty' 2>/dev/null)
   [ "$(echo "$POLICY_OUT" | jq -r '.policy.mode // empty' 2>/dev/null)" = "company" ] && [ -n "$COMPANY_UID" ] \
     || report_gate_exposure_and_fail "hq deploy access did not return a company policy for $ORG_SLUG."
-elif [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "selected" ]; then
+elif [ "$ACCESS_MODE" = "selected" ]; then
   # SELECTED_USERS_JSON / SELECTED_GROUPS_JSON must be arrays of {id} objects
   # resolved from the HQ directory. Do not invent IDs from display names.
   # The audience is exact. --add-user/--add-group add to the saved member list,
@@ -1209,6 +1238,7 @@ elif [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "selected" ]; then
   # redeploy to a smaller audience must never leave earlier members with access.
   WANT_USERS=$(echo "${SELECTED_USERS_JSON:-[]}" | jq -c '[.[].id // empty | select(. != "")] | unique') || exit 1
   WANT_GROUPS=$(echo "${SELECTED_GROUPS_JSON:-[]}" | jq -c '[.[].id // empty | select(. != "")] | unique') || exit 1
+  [ "$WANT_USERS$WANT_GROUPS" != "[][]" ] || { echo "[deploy] the chosen people are not known in this step. The new artifact was NOT uploaded." >&2; exit 1; }
   CURRENT_OUT=$(hq_deploy access get "$APP_ID" --company "$ORG_SLUG" --json) || {
     echo "[deploy] could not read the current access policy for $APP_ID, so stale members cannot be removed. The new artifact was NOT uploaded." >&2
     exit 1
@@ -1240,20 +1270,24 @@ elif [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "selected" ]; then
     exit 1
   fi
   COMPANY_UID=$(echo "$POLICY_OUT" | jq -r '.policy.companyUid // empty' 2>/dev/null)
-elif [ "$SENSITIVE" = "true" ] && [ "$ACCESS_MODE" = "private" ]; then
+elif [ "$ACCESS_MODE" = "private" ]; then
   # Flip the app to private mode, then grant each pattern.
   # ALLOW_PATTERNS is one pattern per line (set in A.4 from the user message).
   EMAIL_ARGS=()
   while IFS= read -r PATTERN; do
     [ -n "$PATTERN" ] && EMAIL_ARGS+=(--email "$PATTERN")
   done <<< "$ALLOW_PATTERNS"
+  [ "${#EMAIL_ARGS[@]}" -gt 0 ] || { echo "[deploy] the addresses are not known in this step. The new artifact was NOT uploaded." >&2; exit 1; }
   hq_deploy private-gate "$APP_ID" "${HQ_SCOPE_ARGS[@]}" ${EMAIL_ARGS[@]+"${EMAIL_ARGS[@]}"} --json >/dev/null || exit 1
+fi
+if [ "$ACCESS_DO" = "set" ] && { [ "$ACCESS_MODE" = "company" ] || [ "$ACCESS_MODE" = "selected" ]; }; then
+  .claude/skills/deploy/scripts/page-access.sh note "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" --company-uid "$COMPANY_UID" || exit 1
 fi
 ```
 
 #### C.3a — Password mode (standalone single command)
 
-When `SENSITIVE=true` and `ACCESS_MODE=password`, run `hq deploy password set` as its **own standalone single-command Bash tool call** — no shell function wrapper, `&&`/`||`, `;`, pipes, redirections, or inline environment assignments — so the narrow `redact-credential-output` show-it-once exception allows its final `Password for <slug>: <pw>` line (for personal scope, pass `--personal` instead of `--company "$ORG_SLUG"`):
+When the block above printed `access: set password`, and only then, run `hq deploy password set` as its **own standalone single-command Bash tool call** — no shell function wrapper, `&&`/`||`, `;`, pipes, redirections, or inline environment assignments — so the narrow `redact-credential-output` show-it-once exception allows its final `Password for <slug>: <pw>` line (for personal scope, pass `--personal` instead of `--company "$ORG_SLUG"`):
 
 ```bash
 hq deploy password set "$APP_ID" --company "$ORG_SLUG" --slug "$APP_SUBDOMAIN" --trigger "$SENSITIVITY_TRIGGER"
@@ -1266,6 +1300,10 @@ hq deploy password set "$APP_ID" --company "$ORG_SLUG" --slug "$APP_SUBDOMAIN" -
 The edge caches each app's access state for up to 60 seconds. An existing app that was public a moment ago can keep serving new content publicly inside that window, so wait until an anonymous request is redirected before uploading. A new app has no content to expose and skips this.
 
 ```bash
+if [ "$ROUTE_MODE" != "true" ]; then
+  ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh check "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" --live) || exit 1
+  read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
+fi
 if [ "$SENSITIVE" = "true" ] && [ "$ROUTE_MODE" != "true" ] && [ "$APP_EXISTED" = "true" ]; then
   PRE_URL="${APP_URL:-https://${APP_SUBDOMAIN}.${HQ_DEPLOY_DOMAIN:-indigo-hq.com}}"
   PRE_CODE=""
@@ -1360,6 +1398,10 @@ sends `X-HQ-Deploy-Scope: personal` with an empty `org`. The CLI refuses both
 on the same call.
 
 ```bash
+if [ "$ROUTE_MODE" != "true" ]; then # the page must have the access the note says, right now
+  ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh check "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" --live) || exit 1
+  read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
+fi
 if [ "$DEPLOY_TYPE" = "static" ]; then
   # hq deploy upload runs the presigned flow: POST /api/deploys (manifest with
   # the tarball's size and sha256), a direct PUT of the tarball to the presigned
@@ -1399,8 +1441,8 @@ if [ "$ROUTE_MODE" = "true" ] && [ "$HOST_ACCESS_MODE" = "public" ]; then
   done
 fi
 rm -f "$TARBALL_PATH"
-[ -n "$ROUTE_OUT" ] && rm -rf "$ROUTE_OUT"
-[ -n "$KEEP_OUT" ] && rm -rf "$KEEP_OUT"
+if [ -n "$ROUTE_OUT" ]; then rm -rf "$ROUTE_OUT"; fi
+if [ -n "$KEEP_OUT" ]; then rm -rf "$KEEP_OUT"; fi
 fi
 ```
 
@@ -1414,6 +1456,10 @@ supports only `static`, `fetch`, and `next` artifact types and defaults an
 omitted type to `static`.
 
 ```bash
+if [ "$ROUTE_MODE" != "true" ]; then # the page must have the access the note says, right now
+  ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh check "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" --live) || exit 1
+  read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
+fi
 if [ "$DEPLOY_TYPE" = "app" ]; then
   # `hq deploy upload-app` sends the multipart type=app deploy to the app route,
   # waits out a first-deploy DATABASE_PROVISIONING 503, and fails unless the
@@ -1492,7 +1538,7 @@ private gate is NOT public):
 
 ```bash
 APP_JSON=$(hq_deploy app-info "$APP_ID" "${HQ_SCOPE_ARGS[@]}" --json) || exit 1
-ACCESS_MODE=$(echo "$APP_JSON" | jq -r '.accessMode // empty')
+APP_ACCESS_NOW=$(echo "$APP_JSON" | jq -r '.accessMode // empty')
 # Bindings exist only on company apps; a personal app has none.
 BINDING_COUNT=0
 if [ "$DEPLOY_SCOPE" = "company" ]; then
@@ -1524,6 +1570,10 @@ docker build -t "$APP_NAME:$VERSION" .
 docker tag "$APP_NAME:$VERSION" "$ECR_URI/$APP_NAME:$VERSION"
 docker push "$ECR_URI/$APP_NAME:$VERSION"
 
+if [ "$ROUTE_MODE" != "true" ]; then # the page must have the access the note says, right now
+  ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh check "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" --live) || exit 1
+  read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
+fi
 # `hq deploy register-ssr` registers the pushed image tag and prints
 # {deployId, version, statusUrl}.
 hq_deploy register-ssr "$APP_ID" "$VERSION" "${HQ_SCOPE_ARGS[@]}" --json || exit 1
@@ -1661,8 +1711,14 @@ Runs after the upload. Treat gate setup as unproven until all three checks pass:
 protection state, and an anonymous request to the live URL returns `302`. Poll
 the reread + anonymous redirect a small bounded number of times for propagation.
 Do not announce a selected access mode, password, or live link as gated before
-that proof succeeds. If the proof fails, take the app down and fail the deploy
-closed rather than leave a potentially public artifact up.
+that proof succeeds. `page-access.sh prove` does all of this against this run's note.
+
+**When a page is taken down.** Only when this run made the page itself, it was meant to
+be limited, it answers everybody, and its record was read and nobody opened it on
+purpose. A page that was there before this run stays up, whatever it reads as: this
+run never opens one, so its owner or somebody else changed it. A missing note or an
+unreadable record is never a reason. The script then says what it saw and exits 1:
+tell the user in plain words, and do not take the page down yourself unless they ask.
 
 **A company gate never falls back to a password.** When `hq deploy access --mode
 company` fails in C.3 (an expired sign-in, a policy rejection such as
@@ -1673,61 +1729,18 @@ than the one requested, so the skill does not pick it on the user's behalf. The
 user can re-run with password access if that is what they want.
 
 ```bash
-# take_down: soft-delete (PATCH active:false). The edge stops serving an
-# inactive app and the API pulls its DNS record. Reversible from the console.
-take_down_and_fail() {
-  local why="${1}"
-  # hq deploy takedown sends PATCH /api/apps/:id {"active": false}.
-  if hq_deploy takedown "$APP_ID" "${HQ_SCOPE_ARGS[@]}" --json >/dev/null; then
-    echo "[deploy] auth-gate verify failed: $why The app was taken down (inactive) so the artifact is not public. Re-run /deploy after fixing the gate." >&2
-  else
-    echo "[deploy] auth-gate verify failed: $why TAKEDOWN FAILED: ${LIVE_URL:-the app} may be PUBLIC. Deactivate it in the HQ console now." >&2
-  fi
-  exit 1
-}
-
-if [ "$SENSITIVE" = "true" ] && [ "$ROUTE_MODE" != "true" ]; then
-  VERIFY_URL="${LIVE_URL:-${APP_URL:-https://${APP_SUBDOMAIN}.${HQ_DEPLOY_DOMAIN:-indigo-hq.com}}}"
-  GATE_OK=false
-  for _ in $(seq 1 12); do
-    STATE_OK=false
-    # hq deploy inspect reads GET /api/apps/:id and prints
-    # {id, accessMode, passwordProtected, privateMode}.
-    APP_JSON=$(hq_deploy inspect "$APP_ID" "${HQ_SCOPE_ARGS[@]}" --json 2>/dev/null) || APP_JSON=""
-    if [ -n "$APP_JSON" ]; then
-      PROTECTED=$(echo "$APP_JSON" | jq -r '.passwordProtected // false')
-      PRIVATE=$(echo "$APP_JSON" | jq -r '.privateMode // false')
-      STATE_MODE=$(echo "$APP_JSON" | jq -r '.accessMode // empty')
-      case "$ACCESS_MODE" in
-        password) [ "$PROTECTED" = "true" ] && STATE_OK=true ;;
-        private) [ "$PRIVATE" = "true" ] && STATE_OK=true ;;
-        company|selected)
-          # GET /api/apps/:id returns accessPolicy: null for every app; the
-          # policy record lives behind its own endpoint, which
-          # hq deploy access get reads.
-          POLICY_JSON=$(hq_deploy access get "$APP_ID" --company "$ORG_SLUG" --json 2>/dev/null \
-            | jq -c '.policy // empty' 2>/dev/null) || POLICY_JSON=""
-          [ "$STATE_MODE" = "$ACCESS_MODE" ] && [ -n "${COMPANY_UID:-}" ] \
-            && [ "$(echo "$POLICY_JSON" | jq -r '.mode // empty')" = "$ACCESS_MODE" ] \
-            && [ "$(echo "$POLICY_JSON" | jq -r '.companyUid // empty')" = "$COMPANY_UID" ] \
-            && STATE_OK=true ;;
-      esac
-    fi
-    EDGE_CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$VERIFY_URL/" || true)
-    if [ "$STATE_OK" = "true" ] && [ "$EDGE_CODE" = "302" ]; then GATE_OK=true; break; fi
-    sleep 5
-  done
-  [ "$GATE_OK" = "true" ] \
-    || take_down_and_fail "mode=$ACCESS_MODE state_ok=$STATE_OK anonymous_status=${EDGE_CODE:-unknown} for $APP_ID."
+if [ "$ROUTE_MODE" != "true" ]; then
+  ACCESS_LINE=$(.claude/skills/deploy/scripts/page-access.sh prove "$APP_NAME" "${HQ_SCOPE_ARGS[@]}" --run "$ACCESS_RUN" \
+    --app-id "$APP_ID" --url "${LIVE_URL:-$APP_URL}") || exit 1
+  read -r ACCESS_DO ACCESS_MODE SENSITIVE APP_EXISTED COMPANY_UID <<<"$ACCESS_LINE"
 fi
 ```
 
-Failure handling: when the gate cannot be proven on the live URL, the block
-above takes the app down (PATCH `active: false`, reversible from the console)
-and exits non-zero. Never present an unproven deploy as gated, and never leave
-it up. Hard deletion is not used here.
+Never present an unproven deploy as gated. Hard deletion is not used here.
 
 ### C.4 — Announce access (sensitive only)
+
+Skipped when the check printed `keep`: no password was set and nobody was added.
 
 #### Password mode
 
@@ -1831,6 +1844,9 @@ isn't org-restricted — and only mention a password if the content was sensitiv
 (personal sensitive deploys use password mode, see A.5 normalization):
 - Non-sensitive: "Deployed to your personal space — here's the link: $LIVE_URL (it's public; once you join a company you can deploy there too)."
 - Sensitive: same `password mode` line as below, plus a one-time note that it landed in your personal space.
+
+**On success (existing app, the check printed `keep`):** say that who can open it is unchanged, and name the mode in `$ACCESS_MODE`. Do not use the lines below, and never say that a password was copied:
+> Updated: `$LIVE_URL`. The same people can open it as before (same password / same addresses / same people / your company).
 
 **On success (sensitive, password mode):** mention password ONCE:
 > Live at `$LIVE_URL` — password copied to your clipboard (also saved to `~/.hq/deploy-passwords.json`).
@@ -2010,6 +2026,9 @@ Before telling the user the site works, open the deployed page in a browser (or 
 | Script | Input | Returns |
 |--------|-------|---------|
 | `hq core deploy-identity-resolve` | `[--force-refresh]` (reads `~/.hq/cognito-tokens.json`) | `{"status":"ok","jwt":"...","id_token":"...","identity":"person\|machine","expires_at":<epoch-ms>,"source":"cache\|refresh\|login\|machine_mint"}` or `{"status":"login_required","reason":"..."}` or `{"status":"missing_dependency","dep":"jq\|node","install":"..."}`. A machine identity is detected from `HQ_MACHINE_CREDS_FILE` or `~/.hq-agent/machine-creds.json`, calls `hq-auth-refresh` without a browser, and returns its ID token in both `jwt` and `id_token` so agent claims reach hq-deploy and vault. A person keeps the access-token `jwt` path. `--force-refresh` bypasses a person's cache after an API 401. `id_token` is the only sanctioned source of the HQ Pro token — a raw `jq` read of the token file skips the expiry skew and the refresh path |
+| `page-access.sh read <app> (--company <slug>\|--personal) --by summary\|regate\|deploy --asked <mode\|none> [--folder <dir>] [--sensitive true\|false] [--default company\|password] [--yes-from <mode>]` | the page's name and scope, what publishes next, what the user asked for | `--by deploy`: the run id of its note; else one line. Exit 1 with the reason when nothing may be published |
+| `page-access.sh check\|prove <app> (--company <slug>\|--personal) --run <id> [--live] [--app-id <id>] [--url <url>]` | the run's note; `check` before an upload, `prove` after it | `<do> <mode> <gated> <existed> <company uid or ->`; exit 1 with what it saw. `prove` takes down only a page this run made (see "Auth-gate verify") |
+| `page-access.sh update <app> (--company <slug>\|--personal) --folder <dir>` | the name of a page that is already limited, and the built folder | puts the new version up, writes no access, never takes the page down. `LIVE=`, `MODE=`, `GATE=`, and `PASSWORD_UNCHANGED=true` for a password page |
 | `sensitivity-check.sh <path> [user_msg]` | artifact path + latest user message excerpt | `{"sensitive":bool,"trigger":"companies-data-path\|private-repo\|pii-detected\|financial-filename\|user-stated-private"\|null}` |
 | `guardrails-check.sh <output_dir>` | build output directory | `{"pass":bool,"reason":string\|null,"tarball_path":string,"size_bytes":int,"sha256":string,"file_count":int}` |
 | `og-inject.sh <output_dir> [base_url] [app_name] [api_base]` | static build dir (+ API-returned app URL, + deploy API base for the card and clip) | `{"injected":int,"rewritten":int,"videoAdded":int,"image":"card\|generated\|existing\|none","video":"api\|existing\|none","changed":bool}` |

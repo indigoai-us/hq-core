@@ -1,7 +1,7 @@
 ---
 name: search
 description: Search HQ content and indexed repos with qmd, falling back to grep.
-allowed-tools: Read, Grep, Bash(qmd:*), Bash(grep:*), Bash(ls:*)
+allowed-tools: Read, Grep, Bash(qmd:*), Bash(perl -e 'alarm 30; exec @ARGV' qmd:*), Bash(grep:*), Bash(ls:*)
 compatibility: "Works across Claude Code, Codex CLI, Grok Build, and Antigravity."
 metadata:
   hq_runtimes: "claude,codex,grok,antigravity"
@@ -81,6 +81,14 @@ else
 fi
 ```
 
+**Per-query timeout.** Cap every qmd call at 30 seconds and run at most one or two qmd queries per Bash call, so one stalled query cannot hold the turn until the 300s tool timeout. `timeout` is missing on stock macOS, so use perl's alarm. Write the query text literally: the credential guard refuses a multi-word query passed through a shell variable.
+
+```bash
+perl -e 'alarm 30; exec @ARGV' qmd search "release notes" -n 10 --json -c hq
+```
+
+Exit status 142 (SIGALRM) means the query timed out. Do not retry the same query; go straight to **Fallback**, and for policy searches grep the policy folders (`core/policies/`, `companies/{company}/policies/`, `.claude/policies/`).
+
 Never run `qmd pull`, `qmd embed`, or a cold `qmd vsearch`/`qmd query` in the foreground of a user turn. To build embeddings: `hq index background`, or `qmd pull`/`qmd embed` with `run_in_background: true`. On Windows, keep this probe and the search in **one** Bash call — each spawn is expensive.
 
 ## Empty Result Escalation
@@ -123,7 +131,7 @@ If `--full` flag, after listing results, read the top result file with the Read 
 
 ## Fallback
 
-If qmd is unavailable, errors, or the Empty Result Escalation above also returned nothing:
+If qmd is unavailable, errors, times out, or the Empty Result Escalation above also returned nothing:
 
 Use the Grep tool to search file contents:
 - Search pattern: the query text

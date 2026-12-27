@@ -1,5 +1,5 @@
 ---
-description: Shared post-PRD finalize steps (5.5 through 8.5) used by /prd and /deep-plan.
+description: Shared post-PRD finalize steps (5.5 through 8.7) used by /prd and /deep-plan.
 ---
 
 # PRD Finalize — Shared Post-Generation Steps
@@ -192,7 +192,7 @@ No orphan issues — every issue must have a `projectId`. If project creation fa
 
 **HARD BLOCK: PRD is NOT complete until this step finishes.**
 
-Read `metadata.openQuestions[]` from the prd.json just written. **If empty**, skip this step entirely and proceed to Step 9.
+Read `metadata.openQuestions[]` from the prd.json just written. **If empty**, skip this step entirely and proceed to Step 8.7.
 
 **If non-empty:**
 
@@ -222,6 +222,40 @@ Read `metadata.openQuestions[]` from the prd.json just written. **If empty**, sk
 .claude/skills/_shared/journal.sh append "{project_dir}" decisions "Open question resolution: resolved {N} → metadata.decisions[]; deferred {M} → investigation stories; key decisions — {2-3 bullet summary}"
 ```
 
-9. Only after Step 8.5 completes may Step 9 run.
+9. Only after Step 8.5 completes may Step 8.7 run.
 
 **Rationale:** Open questions historically drifted into `metadata.openQuestions[]` and were forgotten. Forcing resolution at PRD creation (in plan mode, via AskUserQuestion) catches cost/timeline implications while context is rich, not in the executing agent's downstream session where context is thinner. The "Defer — track as pre-flight story" escape hatch preserves the option to punt without losing traceability.
+
+## Step 8.7: Offer Project Super-Conductor Room
+
+Offer to promote the new project into a vault-native Project Super-Conductor room so the user (and optionally teammates) can track lanes, decisions, and team chat from HQ Desktop Messages.
+
+**Skip silently when any of these hold:**
+- No `{co}` was resolved (personal or local-only project).
+- The company is not cloud-backed: `hq core work-mesh-project-registration-offer --check {co} {board-project-id}` prints `local` (or neither `companies/{co}/.company-uid` nor `cloud_uid` in `companies/manifest.yaml` is set).
+- `companies/{co}/projects/{name}/conductor.yaml` already exists (project is already promoted).
+- The caller is running unattended/non-interactively (for example, headless `/orchestrate` without `--gated`, or a subagent/cron run).
+
+**Otherwise, ask ONE structured question** using the host's picker (`AskUserQuestion` in Claude Code, `ask_question` in Antigravity, `request_user_input` in Codex, or numbered options in Grok):
+
+- **Question:** `"Turn **{name}** into a Project Super-Conductor room?"`
+- **Options:**
+  1. `"Yes — shared room with specific teammates"` — list active company members via `hq members --company {co} list` (or ask which emails/names/agents to invite), then run:
+     ```bash
+     hq conductor promote --company {co} --project {name} --title "{title}" --share <target1> --share <target2> --co-pilot --yes --json
+     ```
+  2. `"Yes — shared room with the whole team"` — run:
+     ```bash
+     hq conductor promote --company {co} --project {name} --title "{title}" --share-team --co-pilot --yes --json
+     ```
+  3. `"Yes — private conductor room (just me)"` — run:
+     ```bash
+     hq conductor promote --company {co} --project {name} --title "{title}" --yes --json
+     ```
+  4. `"No — keep as a standard project"` — skip promotion and proceed to Step 9.
+
+**Verify and report:**
+- Confirm `hq conductor promote` exited 0 and `companies/{co}/projects/{name}/conductor.yaml` exists.
+- When `--share` or `--share-team` was used, check that the JSON output includes a non-empty `sharedRoom.channelId` and `projectionSynced: true`.
+- If promotion fails (or the local `hq` CLI predates `hq conductor`), report the error in one line and do not claim a room was created; the PRD itself still succeeds.
+- Include the outcome (room name/channel + invited co-pilots, `private`, or `not promoted`) in Step 9's confirmation block.

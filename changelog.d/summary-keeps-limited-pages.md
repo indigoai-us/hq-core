@@ -1,0 +1,1 @@
+Changed (`/project-summary`, `/deploy`): a new version of a page with a password, an email list or chosen people now goes up with its access unchanged, also with the current hq version. When a page is refused, the message says what to do next. The check after an upload never takes down a page that was there before; it says what it found and leaves the page as it is.

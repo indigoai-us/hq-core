@@ -1,7 +1,7 @@
 ---
 id: e2e-testing-standards
 trigger: E2E failure, end-to-end test, e2e flow regression
-when: test || e2e
+when: e2e || e2etests || end-to-end || playwright || cypress || puppeteer || agent-browser || smoke || ((test || tests) && (story || stories || prd.json || deployable))
 on: [PreToolUse, PostToolUse]
 enforcement: hard
 scope: global

@@ -607,7 +607,7 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/deep-plan/SKILL.md",
-      "hash": "sha256:0e3574b3a173d9450c26698452fb5bc6075623d2475b99b6a6ef00a6e8740f97",
+      "hash": "sha256:303052a4a675efc7131bbd91559fa025a5d0f782af31457dc3827040f0c6dfcd",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -661,7 +661,7 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/deploy/SKILL.md",
-      "hash": "sha256:ae57bfb2545af1ccbef4174e4df0aaff68eaea10a4752e00acd56199df709a19",
+      "hash": "sha256:f8dcafc1e420b343a3b464e8844bd97770c326ac3b4f68c7ef88468e768d2d19",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -877,7 +877,7 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/execute-task/SKILL.md",
-      "hash": "sha256:7625a56778cb4f60f132b4f1c182b931ab195d208d86e5865c938d9c151055bf",
+      "hash": "sha256:49a047f52380efafabb585760d4d075bb12c65fe8acb1886dcbfc4bc3283efc1",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1285,7 +1285,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-files/SKILL.md",
-      "hash": "sha256:4953d2008d5dd2b39c09da4e80218e441ad4044a8dd097c882f127bf0f9d7e35",
+      "hash": "sha256:674d3175985b690b29631f412e268600264a258a41cca860974dea7f7a9db0b4",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1313,7 +1313,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-heal/SKILL.md",
-      "hash": "sha256:74f65b9531f7036400e32e34737e49b0bcb94fa5433a98f0af770a1b5c6e3590",
+      "hash": "sha256:e0dbbb72fadce4e0b39377272673189456d8d9e577a1e87175129c2b385044b5",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1543,7 +1543,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/hq-sync/SKILL.md",
-      "hash": "sha256:86273e695bd63c9449793bfd89ca5eb2753fe2e0577d5b0a90cd693f80d708f0",
+      "hash": "sha256:c617d91efe467998e553a1fede1c057db7c8261aa88bdf167fdeb14a868b6170",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1625,7 +1625,7 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/idea/SKILL.md",
-      "hash": "sha256:d3c3d3e5bcb7bebce26fdb3c5efb1802d62de6555684a9840153406891748452",
+      "hash": "sha256:ee3d9acc0bcac0dfa7e877d36438f9ef57fccf78ef1037c7263b8e3796a62121",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2301,7 +2301,7 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/prd/SKILL.md",
-      "hash": "sha256:5d66613092829305c521e63be9ca0877901852bdc3e247575ba7770bb23480bb",
+      "hash": "sha256:24c5b04ede78b99603a3d2622128f4caeecfc9718deb30bb039ba19bf11d8a69",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2327,7 +2327,7 @@
       "skillUid": null,
       "group": "ship",
       "source": ".claude/skills/project-summary/SKILL.md",
-      "hash": "sha256:06d6937c796a31e1435609d5d043aac73921af8c8a5327d87fc3c4a2528e5fd2",
+      "hash": "sha256:e79065ac1419c4fd90eb7ba982662d4df59f74f95a3cac5110d254b8bfc84158",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2591,7 +2591,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/retro/SKILL.md",
-      "hash": "sha256:983a8be1a02d56c4fd04b198cbfefbde2f46ee59c5087b8732c0eae860f4a4d7",
+      "hash": "sha256:6e26cf2abe159b1d071d4eccb058370cff56aa823770d991292dd2527258f511",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2798,7 +2798,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/search/SKILL.md",
-      "hash": "sha256:90ce816b8da2381e716dcc0f777a6c014e7fcfd17cda97ebb16573e447364e1e",
+      "hash": "sha256:f885d53263fb69d117022af543d025e43cdeb5e1b8fa3861a6dfb96fa5161226",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2850,7 +2850,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/setup/SKILL.md",
-      "hash": "sha256:64053e85c4a1ad9391aad3fd9afcd784e16459fb9903cfac05618df66c5f9ec5",
+      "hash": "sha256:1b057b47f18ab46d6d368c9b1cd39934a62c50ed903684f7877f585c0bd7be95",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2904,7 +2904,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/startwork/SKILL.md",
-      "hash": "sha256:8d3cada3487a5f0b1a3971e00e3b5e7753deda693c6fbddce50d217805cc761d",
+      "hash": "sha256:9989e8413872a4f53fd1b7d82259af1f0621fe20b7ea525b84b1970fcf4b8724",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -3062,7 +3062,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/team-access/SKILL.md",
-      "hash": "sha256:fc10d47ad6a8fe29b332b57307481bddabe4b969017c7605145c085ea7a0dfd6",
+      "hash": "sha256:3491ddc8a9351ad3995eee1f2a10b2356aea1d53741dcc1cc996610fffaaefee",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -3090,7 +3090,7 @@
       "skillUid": null,
       "group": "plan",
       "source": ".claude/skills/to-tickets/SKILL.md",
-      "hash": "sha256:21eed5ed254d3b585a26d43974cd1ceca2fa0ae88711b43566244131ebecf3d6",
+      "hash": "sha256:3d111844e0a5b852e939f099735024cc1f557c9f7679555a37c292c5312d7293",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -3134,7 +3134,7 @@
     },
     {
       "name": "tui-monitor",
-      "description": "Build a live read-only terminal monitor (TUI) for machines or services. Stdlib Python, ssh collector, nothing installed remotely. Scaffolds a working template.",
+      "description": "Run or build a live read-only terminal monitor (TUI) for Mac, Windows, Linux, or ssh boxes. Use for Mac/Windows monitor, slow machine, or bottleneck checks. Zero remote install.",
       "scope": "core",
       "tags": [],
       "searchTerms": [],
@@ -3142,7 +3142,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/tui-monitor/SKILL.md",
-      "hash": "sha256:3ab8f7ef91c970bc57e44bd3142d3c5c329aee6a5c07511d06b74cd598fb9c04",
+      "hash": "sha256:fc56dd139dba2651aec9681a956d7d4ff5bb1fb0ac90b7a1938024b3c4d8d49a",
       "duplicates": {
         "exact": [],
         "drifted": [],

@@ -3,13 +3,10 @@
   "version": "1.0.0",
   "description": "Shared utilities for content analysis workers",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "bin": {
     "content-analyze": "./dist/cli.js"
   },
   "exports": {
-    ".": "./dist/index.js",
     "./parser": "./dist/lib/parser.js",
     "./scorer": "./dist/lib/scorer.js",
     "./reporter": "./dist/lib/reporter.js",
@@ -20,9 +17,6 @@
     "./compliance-analyzer": "./dist/lib/compliance-analyzer.js",
     "./analyze": "./dist/lib/analyze.js",
     "./recommendations": "./dist/lib/recommendations.js",
-    "./priority": "./dist/lib/priority.js",
-    "./variants": "./dist/lib/variants.js",
-    "./restructure": "./dist/lib/restructure.js",
     "./github-integration": "./dist/lib/github-integration.js",
     "./cms-integration": "./dist/lib/cms-integration.js",
     "./output": "./dist/lib/output.js",

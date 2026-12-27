@@ -44,7 +44,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/retro` | core | All runtimes | Run a project or session retrospective and capture reusable lessons. |
 | `/run-project` | core | All runtimes | Execute a project's PRD stories through /execute-task on subagents by default; story lanes and pipeline mode run in advanced mode (/conduct-runners). Interactive mode runs in the parent. |
 | `/startwork` | core | All runtimes | Resolve current HQ context and surface useful next work options. |
-| `/super-conductor` | core | All runtimes (`hq-cli`) | Run a vault-native Project Super-Conductor across Claude, Codex, Grok, and Antigravity: monitors, lanes, topologies, inline decisions, shared Desktop Messages rooms, and co-pilot handoff. Triggers: '/super-conductor'. |
+| `/super-conductor` | core | All runtimes (`hq-cli`) | Run a Project Super-Conductor across Claude, Codex, Grok, and Antigravity: monitors, lanes, topologies, inline decisions, Desktop Messages rooms, co-pilot handoff. Triggers: '/super-conductor'. |
 
 ## Sync
 
@@ -167,7 +167,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/garden` | core | All runtimes | Audit HQ content for stale, duplicate, or inaccurate information. |
 | `/harness-audit` | core | All runtimes (`hq-cli`) | Score an HQ setup across hooks, context, gates, persistence, search, security, and cost. |
 | `/hq-checkup` | core | All runtimes (`hq-cli`) | Check HQ health and fix what is safe: start the app, back up unsaved work, re-enable safety checks. Reports the rest in plain language. |
-| `/hq-cost` | core | All runtimes (`hq-cli`) | Show HQ usage, projected bill and allowance left; preview fixes to cut it. |
+| `/hq-cost` | core | All runtimes (`hq-cli`) | Show HQ cloud cost (Prepaid Rollover Credits balance, burn and runway, or a legacy bill); preview fixes to cut it. |
 | `/hq-login` | core | All runtimes (`hq-cli`) | Sign into HQ Cognito, preferring status, refresh, then browser login. |
 | `/hq-logout` | core | All runtimes (`hq-cli`) | Sign out of HQ Cognito and clear local tokens. |
 | `/hq-pack-cowork:hq-cowork-cli` | package | All runtimes | Run long-tail HQ CLI commands through guarded host-side Cowork tools. |
@@ -181,7 +181,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/run` | core | All runtimes | Run or list HQ workers, preferring isolated Codex subagents when available. |
 | `/search` | core | All runtimes | Search HQ content and indexed repos with qmd, falling back to grep. |
 | `/setup` | core | All runtimes | Set up HQ with someone, bring in what they already have, and start real work. Use when they say "set up my HQ", "get me started", or open HQ for the first time. |
-| `/tui-monitor` | core | All runtimes | Build a live read-only terminal monitor (TUI) for machines or services. Stdlib Python, ssh collector, nothing installed remotely. Scaffolds a working template. |
+| `/tui-monitor` | core | All runtimes | Run or build a live read-only terminal monitor (TUI) for Mac, Windows, Linux, or ssh boxes. Use for Mac/Windows monitor, slow machine, or bottleneck checks. Zero remote install. |
 | `/tutorial` | core | All runtimes; collides: grok | Run hands-on HQ workflow lessons. |
 
 ## Built-in slash collisions

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """tuimon: live terminal monitor for this machine and other machines over ssh.
 
-    tuimon                  this machine + the hosts in ~/.config/tuimon/hosts (or $TUIMON_HOSTS)
-    tuimon user@host ...    this machine + the named hosts
-    tuimon --local          this machine only
-    tuimon --interval=5     refresh every 5 seconds (default 2)
-    tuimon --once           print one frame and exit (no full-screen mode)
+    tuimon                        this machine + hosts in ~/.config/tuimon/hosts (or $TUIMON_HOSTS)
+    tuimon user@host ...          this machine + the named hosts
+    tuimon windows:user@host      also monitor a remote Windows machine over ssh
+    tuimon --local                this machine only
+    tuimon --interval=5           refresh every 5 seconds (default 2)
+    tuimon --once                 print one frame and exit (no full-screen mode)
 
 Keys: q quits, r reconnects offline hosts now.
-Standard library only (Python 3.9+). Read-only on every machine; nothing is
-installed or written on a remote machine.
+Standard library only (Python 3.9+, macOS, Linux, and Windows). Read-only on
+every machine; nothing is installed or written on a remote machine.
 """
+import base64
 import collections
+import ctypes
 import json
 import os
 import re
@@ -29,19 +32,27 @@ try:                                    # termios and tty exist on macOS and Lin
 except ImportError:                     # pragma: no cover
     termios = tty = None
 
+try:                                    # msvcrt exists on Windows only
+    import msvcrt
+except ImportError:                     # pragma: no cover
+    msvcrt = None
+
 NAME = "tuimon"
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLLECTOR = os.path.join(HERE, "collector.py")
+WINDOWS_COLLECTOR = os.path.join(HERE, "collector-windows.ps1")
 HOSTS_FILE = os.path.expanduser("~/.config/%s/hosts" % NAME)
 HOSTS_ENV = NAME.upper() + "_HOSTS"
 REMOTE_PYTHON = os.environ.get(NAME.upper() + "_REMOTE_PYTHON", "python3")
+IS_WINDOWS = sys.platform == "win32"
 HIST = 240                              # samples kept per series
 NW = 18                                 # machine name column width
 BW = 20                                 # bar width
 MIN_COLS = 60
 
 # ---- verdict thresholds (one place, so the README can quote them) ------------
-LOAD_BUSY, LOAD_STRAINED = 1.5, 3.0     # 1-minute load per core
+LOAD_BUSY, LOAD_STRAINED = 1.5, 3.0     # 1-minute load (or Windows queue) per core
+CPU_BUSY, CPU_STRAINED = 90.0, 98.0     # Windows total CPU percent fallback
 MEM_BUSY, MEM_STRAINED = 85.0, 95.0     # percent of memory in use
 DISK_BUSY, DISK_STRAINED = 10.0, 5.0    # percent of disk free
 STALE_INTERVALS = 4                     # no sample for this many intervals = offline
@@ -108,6 +119,7 @@ def size(n):
 
 
 def dur(s):
+    s = max(0, int(s or 0))
     d, h, m = s // 86400, s % 86400 // 3600, s % 3600 // 60
     return "%dd %dh" % (d, h) if d else ("%dh %02dm" % (h, m) if h else "%dm" % m)
 
@@ -136,20 +148,65 @@ def rule(title, w, note=""):
     return clip(head + paint("─" * max(1, w - vlen(head) - vlen(tail) - 1), FAINT) + tail, w)
 
 
-# ---- one machine: collection over a pipe, history, verdict -------------------
-def load_hosts():
-    """ssh targets from the hosts file, one per line, # starts a comment."""
+# ---- hosts parsing & Windows PowerShell encoding -----------------------------
+def parse_host_spec(raw):
+    """Parse '[windows:]user@host [optional label]' -> (target, label, is_win) or None."""
+    line = raw.split("#", 1)[0].strip()
+    if not line:
+        return None
+    parts = line.split(None, 1)
+    spec = parts[0]
+    label = parts[1].strip() if len(parts) > 1 else None
+    is_win = spec.startswith("windows:")
+    target = spec[len("windows:"):] if is_win else spec
+    if not target or target.startswith("-"):
+        return None
+    return target, label, is_win
+
+
+def load_hosts(path=None):
+    """Read host specs from the hosts file, one per line, # starts a comment."""
     try:
-        with open(HOSTS_FILE) as f:
+        with open(path or HOSTS_FILE) as f:
             lines = f.read().splitlines()
     except OSError:
         return []
-    return [ln.split("#", 1)[0].strip() for ln in lines if ln.split("#", 1)[0].strip()]
+    out = []
+    for ln in lines:
+        parsed = parse_host_spec(ln)
+        if parsed:
+            out.append(parsed)
+    return out
 
 
+def encode_windows_collector(interval, script_path=None):
+    """Build PowerShell -EncodedCommand payload (UTF-16LE base64) from collector-windows.ps1."""
+    with open(script_path or WINDOWS_COLLECTOR, encoding="utf-8") as f:
+        lines = [ln.strip() for ln in f.read().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    script = "$MonitorInterval=%s\n%s" % (interval, "\n".join(lines))
+    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+
+
+def enable_windows_vt():
+    """Enable ANSI escape codes in Windows console hosts (best-effort)."""
+    if not IS_WINDOWS:
+        return
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            kernel32.SetConsoleMode(handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    except Exception:
+        pass
+
+
+# ---- one machine: collection over a pipe, history, verdict -------------------
 class Host:
-    def __init__(self, target):
+    def __init__(self, target, label=None, is_win=False):
         self.target = target            # None means this machine
+        self.label = label
+        self.is_win = bool(is_win) or (target is None and IS_WINDOWS)
         self.s = None                   # last sample
         self.seen = 0.0
         self.state = "connecting"
@@ -159,29 +216,46 @@ class Host:
         self.kick = threading.Event()
 
     def argv(self, interval):
-        env = "%s_INTERVAL=%s" % (NAME.upper(), interval)
+        env_key = NAME.upper() + "_INTERVAL"
         if self.target is None:
-            return [sys.executable, "-u", COLLECTOR], None, dict(os.environ, **{env.split("=")[0]: str(interval)})
-        # BatchMode: never prompt for a password inside the TUI. The script goes
-        # in on stdin, so nothing is copied to or left on the remote machine.
-        return (["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
-                 "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
-                 "--", self.target, "%s %s -u -" % (env, REMOTE_PYTHON)],
-                open(COLLECTOR, "rb"), None)
+            if self.is_win:
+                encoded = encode_windows_collector(interval)
+                return ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], None, None
+            return [sys.executable, "-u", COLLECTOR], None, dict(os.environ, **{env_key: str(interval)})
+        # BatchMode: never prompt for a password inside the TUI. Nothing is
+        # copied to or left on the remote machine.
+        ssh_base = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+                    "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+                    "--", self.target]
+        if self.is_win:
+            encoded = encode_windows_collector(interval)
+            return ssh_base + ["powershell -NoProfile -NonInteractive -EncodedCommand " + encoded], None, None
+        return ssh_base + ["%s=%s %s -u -" % (env_key, interval, REMOTE_PYTHON)], open(COLLECTOR, "rb"), None
 
     def run(self, interval, stop):
         while not stop.is_set():
-            argv, stdin, env = self.argv(interval)
+            stdin = None
             try:
-                self.proc = subprocess.Popen(argv, stdin=stdin or subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                             stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
+                argv, stdin, env = self.argv(interval)
+                kwargs = dict(stdin=stdin or subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, env=env)
+                if IS_WINDOWS:
+                    kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                else:
+                    kwargs["start_new_session"] = True
+                self.proc = subprocess.Popen(argv, **kwargs)
                 for line in self.proc.stdout:
                     try:
                         s = json.loads(line)
                     except ValueError:
                         continue
+                    if not isinstance(s, dict) or "mem" not in s:
+                        if isinstance(s, dict) and s.get("err"):
+                            self.err = str(s["err"])[:80]
+                        continue
                     self.s, self.seen, self.state, self.err = s, time.time(), "live", ""
-                    self.h["cpu"].append(s["cpu"])
+                    if s.get("cpu") is not None:
+                        self.h["cpu"].append(float(s["cpu"]))
                     self.h["mem"].append(100.0 * s["mem"]["used"] / (s["mem"]["total"] or 1))
                 err = (self.proc.stderr.read() or "").strip().splitlines()
                 self.err = err[-1][:80] if err else "collector exited"
@@ -199,12 +273,17 @@ class Host:
     def kill(self):
         try:
             if self.proc and self.proc.poll() is None:
-                os.killpg(self.proc.pid, signal.SIGTERM)
+                if IS_WINDOWS:
+                    self.proc.terminate()
+                else:
+                    os.killpg(self.proc.pid, signal.SIGTERM)
         except Exception:
             pass
 
     def name(self):
-        if self.s:
+        if self.label:
+            return self.label
+        if self.s and self.s.get("host"):
             return self.s["host"]
         return self.target or "this machine"
 
@@ -220,9 +299,18 @@ class Host:
             nonlocal level
             level = max(level, lv)
             why.append(text)
-        per = s["load"][0] / float(s["ncpu"] or 1)
-        if per > LOAD_BUSY:
-            flag(2 if per > LOAD_STRAINED else 1, "load %.1f on %d cores" % (s["load"][0], s["ncpu"]))
+        ncpu = float(s.get("ncpu") or 1)
+        if "queue" in s:
+            q = s.get("queue")
+            if q is not None and (q / ncpu) > LOAD_BUSY:
+                flag(2 if (q / ncpu) > LOAD_STRAINED else 1, "queue %d on %d cores" % (q, int(ncpu)))
+            cpu_val = s.get("cpu")
+            if cpu_val is not None and cpu_val >= CPU_BUSY:
+                flag(2 if cpu_val >= CPU_STRAINED else 1, "cpu %.0f%%" % cpu_val)
+        else:
+            per = s["load"][0] / ncpu
+            if per > LOAD_BUSY:
+                flag(2 if per > LOAD_STRAINED else 1, "load %.1f on %d cores" % (s["load"][0], int(ncpu)))
         mp = 100.0 * s["mem"]["used"] / (s["mem"]["total"] or 1)
         if mp > MEM_BUSY:
             flag(2 if mp > MEM_STRAINED else 1, "memory %.0f%% used" % mp)
@@ -240,7 +328,7 @@ def namecell(h, interval):
 def pending(h):
     if h.state == "offline":
         return paint("offline", BAD) + (paint("  " + h.err, DIM) if h.err else "")
-    return paint("waiting for %s" % (h.target or "this machine"), DIM)
+    return paint("waiting for %s" % (h.label or h.target or "this machine"), DIM)
 
 
 def section(title, hosts, interval, w, fn, note=""):
@@ -259,17 +347,32 @@ def sparkw(rest, fixed, cap=60):
 def g_machine(h, rest, interval):
     color, verdict, why = h.health(interval)
     s = h.s
-    bits = [paint("%-10s" % verdict, color, True), paint("%-22s" % s["os"][:22], DIM),
-            paint("up %-8s" % dur(s["up"]), DIM)]
-    bits.append(paint("; ".join(x for x in why if x), color) if why else paint("nothing to flag", DIM))
+    bits = [paint("%-10s" % verdict, color, True), paint("%-22s" % str(s.get("os", ""))[:22], DIM),
+            paint("up %-8s" % dur(s.get("up", 0)), DIM)]
+    if why:
+        bits.append(paint("; ".join(x for x in why if x), color))
+    elif s.get("err"):
+        bits.append(paint(str(s["err"]), DIM))
+    else:
+        bits.append(paint("nothing to flag", DIM))
     return "  ".join(bits)
 
 
 def g_cpu(h, rest):
     s = h.s
-    tail = paint("  load ", DIM) + paint("%5.1f %5.1f %5.1f" % tuple(s["load"]), INK) \
-        + paint("  %d cores" % s["ncpu"], DIM)
-    return bar(s["cpu"], BW) + paint(" %3.0f%%  " % s["cpu"], INK, True) \
+    ncpu = int(s.get("ncpu") or 1)
+    if "queue" in s:
+        q = s.get("queue")
+        qtxt = str(q) if q is not None else "n/a"
+        tail = paint("  queue ", DIM) + paint("%-5s" % qtxt, INK) + paint("  %d cores" % ncpu, DIM)
+    else:
+        tail = paint("  load ", DIM) + paint("%5.1f %5.1f %5.1f" % tuple(s["load"]), INK) \
+            + paint("  %d cores" % ncpu, DIM)
+    cpu_val = s.get("cpu")
+    if cpu_val is None:
+        return paint("░" * BW, FAINT) + paint("  n/a  ", DIM) \
+            + spark(h.h["cpu"], sparkw(rest, BW + 7 + vlen(tail)), 100) + tail
+    return bar(cpu_val, BW) + paint(" %3.0f%%  " % cpu_val, INK, True) \
         + spark(h.h["cpu"], sparkw(rest, BW + 7 + vlen(tail)), 100) + tail
 
 
@@ -304,8 +407,8 @@ def top_columns(hosts, interval, w, rows_left):
                 col.append(pending(h))
             else:
                 nw = max(8, cw - 22)
-                for p in h.s["top"][:top]:
-                    col.append(paint("%-*s" % (nw, p["n"][:nw]), INK) + paint("%5s" % ("×%d" % p["c"]), DIM)
+                for p in h.s.get("top", [])[:top]:
+                    col.append(paint("%-*s" % (nw, str(p["n"])[:nw]), INK) + paint("%5s" % ("×%d" % p["c"]), DIM)
                                + paint("%7.0f%%" % p["cpu"], heat(min(100.0, p["cpu"])))
                                + paint("%9s" % size(p["rss"]), INK))
             cols.append([clip(x, cw) for x in col])
@@ -329,7 +432,7 @@ def frame(hosts, interval, cols, rows):
     w = max(MIN_COLS, cols)
     blocks = [
         section("MACHINES", hosts, interval, w, lambda h, r: g_machine(h, r, interval)),
-        section("CPU", hosts, interval, w, g_cpu, "use, history, load over 1, 5, 15 min"),
+        section("CPU", hosts, interval, w, g_cpu, "use, history, load (or Windows queue)"),
         section("MEMORY", hosts, interval, w, g_mem),
         section("DISK", hosts, interval, w, g_disk),
     ]
@@ -349,6 +452,24 @@ def frame(hosts, interval, cols, rows):
     return out[:rows] if rows else out
 
 
+def read_key(fd, timeout=0.5):
+    """Wait up to timeout seconds for a single keypress on POSIX or Windows."""
+    if IS_WINDOWS and msvcrt is not None:
+        end = time.time() + timeout
+        while time.time() < end:
+            if msvcrt.kbhit():
+                ch = msvcrt.getch()
+                if ch in (b"\x00", b"\xe0") and msvcrt.kbhit():
+                    msvcrt.getch()      # discard extended arrow-key second byte
+                    return b""
+                return ch
+            time.sleep(0.05)
+        return b""
+    if select.select([sys.stdin], [], [], timeout)[0]:
+        return os.read(fd, 8)[:1]
+    return b""
+
+
 # ---- main: --once, full-screen loop, keys, clean exit ------------------------
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
@@ -361,8 +482,15 @@ def main():
         if f.startswith("--interval="):
             interval = max(1.0, float(f.split("=", 1)[1]))
     once = "--once" in flags
-    remotes = [] if "--local" in flags else (args or os.environ.get(HOSTS_ENV, "").split() or load_hosts())
-    hosts = [Host(None)] + [Host(t) for t in remotes if not t.startswith("-")]
+    if "--local" in flags:
+        remote_specs = []
+    elif args:
+        remote_specs = [p for p in (parse_host_spec(a) for a in args) if p]
+    elif os.environ.get(HOSTS_ENV, "").strip():
+        remote_specs = [p for p in (parse_host_spec(a) for a in os.environ[HOSTS_ENV].split()) if p]
+    else:
+        remote_specs = load_hosts()
+    hosts = [Host(None)] + [Host(t, label=lb, is_win=w) for t, lb, w in remote_specs]
     stop = threading.Event()
     for h in hosts:
         threading.Thread(target=h.run, args=(interval, stop), daemon=True).start()
@@ -375,38 +503,41 @@ def main():
 
     if once:
         deadline = time.time() + 25
-        while time.time() < deadline and not all(len(h.h["cpu"]) >= 2 or h.state == "offline" for h in hosts):
+        while time.time() < deadline and not all(len(h.h["mem"]) >= 2 or h.state == "offline" for h in hosts):
             time.sleep(0.2)
         cols = int(os.environ.get("COLUMNS", 0)) or shutil.get_terminal_size((120, 40)).columns
         print("\n".join(frame(hosts, interval, cols, 0)))
         shutdown()
         return 0
-    if termios is None or not sys.stdout.isatty() or not sys.stdin.isatty():
+    if (termios is None and msvcrt is None) or not sys.stdout.isatty() or not sys.stdin.isatty():
         shutdown()
         sys.exit("%s needs a terminal. Use --once to print a single frame." % NAME)
-    fd = sys.stdin.fileno()
-    old = termios.tcgetattr(fd)
-    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    enable_windows_vt()
+    fd = sys.stdin.fileno() if termios is not None else None
+    old = termios.tcgetattr(fd) if termios is not None else None
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     try:
-        tty.setcbreak(fd)
+        if termios is not None:
+            tty.setcbreak(fd)
         sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J")      # alternate screen, hide cursor
         while True:
             ts = shutil.get_terminal_size((120, 40))
             lines = frame(hosts, interval, ts.columns, ts.lines)
             sys.stdout.write("\x1b[H" + "\x1b[K\n".join(lines) + "\x1b[K\x1b[J")
             sys.stdout.flush()
-            if select.select([sys.stdin], [], [], 0.5)[0]:
-                key = os.read(fd, 8)[:1]
-                if key in (b"q", b"Q", b"\x1b", b"\x03"):
-                    break
-                if key in (b"r", b"R"):
-                    for h in hosts:
-                        h.kick.set()
+            key = read_key(fd, 0.5)
+            if key in (b"q", b"Q", b"\x1b", b"\x03"):
+                break
+            if key in (b"r", b"R"):
+                for h in hosts:
+                    h.kick.set()
     except KeyboardInterrupt:
         pass
     finally:
         shutdown()
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        if termios is not None and old is not None:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
         sys.stdout.write("\x1b[?25h\x1b[?1049l")              # show cursor, leave alternate screen
         sys.stdout.flush()
     return 0
