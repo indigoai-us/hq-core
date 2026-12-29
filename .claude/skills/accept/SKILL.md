@@ -48,7 +48,7 @@ Company: Acme Corp (acme)
 UID: cmp_abc123
 Role: member
 
-Run `hq sync --company acme` to pull vault contents.
+The company's files arrive on this computer by themselves. Run /hq-sync if they do not.
 ```
 
 ### On error:
@@ -66,7 +66,7 @@ This invite was for a different person.
 
 - Accepts both `hq://accept/<token>` magic links and raw tokens
 - Caller's Cognito identity is verified against the invite target
-- After accepting, run `hq sync --company <slug>` to pull vault contents
+- After accepting, the company's files arrive by themselves while HQ is running. If `companies/<slug>/` is not there after a few minutes, run `/hq-sync`
 
 ## See also
 

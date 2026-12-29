@@ -20,7 +20,12 @@ case "$*" in
       n="$(cat "$HQ_FAKE_APP.reads")"; [ "$n" -gt 0 ] || exit 1; echo $((n - 1)) > "$HQ_FAKE_APP.reads"
     fi
     cat "$HQ_FAKE_APP" ;;
-  "deploy access get"*) echo '{"policy":{"companyUid":"cmp_1"}}' ;;
+  "deploy access get"*)
+    case "${HQ_FAKE_POLICY:-}" in # a plain member may not read the policy of a page somebody else made
+      forbidden) echo "You need to be the app owner or a company admin in company acme to manage access. (FORBIDDEN)" >&2; exit 1 ;;
+      down) echo "Could not read access (HTTP 500, HTTP_500)." >&2; exit 1 ;;
+    esac
+    echo '{"policy":{"companyUid":"cmp_1"}}' ;;
   "core deploy-guardrails-check"*) : > "$HQ_FAKE_APP.tgz"; echo "{\"pass\":true,\"tarball_path\":\"$HQ_FAKE_APP.tgz\"}" ;;
   "deploy upload"*) echo "$*" >> "$HQ_FAKE_APP.calls"; [ -z "${HQ_FAKE_AFTER:-}" ] || cp "$HQ_FAKE_AFTER" "$HQ_FAKE_APP"; echo '{"url":"https://plan.example.test"}' ;;
   "deploy takedown"*) echo "$*" >> "$HQ_FAKE_APP.calls" ;;
@@ -41,8 +46,9 @@ chmod +x "$TMP/bin/hq" "$TMP/bin/curl" "$TMP/bin/sleep"
 export PATH="$TMP/bin:$PATH" HOME="$TMP" TMPDIR="$TMP/tmp" HQ_FAKE_APP="$TMP/app" HQ_FAKE_VERSION=5.345.403 HQ_FAKE_SENSITIVE=false
 unset HQ_DEPLOY_SUMMARY_REGATE XDG_CACHE_HOME
 
-app() { # app <accessMode as JSON> <privateMode> <passwordProtected>
-  printf '{"id":"app_1","subdomain":"plan","url":"https://plan.example.test","accessMode":%s,"privateMode":%s,"passwordProtected":%s}\n' "$1" "$2" "$3" > "$HQ_FAKE_APP"
+app() { # app <accessMode as JSON> <privateMode> <passwordProtected> [<policyVersion>]
+  printf '{"id":"app_1","subdomain":"plan","url":"https://plan.example.test","accessMode":%s,"privateMode":%s,"passwordProtected":%s%s}\n' \
+    "$1" "$2" "$3" "${4:+,\"policyVersion\":$4}" > "$HQ_FAKE_APP"
 }
 fails=0
 RUN="" # the run id the last read printed; empty when it refused
@@ -162,6 +168,26 @@ no "update, password without its flag" update plan --company acme --folder "$TMP
 app '"private"' false false
 no "private without its flag" "${full[@]}" --asked none --sensitive false
 no "update, private without its flag" update plan --company acme --folder "$TMP/dist"
+
+# A plain member republishes a company page somebody else made. hq-deploy lets only the
+# owner or a company admin read its policy, so the page's mode and policy version stand in,
+# before the upload and again after it. Nothing else gets weaker.
+export HQ_FAKE_POLICY=forbidden
+app '"company"' false false 4; yes "member, company page" "${full[@]}" --asked none --sensitive true; mine="$RUN"
+said "member keeps company" "keep company true true -"
+yes "member, unchanged" check plan --company acme --run "$mine" --live
+prove "member, still company" 0 "keep company true true -" --run "$mine"
+expect "member, only looks" "$(calls | grep -c takedown)" "0"
+app '"company"' false false 5; no "member, policy changed since" check plan --company acme --run "$mine" --live
+prove "member, policy changed during the upload" 1 "could not prove its access is the one read before" --run "$mine"
+expect "member, left up" "$(calls | grep -c takedown)" "0"
+app '"company"' false false; yes "member, hq without the policy version" "${full[@]}" --asked none --sensitive true; mine="$RUN"
+prove "member, mode alone" 0 "keep company true true -" --run "$mine"
+app '"selected"' false false 2; yes "member, selected page" "${full[@]}" --asked none --sensitive true; said "member keeps selected" "keep selected true true -"
+app '"company"' false false 4; no "member asks to change it" "${full[@]}" --asked selected --sensitive true
+HQ_FAKE_POLICY=down no "policy read fails another way" "${full[@]}" --asked none --sensitive true
+unset HQ_FAKE_POLICY
+yes "owner, company page" "${full[@]}" --asked none --sensitive true; said "owner keeps the company uid" "keep company true true cmp_1"
 
 # A new page through deploy-summary is limited, and the line says so.
 : > "$HQ_FAKE_APP"

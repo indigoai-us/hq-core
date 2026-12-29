@@ -1,16 +1,15 @@
 ---
 name: hq-cowork-sync
 description: Run bidirectional HQ Sync from Cowork.
-allowed-tools: mcp__hq__hq_sync, mcp__hq__hq_whoami
+allowed-tools: mcp__hq__hq_sync, mcp__hq__hq_whoami, mcp__hq__hq_files
 ---
 
 # /hq-cowork-sync — Sync HQ from a sandboxed agent
 
-Runs the same sync engine the HQ Desktop App uses, but from
-inside a sandboxed Claude Code plugin host (Cowork, in particular). Walks
-every cloud-backed company in your local HQ, syncs in both directions
-against the vault, and writes conflict mirror files when divergence is
-detected.
+Asks HQ on the host to sync, from inside a sandboxed Claude Code plugin host
+(Cowork, in particular). Files already sync by themselves in the background
+for every vault on the new sync; for those, this says that the new sync has
+them. Any other vault is synced in both directions.
 
 **Args:** `$ARGUMENTS` — optional flags. Accepted shapes (parse free-text):
 
@@ -25,12 +24,12 @@ Without args, syncs every membership + personal vault with `--on-conflict keep`.
 
 - **You're in Cowork or another sandboxed plugin host.** The sandbox can't see
   `~/.hq/cognito-tokens.json` and `hq` isn't on PATH inside it, so the regular
-  `/hq-sync` skill (which spawns `npx ... hq-sync-runner`) cannot run.
+  `/hq-sync` skill (which runs `hq` on the host) cannot run.
 - **You want native MCP tool-call ergonomics** — observable in the host's tool
   log, not just shell output.
 
 In a regular Claude Code session running on the host directly, prefer the
-unprefixed `/hq-sync` skill — same engine, fewer hops.
+unprefixed `/hq-sync` skill. It covers the same vaults with fewer hops.
 
 ## What you do
 
@@ -62,6 +61,11 @@ unless the user asked for verbose detail.
 
 Quiet by default. Surface:
 - Companies synced (count + names)
+- Companies the new sync has: say their files upload and arrive by themselves,
+  never that they are synced. A company that is missing, or listed as skipped
+  because sync is off, may be on the new sync: call the tool again with
+  `company` before you say sync is off. To confirm one file, use
+  `mcp__hq__hq_files` with action `browse`.
 - Conflicts written (count + the path to `<hqRoot>/.hq-conflicts/index.json`
   if any — the user can run `/resolve-conflicts` next)
 - Errors from any individual company leg (don't swallow them)
@@ -70,9 +74,8 @@ If conflicts were written, mention `/resolve-conflicts` as the next step.
 
 ## Why this skill exists
 
-The unprefixed `/hq-sync` skill resolves HQ root via four config tiers and
-then `exec`s the cloud-runner binary directly with the host's Cognito
-session. None of that works from Cowork's sandbox, where `~/.hq` is not
+The unprefixed `/hq-sync` skill finds the HQ folder and runs the host's `hq`
+command with the host's sign-in. None of that works from Cowork's sandbox, where `~/.hq` is not
 mounted and the host's Node binary isn't reachable. The
 `hq-pack-cowork` MCP server fixes that by running on the host (with full
 auth + binaries) and exposing `hq_sync` as a tool call the sandboxed agent

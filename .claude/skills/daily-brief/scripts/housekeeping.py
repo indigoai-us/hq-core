@@ -70,6 +70,9 @@ BUDGETS_S = {'hq_doctor': 150, 'hq_sync': 480, 'worktree_scan': DEFAULT_BUDGET_S
 # A budget too short to leave that margin gets no --max-runtime: the kill alone.
 SYNC_RUNTIME_MARGIN_S = 20
 SYNC_WATCHDOG_EXIT = 124
+# `hq sync now` exits 3 when it moved nothing on purpose: the company is on the
+# new sync, or sync is turned off for it here.
+SYNC_HANDED_OVER_EXIT = 3
 STALE_WORKTREE_DAYS = 7
 NEEDS_COMPANY = 'needs a company'
 # Checks that run against one company; without --company they are skipped.
@@ -281,6 +284,17 @@ def sync_command(company, root, budget):
     return cmd + ['--message', 'daily-brief housekeeping']
 
 
+def handed_over_record(err, duration_s):
+    if re.search(r'(started a sync now|syncing right now|finished a sync less than|Asked HQ to finish setting it up)', err or ''):
+        return task_record('hq_sync', summary='Sync: the new sync is handling this company in the background', duration_s=duration_s)
+    if re.search(r'(?m)^(Sync is off for|Cloud sync is off)', err or ''):
+        return task_record('hq_sync', skipped='sync is turned off here', duration_s=duration_s)
+    if 'hq daemon start' in (err or ''):
+        return task_record('hq_sync', error="HQ's background service is not running", duration_s=duration_s)
+    lines = [x for x in (err or '').strip().splitlines() if not x.startswith('Started HQ')]
+    return task_record('hq_sync', error=lines[0] if lines else 'the new sync did not answer', duration_s=duration_s)
+
+
 def check_sync(company, root, budget):
     # --on-conflict abort: never prompt, never overwrite; --lock-timeout 0: never
     # wait on another HQ operation (the HQ Sync app often holds the lock).
@@ -294,6 +308,8 @@ def check_sync(company, root, budget):
     d = time.monotonic() - t0
     if to or rc == SYNC_WATCHDOG_EXIT:
         return task_record('hq_sync', timed_out=True, duration_s=d)
+    if rc == SYNC_HANDED_OVER_EXIT:
+        return handed_over_record(err, d)
     if rc != 0:
         text = (err or out or '').strip().splitlines()
         reason = text[-1] if text else f'exit {rc}'

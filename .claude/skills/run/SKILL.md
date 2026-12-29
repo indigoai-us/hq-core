@@ -110,7 +110,7 @@ Run 'run' (no args) to list available workers.
 ```
 Stop.
 
-If the entry exists but `{worker_path}/worker.yaml` is not on disk, stop. Tell the user the worker is listed in the registry but the directory is missing. Do not run a raw repo script as a substitute. Suggest `hq sync` to fetch the worker, `/hq-access {worker_path}` for a single path, or `hq reindex` to drop the stale row.
+If the entry exists but `{worker_path}/worker.yaml` is not on disk, stop. Tell the user the worker is listed in the registry but the directory is missing. Do not run a raw repo script as a substitute. Suggest `/hq-sync` to fetch the worker, `/hq-access {worker_path}` for a single path, or `hq reindex` to drop the stale row.
 
 ### 3b. Read worker.yaml
 

@@ -241,6 +241,26 @@ def test_check_sync_other_exit_codes_still_fail():
     assert rec['ok'] is False and rec['error'], rec
 
 
+def test_check_sync_handed_over_is_not_a_failure():
+    """Exit 3 is `hq sync now` moving nothing on purpose. Only a new sync that is
+    not running is a problem, and none of them read as up to date."""
+    first = 'This company (acme) syncs with the new sync engine'
+    cases = [
+        (first + '; started a sync now.', True, 'in the background'),
+        ('Sync is off for acme on this computer, so it was refused immediately.', False, 'turned off here'),
+        (first + ", but HQ's background service is not running. Open HQ, or run `hq daemon start`.",
+         False, 'background service is not running'),
+    ]
+    for err, good, words in cases:
+        _, fake = _fake_sync(3, err + '\nTo see what the new sync is doing, run `hq sync-core status`.')
+        saved, hk.run_bounded = hk.run_bounded, fake
+        try:
+            rec = hk.check_sync('acme', '/tmp/hq', 360)
+        finally:
+            hk.run_bounded = saved
+        assert rec['ok'] is good and words in rec['summary'] and 'up to date' not in rec['summary'], rec
+
+
 def test_sync_command_short_budget_has_no_max_runtime():
     """A --budget too short to leave the report margin gets no --max-runtime
     (never a 1-second limit); the hard kill is the only stop."""

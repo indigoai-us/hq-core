@@ -61,7 +61,8 @@ Creating company "Acme Corp" (acme-corp)...
 ├─────────────────────────────────────────────┤
 │  Next steps:                                │
 │    • Run hq members invite <email>          │
-│    • Run hq sync to push files              │
+│    • Files upload while HQ is running       │
+│      (or run /hq-sync)                      │
 └─────────────────────────────────────────────┘
 ```
 
@@ -91,7 +92,8 @@ Joining company via invite...
 │  Role:     member                           │
 ├─────────────────────────────────────────────┤
 │  Next steps:                                │
-│    • Run hq sync to pull latest files       │
+│    • Files arrive while HQ is running       │
+│      (or run /hq-sync)                      │
 └─────────────────────────────────────────────┘
 ```
 

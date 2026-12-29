@@ -30,7 +30,7 @@ matching `hq` subcommand.
 | Tool name | Wraps | Notes |
 |---|---|---|
 | `hq_whoami` | `hq whoami` | Identity + session expiry check. |
-| `hq_sync` | `hq sync now` | Bidirectional sync. Defaults to `--all` (every membership + personal); `company` / `personal` to scope. |
+| `hq_sync` | `hq sync now` | Bidirectional sync. Defaults to `--all` (every membership + personal); `company` / `personal` to scope. A vault on the new sync is reported as handled, not as an error. |
 | `hq_team_sync` | `hq team-sync` | One-way down-sync of joined-team content. `team` to scope, `dryRun` to preview. |
 | `hq_search` | `qmd query` | Hybrid full-text + semantic search (expansion + RRF + rerank). |
 | `hq_qmd` | `qmd ...` | qmd-first HQ search/read workflow: collections, status, ls, get, multi-get, search, vsearch, query, ask, update. |

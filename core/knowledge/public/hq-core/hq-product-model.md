@@ -174,7 +174,7 @@ Reference: [plans-and-pricing.md](plans-and-pricing.md).
 | Share a file or folder | `/hq-share`, `/hq-files`; console `/vault` |
 | Publish an artifact | `/deploy` |
 | Read deploy comments | `/deploy` owner routes, or the side pane on the deployed page |
-| Sync files | `/hq-sync`, `hq sync now`; the desktop app syncs in the background |
+| Sync files | Files sync in the background; `/hq-sync` checks every vault |
 | Search local HQ | `hq search`, `/search`, `qmd` |
 | Upgrade or check billing | `hq billing`, or console Billing |
 | Promote, retire, or demote a company | `hq cloud provision\|retire\|demote company <slug>` |

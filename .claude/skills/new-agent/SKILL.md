@@ -65,7 +65,7 @@ layer above it silently useless:
 |---|---|---|---|
 | 1. Identity | Cognito principal + agent email (`agt-<ulid>@agents.{your-domain}.ai`) | `hq agents provision` (paid — billing-gated) / `hq members invite` | `hq whoami` on the agent runtime |
 | 2. Membership | Row in the company's member list | `hq members invite` + `/accept` on the agent runtime | `hq members list --company {co}` |
-| 3. Company vault | Company directory synced into the agent's HQ | company is cloud-backed (`/designate-team`) + `hq sync pull --company {co}` on the agent runtime | agent sees `companies/{co}/` locally |
+| 3. Company vault | Company directory synced into the agent's HQ | company is cloud-backed (`/designate-team`); the files then arrive on the agent runtime by themselves | agent sees `companies/{co}/` locally |
 | 4. Secrets & files | Read grants on vault secrets + file ACLs | `hq secrets share`, `hq files` | `hq secrets list --company {co}` on the agent runtime |
 | 5. Runtime config | MCP servers, Slack tokens, model creds registered in the agent's own `.mcp.json`/settings | paste-ready bootstrap block (this skill generates it) | agent runs its probe checklist |
 
@@ -102,7 +102,7 @@ produces the exact bootstrap block and verifies via probe instead.
 - Company must resolve to a slug in `companies/manifest.yaml` **and** be
   cloud-backed (`cloud_uid` present). If it is not cloud-backed, stop and route
   to `/designate-team` first. Without a cloud entity, there is no company vault
-  directory for `hq sync pull --company {co}` to sync.
+  for the agent to sync.
 
 ### 2. Interview — define the job before the grants
 
@@ -183,7 +183,7 @@ addressed to whoever operates that runtime (often the agent itself via DM):
 # --- HQ agent bootstrap: {agent} @ {co} ---
 hq login                      # or hq whoami --json if already authenticated
 # /accept <token>             # only if membership is still pending
-hq sync pull --company {co}  # pulls the permitted company vault files
+ls companies/{co}/            # company files arrive by themselves; if missing after a few minutes, run /hq-sync
 hq secrets list --company {co}   # must show the granted keys
 # Mount secrets per-invocation — never export or paste values:
 #   hq secrets exec --company {co} --only KEY1,KEY2 -- <command>
@@ -197,14 +197,18 @@ edits shared user-global config files.
 
 ### 6. Write the mission brief
 
-Create `companies/{co}/knowledge/agents/{agent-name}-brief.md` and push it with
-`hq sync push <path> --company {co}`.
+Create `companies/{co}/knowledge/agents/{agent-name}-brief.md`. HQ uploads it by
+itself. Check that it is in the vault before you tell the agent about it:
 
-> Path matters: the sync engine only ships known company subdirs (`knowledge/`,
-> `projects/`, `policies/`, …). A file under an unrecognized top-level dir like
-> `companies/{co}/agents/` is EXCLUDED by a built-in ignore rule and silently
-> never reaches the vault — the push output says "Pushed 0 file(s)". Always
-> check the push output line for the ✓ before assuming the brief shipped.
+```bash
+hq files browse companies/{co}/knowledge/agents/ --company {co}
+```
+
+If it is not listed after a few minutes, run `/hq-sync` and check once more. Still
+not there: tell the operator, and do not point the agent at it yet.
+
+> Path matters: keep the brief under `knowledge/`. A file in a folder HQ does not
+> know, like `companies/{co}/agents/`, may never reach the vault.
 
 The brief contains:
 
@@ -217,7 +221,7 @@ The brief contains:
 - What is intentionally NOT granted and why (e.g. "QuickBooks excluded — live
   QBO stays a human-side monthly reconciliation").
 
-The brief syncs to the agent on its next `hq sync pull --company {co}`. It is the
+The brief reaches the agent by itself with the company's other files. It is the
 durable answer to "what am I supposed to do and with what," beyond chat history.
 
 ### 7. Verification probe — the done gate
@@ -226,7 +230,7 @@ DM the agent (via `hq dm` or its Slack channel) the bootstrap block plus a
 probe checklist:
 
 1. `hq whoami` → correct identity
-2. Run `hq sync pull --company {co}` and confirm `companies/{co}/` is present
+2. Confirm `companies/{co}/` is present (run `/hq-sync` first if it is not)
 3. `hq secrets list --company {co}` → every granted key visible
 4. One end-to-end read per data source (e.g. `SELECT 1` through the RO URL, a
    Stripe balance read) via `hq secrets exec`

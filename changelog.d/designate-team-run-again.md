@@ -1,0 +1,2 @@
+- Fixed (`/designate-team` when the first upload stops): members now get their access to the shared folders even when the first upload does not finish, and the message says to run `/designate-team <company>` again. Before, the skill stopped ahead of that step.
+- Changed (`/designate-team` run again): it keeps the access you already set on a folder, and asks before it opens a folder that has none to the whole team.

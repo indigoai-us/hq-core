@@ -230,7 +230,8 @@ is on an `agents.` domain or has an `agt-`, `conn-` or `otp-` local part.
 
 ## Sync
 
-- The desktop runs the hq-cloud sync runner through
+- Vaults on new sync are synced by HQ's background service (`hq-syncd`).
+- For vaults that have not moved, the desktop runs the hq-cloud sync runner through
   `npx -y --package=@indigoai-us/hq-cloud@~6.18.5 hq-sync-runner`
   (`HQ_CLOUD_VERSION` in `crates/hq-desktop-core/src/hq_cloud.rs`). The `hq`
   CLI uses the same hq-cloud line, so Update/Restore and `hq rescue` run the

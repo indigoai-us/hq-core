@@ -28,7 +28,7 @@ NL → cron: `hq core jobs schedule-parse [--tz IANA] "<text>"`
 |--------|--------|
 | `/schedule add "…"` | Checklist + NL schedule → validated YAML |
 | `/schedule list` | Registry YAML ∪ hq-pro status |
-| `/schedule rm <id>` | Delete job file + sync push |
+| `/schedule rm <id>` | Delete the job file and check it is gone from the vault |
 | `/schedule enable\|disable <id>` | Flip `enabled` + validate + sync |
 | `/schedule run-now <id>` | Remote one-shot on Outpost (when runner exists) |
 | `/schedule probe [id]` | Trigger / show Outpost requirements probe status |
@@ -62,13 +62,14 @@ Args arrive in `$ARGUMENTS`.
    writes without checklist confirmation.
 6. **Cron only in YAML.** NL schedules are resolved at add time and never
    stored raw (`hq core jobs schedule-parse`).
-7. **After every mutation** (add/rm/enable/disable): push so the box sees it:
+7. **After every mutation** (add/rm/enable/disable): HQ uploads the change by
+   itself. Check that the vault has it, because the box reads it from there:
    ```bash
-   hq sync push --personal --hq-root <hqRoot> --on-conflict overwrite -- \
-     personal/jobs personal/settings/schedule-alerts.yaml
+   hq files cat personal/jobs/<id>.yaml --personal
    ```
-   For company-scoped jobs also push `companies/<co>/jobs` (or
-   `hq sync push --company <co> -- …`).
+   For a company job, use `hq files cat companies/<co>/jobs/<id>.yaml --company <co>`.
+   If the change is not there after a few minutes, run `/hq-sync` and check once
+   more. Still not there: stop and tell the user the box does not have it yet.
 8. **Company Outposts register jobs through the CLI.** A job on a company
    Outpost runs only after `hq outposts jobs register --company <co>
    [--outpost <name|id>] --prompt … --cron … --timezone …` accepts it. A YAML
@@ -223,12 +224,12 @@ requirements:
 
 `exec` is either `prompt:` or `skill:` (+ optional `args`), never both.
 
-### 5. Validate → sync
+### 5. Validate → check the vault
 
 ```bash
 hq core jobs validate personal/jobs/{id}.yaml   # or company path
-# on success:
-hq sync push --personal --on-conflict overwrite -- personal/jobs personal/settings/schedule-alerts.yaml
+# on success, HQ uploads it by itself; check that it arrived (hard rule 7):
+hq files cat personal/jobs/{id}.yaml --personal
 ```
 
 ### 6. Report
@@ -257,7 +258,14 @@ Never hide a registry job because status failed.
 - Resolve file by `id` (scan registry dirs).
 - rm: delete file. enable/disable: set `enabled` true/false via yq, re-validate.
 - Ensure alert profile exists on first mutation.
-- Sync push affected paths.
+- Check the vault has the change (hard rule 7).
+- rm: a file deleted here can stay in the vault. If `hq files cat` still shows
+  it, preview with `hq files delete companies/<co>/jobs/<id>.yaml --company <co>
+  --dry-run` (personal job: `personal/jobs/<id>.yaml --personal`). The preview
+  must list that one file and nothing else. Show it and ask. Only after a yes,
+  run it again with `--yes` in place of `--dry-run`, then check with `hq files
+  cat` that it is gone. No yes, or nobody to ask: leave it and say the job is
+  still in the vault.
 - enable does **not** claim the job is ready — readiness stays API-driven.
 
 ## `/schedule probe [id]`

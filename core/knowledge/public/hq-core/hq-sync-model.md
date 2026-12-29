@@ -12,10 +12,19 @@ verified_against:
 
 # HQ sync model
 
-How local HQ content reaches the cloud vault and comes back. The sync engine
-is the `@indigoai-us/hq-cloud` package. The `hq` CLI bundles it, and the
-desktop app runs its `hq-sync-runner` bin. Command details are in
-`hq-cli-reference.md`.
+How local HQ content reaches the cloud vault and comes back. Command details
+are in `hq-cli-reference.md`.
+
+There are two sync engines, and each vault on a computer uses one of them:
+
+- **New sync** (`hq-syncd`). HQ's background service runs it. Files upload and
+  arrive by themselves. `hq sync-core status` shows what it is doing.
+- **Old sync** (the `@indigoai-us/hq-cloud` package and its `hq-sync-runner`
+  bin). It only serves vaults that have not moved to new sync. The server
+  refuses it for a vault that has moved.
+
+The sections below on conflicts, the sync journal and the runner version
+describe old sync.
 
 ## Two kinds of vault
 
@@ -127,7 +136,13 @@ guide: [sync-size-limits.md](sync-size-limits.md).
 | `hq sync push [paths...]` | Push to one company (`--company`), the personal vault, or `--all`. |
 | `hq sync pull` | Pull permitted files. Same target flags. |
 | `hq daemon sync status --local` | Summary of the local sync journal. |
-| `/hq-sync` skill | Runs `hq-sync-runner --companies --direction both --on-conflict keep` for every cloud-backed company. |
+| `/hq-sync` skill | Runs `hq sync push --all` and `hq sync pull --all` with `--on-conflict keep`, then hands each vault on the new sync over to it (exit 3 from `hq sync` means handed over or turned off here, and that nothing moved). |
+
+On a vault that has moved to new sync, some CLI versions refuse `hq sync now`,
+`push` and `pull` with exit 3 and move nothing, because new sync has the vault.
+Read the message: exit 3 also comes when sync is turned off on this computer or
+HQ's background service is not running. To check that a file arrived, use
+`hq files browse` or `hq files cat`.
 
 All sync operations, `hq rescue`, and `hq reindex` share one per-root
 operation lock. `--lock-timeout <seconds>` bounds the wait (default 300 for

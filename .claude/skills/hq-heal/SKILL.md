@@ -143,9 +143,8 @@ propose exactly these fixes, in this order:
    keeps network off; on macOS the `network_access = true` key in HQ's
    `.codex/config.toml` is not honored by that sandbox. Full access is the mode HQ
    ships in its own config (`sandbox_mode = "danger-full-access"`).
-2. If Full access is greyed out or the user prefers not to change the chat mode, run
-   the sync outside the sandbox: `hq sync` in Terminal, or the HQ Sync menubar app.
-   Both use the same sync engine and are never sandboxed.
+2. If Full access is greyed out or the user prefers not to change the chat mode, open
+   the HQ desktop app. It syncs in the background, outside the sandbox.
 
 If the host is not Codex and the error still carries `EPERM` on `connect`, name the
 blocker instead: a corporate proxy, VPN, or endpoint agent that refuses outbound 443
