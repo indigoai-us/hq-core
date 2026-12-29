@@ -184,6 +184,10 @@ jobs:
         run: bash core/scripts/tests/setup-facts.test.sh
       - name: /setup only counts past AI work before a yes, and never shows a key
         run: bash core/scripts/tests/setup-past-work.test.sh
+      - name: /hq-sync goes through hq and never claims a handed-over sync moved files
+        run: bash .claude/skills/hq-sync/tests/hq-sync-run.test.sh
+      - name: /create-monitor makes the right HQ Desktop call for each place and never opens a second copy
+        run: bash core/scripts/tests/create-monitor-place.test.sh
 
   git-mutation-guard:
     if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.draft == false || (github.repository == 'indigoai-us/hq-core-staging' && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-hosted-runners') && vars.HQ_AWS_RUNNERS != 'off' && vars.HQ_STAGING_RUNNER_LINUX_ARM != '')))) || (github.event_name == 'schedule' && github.repository == 'indigoai-us/hq-core-staging') }}

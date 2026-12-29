@@ -729,7 +729,7 @@ instructions: |
   their HQ. Do not run a sync yourself: the desktop app keeps HQ Sync running,
   and that sync claims any invitations waiting for them. This check takes
   seconds, and the person is waiting on it. Only if they say they were invited
-  and the company is not there, run `hq sync now` once, in the foreground, and
+  and the company is not there, run `/hq-sync` once, in the foreground, and
   read its result; if the company is still missing, use `/accept` with the
   link from their invite email, never "you are alone". Never block setup on HQ Cloud. If they are not signed in, walk them through it and wait. Tell them
   in one line what landed: who they are signed in as, and which companies they

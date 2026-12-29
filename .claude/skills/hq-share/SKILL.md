@@ -251,8 +251,8 @@ a plain, one-line confirmation in chat:
 This path produces **no URL** — the share-session capability / Markdown-render
 / redaction rules (Step 5, Rules #1–2) do **not** apply here. `hq files share`
 only writes the ACL; it does not upload files. If the prefix maps to a local
-`companies/{company}/` path that hasn't been pushed, run
-`hq sync push <local-path> --company <slug> --on-conflict keep` first
+`companies/{company}/` path, HQ uploads the files by itself. Check that they are
+there first with `hq files browse companies/<slug>/<path> --company <slug>`
 (hq-files "Rules for Agent Workflows" #3). **Stop here — skip Step 5.**
 
 ### 4a. Re-mint instead of delivering a stale link
@@ -358,8 +358,8 @@ artifact — in those contexts use the redacted form
 
 8. **Not the path for company-wide infra distribution.** Company team members
    already get company-vault content by membership/role via sync — not per-path
-   grants. To distribute company infrastructure, use `hq sync push --company
-   <slug>`, not `/hq-share` (policy
+   grants. To distribute company infrastructure, save it in the company's
+   folder and let sync carry it, not `/hq-share` (policy
    `hq-company-infra-distributes-by-membership-sync-push`). Reserve `/hq-share`
    grants for specific paths to specific principals (external / cross-company,
    or a deliberate `@all` read share of one prefix).

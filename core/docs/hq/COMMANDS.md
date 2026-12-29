@@ -29,6 +29,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/conduct-runners` | core | All runtimes (`hq-cli`) | Advanced mode of /conduct: detached hq runners CLI processes with admission, keep-alive, Outpost, and non-Claude engines. Triggers: /conduct-runners, /conduct --runner runner. |
 | `/core:work-mesh` | package | All runtimes | Work Mesh Live — automatic presence via hq daemon; context reconcile/organize; manual session task-status, blocked, and note only. |
 | `/daily-brief` | core | All runtimes (`hq-cli`) | Build the Daily Brief across personal work and permitted companies by sweeping sessions, PRs, CI, DMs, signals, and fleet into brief.json. Triggers: 'daily brief', 'create brief', scheduled brief. |
+| `/desktop-surfaces` | core | All runtimes | Put something in HQ Desktop: a live side panel, a Home or Overview card, a page of its own, or a rail pin. Picks the right one and places it. |
 | `/handoff` | core | All runtimes | Preserve session state for a follow-up agent with handoff files and commits. |
 | `/handoff-all` | core | Claude Desktop only (`mcp__ccd_session_mgmt`) | Tell every open Claude Code desktop session to run /handoff, then collect each session's /resumework command. Triggers: \\"handoff all sessions\\", \\"wrap up every session\\". |
 | `/handoff-and-archive` | core | Claude Desktop only (`mcp__ccd_session_mgmt`, `hq-cli`) | Run /handoff, then archive this Claude Code desktop session. Shortcut for /handoff --archive. Triggers: \\"handoff and archive\\", \\"wrap up and close this session\\". |
@@ -161,6 +162,7 @@ if none match, the first group whose keywords match a word in its description; o
 | `/capacity` | core | All runtimes (`hq-cli`) | Show usage, limits and reset times for every signed-in AI account (Claude, Codex, Grok) as a card in chat, or a table in a terminal. |
 | `/cleanup` | core | All runtimes | Audit and clean HQ structures, indexes, and stale content. |
 | `/convert-codex` | core | All runtimes | Add Codex support to older Claude-first HQ roots without breaking Claude setup. |
+| `/create-monitor` | core | All runtimes | Put a live terminal monitor (TUI) in an HQ Desktop side panel, beside Home or a project, on the Mosaic, in a tab, or floating. Reuses a running copy. |
 | `/create-skill` | core | All runtimes (`hq-cli`) | Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills. |
 | `/decision-queue` | core | All runtimes (`hq-cli`) | Resolve pending user decisions one at a time, one picker per item. The only owner-facing ask path for /super-conductor. |
 | `/domain-modeling` | core | All runtimes | Sharpen a project's domain terms and maintain GLOSSARY.md as its glossary. Triggers: \\"what should we call this\\", \\"domain model\\". |

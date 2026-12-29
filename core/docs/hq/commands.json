@@ -13,7 +13,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/accept/SKILL.md",
-      "hash": "sha256:317ccf5999d76c29454f7d4b011c06c98a5ea6e157214707482be98987a5e56a",
+      "hash": "sha256:10340540bc29e067784270378d8c7fdac87237655cb3c2ea24b1b00378ae5d5e",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -514,6 +514,32 @@
       "collisions": []
     },
     {
+      "name": "create-monitor",
+      "description": "Put a live terminal monitor (TUI) in an HQ Desktop side panel, beside Home or a project, on the Mosaic, in a tab, or floating. Reuses a running copy.",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/create-monitor",
+      "skillUid": null,
+      "group": "other",
+      "source": ".claude/skills/create-monitor/SKILL.md",
+      "hash": "sha256:87466dd83af0fc1b33725d94173bb5016ca1160438ec60f8de5a1c3790b16e1d",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      },
+      "compatibility": "Needs HQ Desktop on macOS, the build that shows panes. Elsewhere the script stops with a clear message. Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
+      "collisions": []
+    },
+    {
       "name": "create-skill",
       "description": "Create a shared company skill in HQ with a durable identity and ACL governance. Not for personal or local-only skills.",
       "scope": "core",
@@ -689,7 +715,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/designate-team/SKILL.md",
-      "hash": "sha256:d07b920a34831a30108638dbb342ce2b6047d8bb8a8287b14ce87c9516a153c0",
+      "hash": "sha256:8bb0eda73df12b7aaa2dca7193c36ff965d95f62eefccac30b896a1f58ab7882",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -705,6 +731,32 @@
       "requires": [
         "hq-cli"
       ],
+      "collisions": []
+    },
+    {
+      "name": "desktop-surfaces",
+      "description": "Put something in HQ Desktop: a live side panel, a Home or Overview card, a page of its own, or a rail pin. Picks the right one and places it.",
+      "scope": "core",
+      "tags": [],
+      "searchTerms": [],
+      "invoke": "/desktop-surfaces",
+      "skillUid": null,
+      "group": "session state",
+      "source": ".claude/skills/desktop-surfaces/SKILL.md",
+      "hash": "sha256:5f3bc83927574c77f61f1301efd421c29f65100f8fa0d21df240f60810e8ac41",
+      "duplicates": {
+        "exact": [],
+        "drifted": [],
+        "near": []
+      },
+      "compatibility": "Needs HQ Desktop on macOS, the build that has pages and boards. Elsewhere the scripts stop with a clear message. Works across Claude Code, Codex CLI, Grok Build, and Antigravity.",
+      "runtimes": [
+        "claude",
+        "codex",
+        "grok",
+        "antigravity"
+      ],
+      "requires": [],
       "collisions": []
     },
     {
@@ -1173,7 +1225,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-access/SKILL.md",
-      "hash": "sha256:b50e03cfa97b26d098785010f0ac8806b5fe73dab1b3c48a42d07643e659445c",
+      "hash": "sha256:c3c709adc9dea50f0ed0f2d46c6ad8cb28321896ec253af9012d0a4d87a536c9",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1285,7 +1337,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-files/SKILL.md",
-      "hash": "sha256:674d3175985b690b29631f412e268600264a258a41cca860974dea7f7a9db0b4",
+      "hash": "sha256:cabc7b935908e87baff80d15a360b36b229cda75d7d98bef6be5c338c152d924",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1313,7 +1365,7 @@
       "skillUid": null,
       "group": "session state",
       "source": ".claude/skills/hq-heal/SKILL.md",
-      "hash": "sha256:e0dbbb72fadce4e0b39377272673189456d8d9e577a1e87175129c2b385044b5",
+      "hash": "sha256:38cf64e6efa9acaa6a3f9f8edd773ea15c1b8a05f159c7f8e3e2f5ddbdeacd37",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1481,7 +1533,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/hq-share/SKILL.md",
-      "hash": "sha256:a922bebcca43d9ea1d881ee1af4089a93c2fa188883ee55e947f6927d8926ed7",
+      "hash": "sha256:bf652a1d12a221e9c36d5c1fc41ca83a78edfab32ed80c9dad837fb7a708cc8d",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1543,7 +1595,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/hq-sync/SKILL.md",
-      "hash": "sha256:c617d91efe467998e553a1fede1c057db7c8261aa88bdf167fdeb14a868b6170",
+      "hash": "sha256:291dc58990c81bd837d32753c44ee9399e50b7a585a7a4ee82c4d558de78399d",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -1977,7 +2029,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/new-agent/SKILL.md",
-      "hash": "sha256:0c11812926a6e4e51f041bddc96dad70868062789d5c33a3b05917928304124c",
+      "hash": "sha256:5b20f9abc6ef5b7d99dc60d313523a4bdf3fa720354f01c20d56087cbaf4b9d4",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2005,7 +2057,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/new-hire/SKILL.md",
-      "hash": "sha256:059510bc59e7d74e35eca2b1dde1cf428e34cef68d5b82e0537ab3108d163ddf",
+      "hash": "sha256:08cbefdf8390e5803287c8ace2a379244d1a72d0ba6790dbbe64636aa478f396",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2087,7 +2139,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/onboard/SKILL.md",
-      "hash": "sha256:1a7072d9deb9abfab974c983d3133328c53e7468fffa6cfed8c62d2e59b0f2f6",
+      "hash": "sha256:46019147d0323d6ec8cb4589937a58619096f77b7949263f2db21c880b14fa61",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2685,7 +2737,7 @@
       "skillUid": null,
       "group": "other",
       "source": ".claude/skills/run/SKILL.md",
-      "hash": "sha256:22345b87d3d53455fd9741068b8c8c3ce6e99763a7c148a5ab7bccfa49588a71",
+      "hash": "sha256:97775c85010eead8617667c3f6e6cce4d8c87ac479baaf67a4424aafd9706368",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -2763,7 +2815,7 @@
       "skillUid": null,
       "group": "share",
       "source": ".claude/skills/schedule/SKILL.md",
-      "hash": "sha256:14a338247ba594f1da1d5adf4311cfe77610c4982d019bd2af1bafcb3587030c",
+      "hash": "sha256:8fad4e376c04e8e79d1fea933544d46f4cdbe8c4189ccec565ec8f9586d85d84",
       "duplicates": {
         "exact": [],
         "drifted": [],
@@ -3576,7 +3628,7 @@
       "skillUid": null,
       "group": "sync",
       "source": "core/packages/hq-pack-cowork/skills/hq-cowork-sync/SKILL.md",
-      "hash": "sha256:0ecdb8fb6d23c133f17adc8c01680c62cd1a8d788870c6fab29b7edec6b61b1d",
+      "hash": "sha256:088b9b63814b99e9521baf637cf335c7cae98a06d2612dc46018c8627689b591",
       "duplicates": {
         "exact": [],
         "drifted": [],

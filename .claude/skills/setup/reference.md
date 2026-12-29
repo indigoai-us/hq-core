@@ -51,9 +51,9 @@ company with the same name would leave them alone in it.
 - `ready`: use `company`. There is nothing to create.
 - `not-here-yet`: they have the companies in `companiesNotHereYet`, but the files are not
   on this computer. Use the `/hq-sync` skill once, quietly, and read the facts again.
-- `none`: they have no company, or an invite they have not used yet. Use `/hq-sync` once,
-  which picks up an invite sent to their email, and read the facts again. Still `none`:
-  create it, as below.
+- `none`: they have no company, or an invite they have not used yet. Signing in picks up an
+  invite sent to that email. If they expect one, use `/accept` with the link from the email,
+  or `/hq-login` again, and read the facts again. Still `none`: create it, as below.
 - `unknown`: HQ could not be asked. Use `/hq-sync` once and read the facts again. Still
   `unknown`: do not create anything. Say that HQ cannot be reached right now, and carry
   on in `personal/` until it can.
@@ -104,14 +104,15 @@ left out. Over about 500 files, ask which folders matter. A rule their AI should
 follow goes in with the `/learn` skill.
 
 A saved file is only on this computer until it is uploaded, and a teammate cannot
-see it before that. Upload what you saved, and nothing else:
+see it before that. HQ uploads it by itself. See it in the company before you say it
+is in HQ:
 
 ```bash
-hq sync push --company {slug} companies/{slug}/knowledge/{file or folder}
+hq files browse companies/{slug}/knowledge/ --company {slug}
 ```
 
-If it says the company is on the new sync, it uploads by itself. Either way, see it
-in the company with the `/hq-files` skill before you say it is in HQ.
+If it is not listed after a few minutes, use the `/hq-sync` skill and look once
+more. Still not there: say it is saved on this computer but not in HQ yet.
 
 **Make a client workspace:** `companies/{slug}/clients/{client}/`, one folder for each
 client, with what the team needs to work with them. Clients never share a folder.
@@ -631,35 +632,21 @@ Inspect `.authenticated` in the JSON; a signed-out result also exits 0.
   `/hq-login`, and skip the rest of Phase 0c.
 
 There is **no command that lists "companies I've been invited to."** Modern
-invites are email-keyed and claimed automatically the first time sync runs (the
-sync-runner "claim dance"). So do not promise an invite list — claim them via
-sync in step 2.
+invites are email-keyed, and HQ claims them when the invited person signs in
+(not with a Microsoft sign-in, which needs `/accept`). So do not promise an
+invite list.
 
-### 2. Ensure sync + claim invites
+### 2. Ensure sync
 
-Once signed in, run a full sync via the `/hq-sync` skill (engine:
-`hq sync pull --all` / `hq-sync-runner --companies --direction both`). This fires
-the claim dance — auto-accepting any email-keyed pending invites — and pulls
-every cloud company the user belongs to.
+Once signed in, run a full sync via the `/hq-sync` skill. It covers every cloud
+company the user belongs to. A company on the new sync is handed over: its files
+arrive by themselves, so an empty folder right after is not a failure.
 
-The runner emits `setup-needed` when a run cannot proceed. It carries a `reason`
-and, when relevant, a `pendingInviteCount` — read both and act on them. Do NOT
-fall through to the solo path on a bare `setup-needed`:
+If it says the account is not in a company yet, do NOT conclude they are solo.
+Ask whether someone invited them. If so, use `/accept <link-or-token>` with the
+link from the email, then sync again. If not, the solo path is correct.
 
-- `reason: "no-memberships"` with `pendingInviteCount > 0` — the user has an
-  invite that has not been accepted. Say so, and tell them to run
-  `/accept <link-or-token>`, then re-run sync. This is the single most common
-  reason someone is wrongly told they are solo.
-- `reason: "no-memberships"` with no pending invites — genuinely no company yet.
-  The solo path is correct here.
-- `reason: "no-person-entity"` — signed in, but there is no personal entity to
-  sync into. Usually a **legacy magic-link** invite; point them to
-  `/accept <link-or-token>` to redeem it, then re-run sync.
-- If sync errors (network, transport), report it plainly and continue.
-
-An older runner emits `setup-needed` with no `reason` at all. Treat that as
-"unknown — do not conclude solo", and offer `/accept` rather than asserting the
-user has no team.
+If sync errors (network, transport), report it plainly and continue.
 
 ### 3. Report what landed
 
@@ -671,11 +658,8 @@ avoid re-introducing.
 
 Resolve the company list in this order:
 
-1. **The runner's `fanout-plan` event** from the sync you just ran. It lists
-   every company target the run resolved, with slug and name. This is free —
-   you already have it.
-2. **`GET /membership/me`** via the vault client, if you need to resolve
-   membership without a sync in hand.
+1. **`bash core/scripts/setup-facts.sh`**, which asks HQ for their companies.
+2. **What `/hq-sync` just printed**: it names each company it synced or handed over.
 3. **The manifest grep, fallback only** — use it when the API is unreachable,
    and say that the answer is local-only:
 
@@ -689,9 +673,8 @@ Then report:
   the companies. A user who was just told they are on a team and cannot see
   which one has not actually been told anything.
 - API says companies exist but the manifest grep disagrees → report the API
-  answer, and note that local routing has been repaired (the sync runner
-  reconciles the manifest entry and seeds `activeCompany` on the way through;
-  a freshly written manifest propagates on the NEXT sync).
+  answer. Sync adds the missing manifest entry by itself once the company's
+  files arrive.
 - Nothing resolved, and no pending invites → "You're signed in. No cloud
   companies yet — you're solo for now, that's fine."
 

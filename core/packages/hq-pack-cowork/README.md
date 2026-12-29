@@ -61,7 +61,7 @@ hq-pack-cowork/
 | Tool | Wraps | Purpose |
 |---|---|---|
 | `hq_whoami` | `hq whoami` | Identity + session expiry check. |
-| `hq_sync` | `hq sync now` | Bidirectional sync. Defaults to all memberships + personal. |
+| `hq_sync` | `hq sync now` | Sync now, or say that the new sync has the vault. Defaults to all memberships + personal. |
 | `hq_team_sync` | `hq team-sync` | One-way down-sync of joined-team content. |
 | `hq_search` | `qmd query` | Hybrid full-text + semantic search across HQ content. |
 | `hq_qmd` | `qmd collection/list/get/multi-get/search/vsearch/query/ask/update` | Default qmd-first HQ search/read workflow through host transport. |

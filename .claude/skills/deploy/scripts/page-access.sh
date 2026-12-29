@@ -17,6 +17,10 @@
 #         Adds the id of an app this run just made, or the policy's company.
 #   check <app name> (--company <slug> | --personal) --run <id> [--live]
 #         Prints "<do> <mode> <gated> <existed> <company uid or ->" from the note.
+#         A company or selected page kept by a plain member has "-" there: only the
+#         page's owner or a company admin may read its policy, so the note holds the
+#         mode and policy version from the page's record instead, and --live and
+#         prove require them unchanged.
 #         do: keep (write no access), set (write <mode>), open (new page, no gate).
 #         --live also reads the page again: it must have the access the note says.
 #   prove <app name> (--company <slug> | --personal) --run <id> [--app-id <id>] [--url <url>]
@@ -141,10 +145,38 @@ find_app() { # sets ID, empty when there is no such page
 
 policy_uid() { hq deploy access get "$1" "${SCOPE[@]}" --json 2>/dev/null | jq -r '.policy.companyUid // empty' 2>/dev/null; }
 
+# policy_read <app id>: sets PUID. 0: read; 2: hq-deploy said only the page's owner or
+# a company admin may read the policy (a plain member); 1: anything else.
+policy_read() {
+  local err out rc
+  PUID=""
+  err="$(mktemp)" || return 1
+  out="$(hq deploy access get "$1" "${SCOPE[@]}" --json 2>"$err")"; rc=$?
+  if [ "$rc" = 0 ]; then
+    PUID="$(jq -r '.policy.companyUid // empty' <<<"$out" 2>/dev/null)"; rm -f "$err"
+    [ -n "$PUID" ]; return
+  fi
+  case "$(cat "$err")" in
+  *"to manage access. (FORBIDDEN)"* | *"to manage access. (HTTP_403)"*) rc=2 ;;
+  *) rc=1 ;;
+  esac
+  rm -f "$err"; return "$rc"
+}
+
+# mode_version <app id>: "<mode> <policy version or ->" from the page's own record,
+# which every member may read. Empty when it cannot be read.
+mode_version() {
+  local rec m
+  rec="$(hq deploy app-info "$1" "${SCOPE[@]}" --json 2>/dev/null)" || return 0
+  m="$(mode_of "$1" "$rec")"
+  case "$m" in "" | unknown | *-without-flag) return 0 ;; esac
+  printf '%s %s\n' "$m" "$(jq -r 'if (.policyVersion | type) == "number" then .policyVersion else "-" end' <<<"$rec" 2>/dev/null)"
+}
+
 edge() { curl -sS -o /dev/null -w '%{http_code}' "${1%/}/" 2>/dev/null || :; } # 302: the page asks who is there
 
-prove_page() { # prove_page <id> <mode it must have> <company uid or ""> <url> <made by this run: true|false>
-  local is="" code="" last="" hit="" open_at="" id="$1" want="$2" uid="$3" url="$4" made="$5" answer
+prove_page() { # prove_page <id> <mode it must have> <company uid or ""> <url> <made by this run: true|false> [<"mode version" it must have>]
+  local is="" code="" last="" hit="" open_at="" id="$1" want="$2" uid="$3" url="$4" made="$5" ver="${6:-}" answer
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     code="$(edge "$url")"; is="$(real_mode "$id")"
     [ "$is" != unknown ] || is=""
@@ -155,7 +187,8 @@ prove_page() { # prove_page <id> <mode it must have> <company uid or ""> <url> <
     # address asks who is there again, or the record says somebody opened the page.
     if [ "$code" = 302 ] || [ "$is" = public ]; then open_at=""
     elif [ "$code" = 200 ] && [ -n "$is" ]; then open_at="$hit"; fi
-    if [ "$code" = 302 ] && [ "$is" = "$want" ] && { [ -z "$uid" ] || [ "$(policy_uid "$id")" = "$uid" ]; }; then return 0; fi
+    if [ "$code" = 302 ] && [ "$is" = "$want" ] && { [ -z "$uid" ] || [ "$(policy_uid "$id")" = "$uid" ]; } \
+      && { [ -z "$ver" ] || [ "$(mode_version "$id")" = "$ver" ]; }; then return 0; fi
     # Somebody changed it, and waiting does not help. Only when this run made the page
     # and the 200 may be an old answer, look again before anything is taken down.
     case "$is" in "" | "$want") ;; *) { [ "$made" = true ] && [ -n "$open_at" ]; } || break ;; esac
@@ -181,6 +214,8 @@ prove_page() { # prove_page <id> <mode it must have> <company uid or ""> <url> <
     say "The new version of $NAME is up. Its access mode changed from '$want' to '$is' while this run was publishing, and this run did not do that; the address $answer. Ask the user whether that is what they want."
   elif [ "$code" != 302 ]; then
     say "The new version of $NAME is up. Its access mode is still '$want', but its address does not ask who is there: it $answer. Tell the user now."
+  elif [ -n "$ver" ]; then
+    say "The new version of $NAME is up and asks who is there, but this run could not prove its access is the one read before the upload ('$ver' then, '$(mode_version "$id")' now); this run did not change it."
   else
     say "The new version of $NAME is up and asks who is there, but its access policy is not this company's as before."
   fi
@@ -204,6 +239,11 @@ check)
     IS="$(real_mode "$(jq -r '.appId // empty' <<<"$N")")"
     [ -n "$IS" ] && [ "$IS" = "$WANT" ] \
       || stop "$NAME should have the access mode '$WANT' now, but it reads as '${IS:-unknown}'."
+    VER="$(jq -r '.modeVersion // empty' <<<"$N")"
+    if [ -n "$VER" ]; then # the policy itself could not be read: its version must not have moved
+      NOW="$(mode_version "$(jq -r '.appId // empty' <<<"$N")")"
+      [ "$NOW" = "$VER" ] || stop "Who can open $NAME changed since it was read ('$VER' then, '${NOW:-unknown}' now)."
+    fi
     N="$(jq -c --argjson at "$(date +%s)" '.at = $at' <<<"$N")"; save_note "$N" # proven now, so its hour starts again
   fi
   line
@@ -220,7 +260,8 @@ prove)
     [ -n "$ID" ] || stop "This run's note does not say which page it is."
     [ -n "$URL" ] || URL="$(hq deploy app-info "$ID" "${SCOPE[@]}" --json 2>/dev/null | jq -r '.url // empty' 2>/dev/null)"
     [ -n "$URL" ] || stop "Could not read the address of $NAME."
-    prove_page "$ID" "$(jq -r '.mode' <<<"$N")" "$(jq -r '.companyUid // empty' <<<"$N")" "$URL" "$(jq -r '.made == true' <<<"$N")" || exit 1
+    prove_page "$ID" "$(jq -r '.mode' <<<"$N")" "$(jq -r '.companyUid // empty' <<<"$N")" "$URL" "$(jq -r '.made == true' <<<"$N")" \
+      "$(jq -r '.modeVersion // empty' <<<"$N")" || exit 1
   fi
   line
   exit 0 ;;
@@ -330,18 +371,27 @@ if [ "$BY" != deploy ]; then
   exit 0
 fi
 
-COMPANY_UID=""
+COMPANY_UID=""; MODE_VERSION=""
 if [ "$ACT" = keep ] && { [ "$MODE" = company ] || [ "$MODE" = selected ]; }; then
-  COMPANY_UID="$(policy_uid "$ID")"
-  [ -n "$COMPANY_UID" ] || stop "Could not read the access policy of $NAME."
+  policy_read "$ID"; PR=$?
+  if [ "$PR" = 0 ]; then COMPANY_UID="$PUID"
+  elif [ "$PR" = 2 ]; then
+    # A plain member may republish a page somebody else made, but only its owner or a
+    # company admin may read its policy. This run writes no access, so it proves
+    # instead that the page's mode and policy version are the same before and after.
+    MODE_VERSION="$(mode_version "$ID")"
+    [ "${MODE_VERSION%% *}" = "$MODE" ] || stop "Could not read who can open $NAME."
+    say "Only the owner of $NAME or a company admin can read its access policy; its access ($MODE_VERSION) is kept as it is and checked again after the upload."
+  else stop "Could not read the access policy of $NAME."; fi
 fi
 (umask 077; mkdir -p "$NOTES") && [ ! -L "$NOTES" ] && [ -O "$NOTES" ] || stop "Could not write the note about the page's access."
 find "$NOTES" -type f -mtime +7 -delete 2>/dev/null || : # runs long over
 RUN="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
 [ "${#RUN}" -eq 24 ] || stop "Could not write the note about the page's access."
 save_note "$(jq -nc --arg name "$NAME" --arg scope "$SCOPE_NAME" --arg id "$ID" --arg had "$HAD" --arg asked "$ASKED" \
-  --arg act "$ACT" --arg mode "$MODE" --argjson gated "$SENSITIVE" --argjson existed "$EXISTED" --arg uid "$COMPANY_UID" --argjson at "$(date +%s)" \
+  --arg act "$ACT" --arg mode "$MODE" --argjson gated "$SENSITIVE" --argjson existed "$EXISTED" --arg uid "$COMPANY_UID" --arg mv "$MODE_VERSION" --argjson at "$(date +%s)" \
   '{name: $name, scope: $scope, had: $had, asked: $asked, do: $act, mode: $mode, gated: $gated, existed: $existed, at: $at}
-   + (if $id != "" then {appId: $id} else {} end) + (if $uid != "" then {companyUid: $uid} else {} end)')"
+   + (if $id != "" then {appId: $id} else {} end) + (if $uid != "" then {companyUid: $uid} else {} end)
+   + (if $mv != "" then {modeVersion: $mv} else {} end)')"
 say "$NAME: access now $HAD, will $ACT $MODE."
 printf '%s\n' "$RUN"

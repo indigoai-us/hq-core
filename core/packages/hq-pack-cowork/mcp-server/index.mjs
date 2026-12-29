@@ -433,11 +433,26 @@ async function runBin(bin, args, opts = {}) {
     }
     // execFile rejects with an Error whose .stdout / .stderr hold the child's output.
     const detail = [e.stdout, e.stderr].filter(Boolean).join("\n").trim();
-    throw new Error(detail ? `${e.message}\n${detail}` : e.message);
+    const failure = new Error(detail ? `${e.message}\n${detail}` : e.message);
+    failure.exitCode = e.code;
+    failure.detail = detail;
+    throw failure;
   }
 }
 
 const hq = (args, opts) => runBin("hq", args, opts);
+
+// `hq sync now` exits 3 when it moved nothing, and 4 when files are still on
+// their way in the background. For a vault on the new sync that is working, both
+// are normal answers. A stopped service or a vault with sync off stays an error.
+function newSyncAnswer(e) {
+  if (e.exitCode === 4) return e.detail;
+  const working =
+    /started a sync now|syncing right now|finished a sync less than a minute ago|Asked HQ to finish setting it up/;
+  const line = (e.detail || "").split("\n").find((text) => working.test(text));
+  if (e.exitCode !== 3 || !line) throw e;
+  return `${line}\nIts files upload and arrive by themselves, so this call moved nothing itself.`;
+}
 const qmd = (args, opts) => runBin("qmd", args, opts);
 
 // ─── Tool definitions ────────────────────────────────────────────────────────
@@ -452,11 +467,15 @@ const TOOLS = [
   {
     name: "hq_sync",
     description:
-      "Bidirectional sync against the HQ vault — mirrors the HQ Desktop App " +
-      "'Sync Now' button. By default syncs every cloud-backed " +
-      "company you're a member of plus your personal vault. Use `company` to " +
-      "scope to one company, or `personal: true` to sync only your personal " +
-      "vault. Wraps `hq sync now`.",
+      "Bidirectional sync against the HQ vault. By default covers every " +
+      "cloud-backed company you're a member of plus your personal vault. Use " +
+      "`company` to scope to one company, or `personal: true` for only your " +
+      "personal vault. Vaults on the new sync upload and download by " +
+      "themselves in the background; for those this reports that the new sync " +
+      "has them. A vault that is missing from the output, or listed as " +
+      "skipped because sync is off, may be on the new sync: check it by " +
+      "naming it with `company`. To confirm one file is in the vault, use " +
+      "`hq_files` browse. Wraps `hq sync now`.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -945,7 +964,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         else args.push("--on-conflict", "keep");
         if (a.message) args.push("--message", a.message);
         args.push("--hq-root", HQ_ROOT);
-        out = await hq(args);
+        out = await hq(args).catch(newSyncAnswer);
         break;
       }
 

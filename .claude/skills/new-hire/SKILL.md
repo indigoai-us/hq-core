@@ -34,7 +34,7 @@ Steps 1–4 are the onboarding admin’s terminal tasks. Run them from a termina
 with the HQ CLI signed in to the company account that can invite teammates and
 grant access. The teammate does not need to run provisioning commands. Their
 setup is the checklist in Step 5: sign in with `hq login`, accept the invite,
-and pull the company workspace with `hq sync pull --company {co}`.
+and keep HQ open while the company's files arrive by themselves.
 
 ### 1. Resolve person + company
 
@@ -115,11 +115,12 @@ Create `companies/{co}/people/{name-slug}/onboarding.md` in the team vault:
   or path is for, and the house rules that govern it (link the company's hard
   policies rather than restating them).
 - **Setup checklist**: `hq login` → `/accept` (if link not yet claimed) →
-  `hq sync pull --company {co}` → confirm `companies/{co}/` is present →
-  `hq secrets list --company {co}` shows their keys.
+  keep HQ open while the company's files arrive by themselves → confirm
+  `companies/{co}/` is present (run `/hq-sync` if it is not there after a few
+  minutes) → `hq secrets list --company {co}` shows their keys.
 - **First week**: the priorities from Step 2.4.
 
-The packet syncs to them on their next `hq sync pull --company {co}`. It outlives
+The packet reaches them by itself with the company's other files. It outlives
 the welcome message and is the place to update as their access evolves.
 
 ### 6. Welcome + follow-through

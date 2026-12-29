@@ -240,7 +240,7 @@ Deleting a file locally is a supported way to free disk space. The vault copy st
 
 2. **Prefixes are bucket-relative — never include the company name or `companies/<slug>/`.** The vault bucket is already scoped to the company; prepending the slug points the grant at a path that doesn't exist. If the user asks you to "share `companies/myco/reports/` with X", translate that to `reports/` before calling `hq files share`.
 
-3. **Push local files before sharing them.** `hq files share` only creates an ACL row or share-session token; it does not upload local files. If the requested path exists under `companies/{company}/`, run `hq sync push <local-path> --hq-root <hq-root> --company <slug> --on-conflict keep` first, then verify the plan/upload count. Treat `0 files to upload` on a newly-created folder as a blocker: the path is probably excluded by `.hqinclude` / `.hqignore`, or the local path does not map to the bucket-relative prefix you plan to grant.
+3. **Check that the file is in the vault before you share it.** `hq files share` only creates an ACL row or share-session token; it does not upload local files. HQ uploads files under `companies/{company}/` by itself. Run `hq files browse companies/<slug>/<path> --company <slug>` and look for the file. If it is not there after a few minutes, run `/hq-sync` and look again. If it is still missing, do not share yet: the path is probably excluded by `.hqinclude` / `.hqignore`, turned off on this computer (`hq sync off --list`), or does not map to the bucket-relative prefix you plan to grant.
 
 4. **Always confirm the target company.** Run `hq files acl <prefix> --company <slug>` to inspect before mutating. A grant on the wrong company uid is hard to clean up.
 
@@ -283,8 +283,8 @@ Deleting a file locally is a supported way to free disk space. The vault copy st
 ### Share via the browser (multi-recipient or multi-path)
 
 ```bash
-# If the folder was created locally, upload it first; sharing only writes ACLs.
-hq sync push companies/myco/reports/q3/ --hq-root ~/HQ --company myco --on-conflict keep
+# Sharing only writes ACLs. Local files upload by themselves, so check they are in the vault first.
+hq files browse companies/myco/reports/q3/ --company myco
 
 # Opens default browser to a share-session page; pick recipients + permissions, click Submit.
 # These explicit globs share the existing trees.

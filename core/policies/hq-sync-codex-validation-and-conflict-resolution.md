@@ -13,13 +13,13 @@ source: session-learning
 
 ## Rule
 
-ALWAYS, for HQ Desktop App sync validation from Codex, run:
+ALWAYS, for HQ Desktop App sync validation from Codex, run `/hq-sync --on-conflict abort` in the HQ folder the desktop app uses and read its result. For a vault on the new sync, also read:
 
 ```bash
-hq sync now --hq-root ~/Documents/HQ --all --on-conflict abort
+hq sync-core status
 ```
 
-Do not use plain `hq sync` for validation. It only prints help, and the CLI default root may be `~/hq` instead of the HQ Desktop App-configured HQ path.
+Do not use plain `hq sync` for validation. It only prints help.
 
 ALWAYS compare the original file and its `.conflict-*` counterpart before choosing a conflict resolution. The conflict index can contain duplicate or byte-identical stale entries, while the real content difference may be limited to one repeated path.
 

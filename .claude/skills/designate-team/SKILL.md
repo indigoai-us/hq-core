@@ -30,8 +30,9 @@ delegating cloud provisioning to the canonical CLI subcommand
 - Delegate manifest patching, vault entity creation, S3 bucket provisioning, and
   initial sync to `hq cloud provision company <slug>`. The CLI emits one line of
   structured JSON to stdout on success (or partial success on exit code 3).
-- If `hq` is not on `PATH`, print the exact subcommand for the user to run later
-  and exit 0 (company.yaml has been written; remaining work is recoverable).
+- If `hq` is not on `PATH`, tell the user to run `/designate-team {slug}` again
+  after installing it and exit 0 (company.yaml has been written; remaining work
+  is recoverable).
 - Echo the active HQ environment (vault URL, Cognito pool domain, current
   operator) before calling the CLI. This catches "wrong userpool" / "wrong
   vault" surprises early and works for every HQ user — no owner-specific paths.
@@ -40,7 +41,8 @@ delegating cloud provisioning to the canonical CLI subcommand
   response, the company will appear in the HQ console for the current operator.
   This is the same endpoint the console calls, so a green check here is a
   deterministic guarantee of console visibility.
-- After the CLI succeeds, write the baseline member grants: `@all write` on
+- After the CLI succeeds, or stops at exit 3 (company created, first upload not
+  finished), write the baseline member grants: `@all write` on
   each of `knowledge/*`, `projects/*`, `policies/*`, `skills/*` as four separate
   shared-folder prefix grants (`hq files share '<prefix>/*' --with @all
   --permission write --company {slug}`). Never a bucket-wide `*` grant. A
@@ -48,6 +50,10 @@ delegating cloud provisioning to the canonical CLI subcommand
   it for recursive baseline access. Members hold no implicit
   file access (only owner/admin bypass the ACL walk), so without these rows a
   member cannot push the knowledge they create or pull what teammates wrote.
+  Write them without asking only for a company this run created
+  (`created_entity` is true). For a company that was already in HQ Cloud an
+  owner may have narrowed or removed access on purpose, so the script changes
+  nothing and prints `ASK:` lines instead. See "After the script".
   A failed grant is a warning with the exact re-run command, not a hard exit.
   Narrow it afterward with `/team-access` when a folder mixes shared and
   private material. `ontology/`, `signals/`, and `sources/` are never in the
@@ -56,7 +62,7 @@ delegating cloud provisioning to the canonical CLI subcommand
   capturing the structured result from the CLI plus the `membership_visible`
   flag from the self-check.
 - Exit codes: 0 success | 1 vault/auth | 2 invalid input | 3 sync failed
-  (entity provisioned) | 4 provisioned but membership self-check failed
+  (entity provisioned; run `/designate-team {slug}` again) | 4 provisioned but membership self-check failed
   (entity exists but operator can't see it — likely a userpool/token mismatch).
 
 ## Implementation
@@ -118,11 +124,11 @@ if [ "$cloud_count" != "1" ]; then
   exit 1
 fi
 
-# Graceful path: hq not on PATH. Surface the exact CLI command for the user.
+# Graceful path: hq not on PATH.
 if ! command -v hq >/dev/null 2>&1; then
   echo "Updated $company_yaml"
   echo "hq binary not found on PATH. After installing the HQ CLI, run:"
-  echo "  hq cloud provision company $slug"
+  echo "  /designate-team $slug"
   exit 0
 fi
 
@@ -166,11 +172,13 @@ if [ -n "$provision_json" ]; then
   vault_api_url="$(printf '%s' "$provision_json" | jq -r '.vault_api_url // ""')"
   manifest_patched="$(printf '%s' "$provision_json" | jq -r '.manifest_patched // false')"
   config_written="$(printf '%s' "$provision_json" | jq -r '.config_written // false')"
+  created_entity="$(printf '%s' "$provision_json" | jq -r '.created_entity // false')"
   sync_ok="$(printf '%s' "$provision_json" | jq -r '.initial_sync.ok // false')"
   files_uploaded="$(printf '%s' "$provision_json" | jq -r '.initial_sync.files_uploaded // 0')"
 else
   cloud_uid=""; bucket_name=""; vault_api_url=""
   manifest_patched=false; config_written=false; sync_ok=false; files_uploaded=0
+  created_entity=false
 fi
 
 # Membership self-check — confirms the new cloud_uid is visible to the
@@ -228,15 +236,9 @@ printf '{"ts":"%s","company":"%s","company_yaml":"%s","cli":"hq cloud provision 
   "$(jq -Rn --arg v "$membership_visible" '$v')" \
   >> "$audit_log"
 
-if [ "$provision_status" -eq 3 ]; then
-  echo "PARTIAL: $slug entity provisioned but initial sync failed."
-  echo "  Cloud UID: $cloud_uid"
-  echo "  Bucket: $bucket_name"
-  echo "  Re-run 'hq sync push companies/$slug --company $slug' to retry."
-  exit 3
+if [ "$provision_status" -eq 0 ]; then
+  echo "Designated $slug for cloud sync."
 fi
-
-echo "Designated $slug for cloud sync."
 [ -n "$cloud_uid" ] && echo "Cloud UID: $cloud_uid"
 [ -n "$bucket_name" ] && echo "Bucket: $bucket_name"
 [ "$sync_ok" = "true" ] && echo "Initial sync: $files_uploaded files uploaded"
@@ -249,17 +251,46 @@ echo "Designated $slug for cloud sync."
 # per-folder on purpose: never a bucket-wide '*' grant. Use an explicit `/*`
 # shared glob for recursive access; a trailing `/` only authorizes creating one
 # direct child and locks that child to its creator after first upload.
-# Idempotent: re-granting an existing @all entry is a no-op on the server.
+# A repeated grant replaces the @all entry that is there, so a folder with its
+# own access rule is left alone. On a company that existed before this run, a
+# folder without one is not touched either: an owner may have removed the rule,
+# or set access above or below the folder. The person decides (ASK lines).
+access_rule() { # for $prefix, written all three ways: prints set, none or unknown
+  local pattern exists rule="none" # not "path": in zsh that is the PATH
+  for pattern in "$prefix/*" "$prefix/" "$prefix"; do
+    exists="$(hq files acl "$pattern" --company "$slug" --json 2>/dev/null | jq -r '.exists' 2>/dev/null || true)"
+    case "$exists" in
+      true) echo "set"; return 0 ;;
+      false) ;;
+      *) rule="unknown" ;;
+    esac
+  done
+  echo "$rule"
+}
 baseline_grant_failures=0
 for prefix in knowledge projects policies skills; do
-  if hq files share "$prefix/*" --with @all --permission write --company "$slug" >/dev/null 2>&1; then
+  rule="$(access_rule)"
+  if [ "$rule" = "set" ]; then
+    echo "Kept the access already set on $prefix"
+  elif [ "$rule" != "none" ]; then
+    echo "WARN: could not read the access set on $prefix, so nothing was changed there." >&2
+    baseline_grant_failures=$((baseline_grant_failures + 1))
+  elif [ "$created_entity" != "true" ]; then
+    echo "ASK: $prefix has no team access rule of its own. Nothing was changed."
+  elif hq files share "$prefix/*" --with @all --permission write --company "$slug" >/dev/null 2>&1; then
     echo "Baseline grant: @all write on $prefix/*"
   else
     echo "WARN: baseline grant failed for $prefix/* — re-run: hq files share '$prefix/*' --with @all --permission write --company $slug" >&2
     baseline_grant_failures=$((baseline_grant_failures + 1))
   fi
 done
-[ "$baseline_grant_failures" -eq 0 ] || echo "WARN: $baseline_grant_failures baseline grant(s) failed; members may be unable to sync until re-run." >&2
+[ "$baseline_grant_failures" -eq 0 ] || echo "WARN: $baseline_grant_failures baseline grant(s) failed; members may be unable to sync until you run /designate-team $slug again." >&2
+
+if [ "$provision_status" -eq 3 ]; then
+  echo "PARTIAL: $slug is in HQ Cloud, but its first upload did not finish."
+  echo "  Run /designate-team $slug again. It retries the upload and keeps access that is already set."
+  exit 3
+fi
 
 case "$membership_visible" in
   true)
@@ -279,6 +310,23 @@ case "$membership_visible" in
     ;;
 esac
 ```
+
+## After the script
+
+If it printed `ASK:` lines, ask the person once, naming those folders:
+
+> These folders in {slug} have no team access rule of their own: {folders}.
+> Should everyone in {slug} be able to read and change everything in them? This
+> can also open subfolders that are shared with only some people now.
+
+Only after a yes, run this for each folder they agreed to:
+
+```bash
+hq files share '{folder}/*' --with @all --permission write --company {slug}
+```
+
+On a no, or with nobody to ask, change nothing and say which folders the team may
+not be able to open. `/team-access` sets it later.
 
 ## See also
 

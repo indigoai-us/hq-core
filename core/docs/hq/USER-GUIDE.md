@@ -99,7 +99,7 @@ Run `hq <command> --help` for options. Commonly used:
 | Command | What it does |
 |---------|--------------|
 | `hq login` / `hq whoami` | Sign in; show the current identity |
-| `hq sync now` | Push then pull the active company (`--all` for every membership plus the personal vault) |
+| `hq sync-core status` | Show what background sync is doing for each vault. Files sync by themselves; `/hq-sync` checks every vault |
 | `hq files share <prefix>...` | Share vault paths. Opens a share-session page; `--with <email\|grp_*\|@all> --permission <read\|write>` grants directly. Full reference: `.claude/skills/hq-files/SKILL.md` |
 | `hq secrets` / `hq run` | Manage secrets; run a command with secrets injected |
 | `hq scan secrets` | Check files or staged changes for secrets before they are committed. Turn on checking for every commit with `hq core commit-secret-scan enable` (off by default) |
@@ -523,7 +523,7 @@ A macOS and Windows app. On a new machine it runs onboarding; after that it is a
 
 ## Using HQ in the ChatGPT or Codex desktop app
 
-The Codex desktop app runs chat commands in a workspace-write sandbox by default. That sandbox blocks network access, so `hq sync` and other commands that call HQ fail with `fetch failed`. To fix it, switch the chat's permission mode to **Full access**, or run `hq sync` yourself in Terminal.
+The Codex desktop app runs chat commands in a workspace-write sandbox by default. That sandbox blocks network access, so `/hq-sync` and other commands that call HQ fail with `fetch failed`. To fix it, switch the chat's permission mode to **Full access**. The HQ desktop app keeps syncing in the background either way.
 
 ## Bots & agents
 
@@ -547,7 +547,7 @@ Comments are opt-in per deploy (`/deploy --comments on`, static deploys only). S
 
 ## Sync
 
-Cloud-backed companies sync to a company vault; the rest of your HQ folder (minus `repos/` and most of `workspace/`) syncs to your personal vault. Run `/hq-sync` or `hq sync now`; the desktop app syncs in the background. Reference: [hq-sync-model.md](../../knowledge/public/hq-core/hq-sync-model.md).
+Cloud-backed companies sync to a company vault; the rest of your HQ folder (minus `repos/` and most of `workspace/`) syncs to your personal vault. The desktop app syncs in the background; run `/hq-sync` to check every vault. Reference: [hq-sync-model.md](../../knowledge/public/hq-core/hq-sync-model.md).
 
 ## Typical Session
 

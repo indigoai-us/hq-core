@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Monitor"
+  short_description: "Put a live terminal monitor in HQ Desktop where you choose."
