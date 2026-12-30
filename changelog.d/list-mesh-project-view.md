@@ -1,0 +1,1 @@
+- Added `hq mesh project view` to the command list in core/functions.yaml.

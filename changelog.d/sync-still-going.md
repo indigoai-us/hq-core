@@ -1,0 +1,1 @@
+- Fixed (sync that is still going): `/hq-sync` and the daily brief no longer call a company failed when new sync has not finished yet and goes on in the background. When files did not go up, both say how many. The daily brief also leaves sync alone while Auto-sync is off.

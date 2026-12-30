@@ -98,6 +98,50 @@ echo 1 > "$CASE/acme.rc"; printf '\n✗ Sync now failed: socket hang up\n' > "$C
 sync_now; code 3; has "acme: socket hang up"
 ok "a real failure keeps its reason"
 
+# The next cases use the rows and lines of hq-cli src/commands/sync-on-new-engine.ts.
+new_case still-syncing; echo "$STATE" > "$CASE/state"; echo 4 > "$CASE/acme.rc"
+printf '⚠ acme is not finished yet: 3 uploaded so far, 1 file to go. It goes on in the background.\nNote: new sync does not use --lock-timeout (it waits for new sync to finish).\n' > "$CASE/acme.err"
+for d in both push pull; do
+  sync_now --direction "$d"; code 0; has "=== Still syncing ==="; has "  - acme is not finished yet: 3 uploaded so far, 1 file to go."
+  has "Not finished yet: some files have not synced."
+  hasnt "Did not sync"; hasnt "no reason"; hasnt "did not finish"; hasnt "moved nothing"; hasnt "Note:"
+done
+ok "one company that is still syncing is not a failure"
+
+new_case all-still-syncing; echo "$STATE" > "$CASE/state"
+for leg in push pull; do echo 4 > "$CASE/$leg.rc"; printf '  ✓ personal: up to date.\n  ⚠ acme: not finished yet: 1 file to go. It goes on in the background.\n' > "$CASE/$leg.out"; done
+sync_now; code 0; has "acme: not finished yet: 1 file to go."; has "Not finished yet: some files have not synced."
+hasnt "did not finish"; hasnt "could not start"
+! grep -q -- "--company acme" "$CASE/calls" || fail "a company with a row must not be asked again"
+ok "companies that are still syncing do not fail the whole run"
+
+new_case mixed; echo 1 > "$CASE/push.rc"
+printf '  ⚠ beta: not finished yet: 1 file to go. It goes on in the background.\n  ✗ acme: not synced: this computer could not reach HQ.\n' > "$CASE/push.out"
+sync_now; code 0; has "beta: not finished yet"; has "acme synced on a second try."; hasnt "did not finish"
+echo 1 > "$CASE/acme.rc"; echo '✗ acme was not synced. Sync is paused, and HQ could not start a single sync.' > "$CASE/acme.err"
+sync_now; code 3; has "=== Did not sync ==="; has "HQ could not start a single sync"; hasnt "no reason"
+ok "a failed company still fails next to one that is still syncing"
+
+new_case files-left-behind; echo "$STATE" > "$CASE/state"
+printf '⚠ acme: 2 files changed here did not go up: you can read it, but not change it.\n  The rest is synced: 4 uploaded.\n' > "$CASE/acme.out"
+sync_now; code 0; has "acme: 2 files changed here did not go up"; has "The rest is synced"; hasnt "second try"
+ok "a sync that left files here says how many"
+
+new_case old-sync-warning; echo "$STATE" > "$CASE/state"
+printf '✓ Sync complete\n⚠ 2 deletion(s) held: an unattended sync never deletes a file another member created\n' > "$CASE/acme.out"
+sync_now; code 0; has "acme synced on a second try."; hasnt "Not finished yet"
+ok "another warning of the old sync does not replace the result"
+
+new_case stopped-part-way; echo 1 > "$CASE/push.rc"
+printf '  ⚠ acme: 1 file(s), 5 B, 0 skipped, 0 deleted, 1 conflict(s)\n\nPushed 1 file(s)\n' > "$CASE/push.out"
+sync_now; code 3; has "did not finish"
+ok "any other warning of a failed run still needs attention"
+
+new_case engine-paused; echo "$STATE" > "$CASE/state"; echo 3 > "$CASE/acme.rc"
+echo '⚠ The sync engine was paused on this computer (by you), so `hq sync now` was refused immediately.' > "$CASE/acme.err"
+sync_now; code 3; has "acme: The sync engine was paused"; hasnt "Did not sync"
+ok "a paused new sync gives hq's reason"
+
 new_case old-cli; echo 5.345.374 > "$CASE/version"
 sync_now; code 4; has "needs an update"; hasnt "npm"
 ! grep -q "^sync " "$CASE/calls" || fail "an old hq must not be asked to sync"

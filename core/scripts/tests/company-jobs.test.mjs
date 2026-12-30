@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
+import { NOT_DUE_FALLBACK_MS, NOT_DUE_PAST_HOLD_MS, NOT_DUE_HOLD_MAX_MS, RECONCILE_SNAPSHOT_FRESH_MS } from '../lib/company-jobs.mjs';
 import { CompanyRunner, Ledger, validateConfig, Refusal, calendars, occurrencesSince, contentDigest, acceptedJob, options, bounded, machineEnvironment, serviceTimeoutSeconds, transientCommand, runLockTtlMs, refreshMachineTokens, processStatus, jobRunUnitsActive, writeServiceEnvironment, secretRuntimeDirectory, prepareServiceMaterial, releaseSecretsAfterActive, runnerUnitAlive, serviceUnitActive, secretSourcesReady, sweepStaleSecretDirs, MACHINE_TOKEN_BUDGET_MS, COMPANY_API_BUDGET_MS, classifySessionResponse, usageLimitRefusal, JOB_OUTCOME_INSTRUCTION, jobEnvironment, machineSessionEnvironment, machineSessionDocument, MACHINE_SESSION_FILE, sessionRuntimeDirectory, prepareSessionRoot, prepareSessionDir, writeMachineSessionFile, sweepStaleSessionDirs, hookEngineRequired, resolveHookEngine, SIGN_IN_RETRY_CODES, lockWaiterCap, CATCH_UP_RESERVE_MS, OWED_STATE_FRESH_MS, SIGN_IN_RETRY_FAST_MS, SIGN_IN_RETRY_SLOW_MS, SIGN_IN_BACKOFF_CODES, REFUSAL_RETRY_MS, MANUAL_SIGN_IN_RETRY_WINDOW_MS } from '../lib/company-jobs.mjs';
 const require = createRequire(import.meta.url);
 function pendingReport(f,id,now,metadata={}){
@@ -2013,15 +2014,17 @@ test('run lock compares boot and start identity when the unit is missing',t=>{
 const RUN_NOW_ID='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const runNowUnit=f=>`hq-company-job-${f.j.jobId}-${RUN_NOW_ID}.service`;
 const startedUnit=(f,file)=>f.units.some(a=>a.join(' ')===`start --no-block ${file}`);
-function refusingFixture(t,apiCode){
+function refusingFixture(t,apiCode,extra={}){
  const f=onceFixture(t);let now=Date.parse('2026-01-02T01:30:00Z');f.r.clock=()=>now;
  const warnings=[];f.r.warn=line=>warnings.push(line);
+ const calls=[];
  f.r.api=async(_op,body)=>{
+  calls.push(body.action);
   if(body.action==='reconcile')return {jobs:[f.j],pending:[],recoverable:[]};
-  if(body.action==='scheduled')throw Object.assign(new Error('refused'),{status:409,...(apiCode?{apiCode}:{})});
+  if(body.action==='scheduled')throw Object.assign(new Error('refused'),{status:409,...(apiCode?{apiCode}:{}),...extra});
   return f.d;
  };
- return {...f,warnings,advance:ms=>{now+=ms;},now:()=>now};
+ return {...f,warnings,calls,advance:ms=>{now+=ms;},now:()=>now};
 }
 test('a refused scheduled run logs the server code and holds a changed-run refusal for 15 minutes',async t=>{
  assert.equal(REFUSAL_RETRY_MS,15*60_000);
@@ -2034,13 +2037,76 @@ test('a refused scheduled run logs the server code and holds a changed-run refus
  f.advance(60_000);f.units.length=0;result=await f.r.reconcile();
  assert.equal(f.started(),true,'retried once the hold ends');assert.equal(result.catchUpRefused,0);
 });
-test('not_due, job_changed (a passing write conflict) and an unknown code are logged but never hold the job',async t=>{
- for(const code of ['not_due','job_changed',undefined]){
+test('job_changed (a passing write conflict) and an unknown code are logged but never hold the job',async t=>{
+ for(const code of ['job_changed',undefined]){
   const f=refusingFixture(t,code);
   assert.equal((await f.r.scheduled(f.j)).code,code??'unknown');
   assert(f.warnings.some(w=>w.includes('"event":"scheduled_refused"')));
   f.units.length=0;assert.equal((await f.r.reconcile()).catchUpRefused,0);assert.equal(f.started(),true);
  }
+});
+test('not_due holds catch-up starts until the server retryAfter, then starts again',async t=>{
+ const retryAfterMs=Date.parse('2026-01-02T02:10:00Z');
+ const f=refusingFixture(t,'not_due',{retryAfterMs});
+ assert.deepEqual(await f.r.scheduled(f.j),{outcome:'not_due_or_changed',code:'not_due'});
+ assert.equal(f.r.ledger.notDueUntil(f.j.jobId,f.j.acceptedRevision,f.now()),retryAfterMs);
+ f.units.length=0;let result=await f.r.reconcile();
+ assert.equal(f.started(),false,'no catch-up start every minute after not_due');assert.equal(result.catchUpNotDue,1);
+ f.advance(retryAfterMs-f.now()-1);f.units.length=0;assert.equal((await f.r.reconcile()).catchUpNotDue,1);
+ f.advance(1);f.units.length=0;result=await f.r.reconcile();
+ assert.equal(f.started(),true,'started again at the time the server named');assert.equal(result.catchUpNotDue,0);
+});
+test('not_due without retryAfter holds for the fallback; an edit or clock jump back clears it; a past or huge retryAfter is bounded',async t=>{
+ assert.equal(NOT_DUE_FALLBACK_MS,15*60_000);
+ const f=refusingFixture(t,'not_due');
+ await f.r.scheduled(f.j);
+ assert.equal(f.r.ledger.notDueUntil(f.j.jobId,f.j.acceptedRevision,f.now()),f.now()+NOT_DUE_FALLBACK_MS);
+ assert.equal(f.r.ledger.notDueUntil(f.j.jobId,'revision2',f.now()),null,'a new revision is tried at once');
+ assert.equal(f.r.ledger.notDueUntil(f.j.jobId,f.j.acceptedRevision,f.now()-1),null,'a clock jump back does not hold');
+ const past=refusingFixture(t,'not_due',{retryAfterMs:Date.parse('2026-01-01T00:00:00Z')});
+ await past.r.scheduled(past.j);
+ assert.equal(past.r.ledger.notDueUntil(past.j.jobId,past.j.acceptedRevision,past.now()),past.now()+NOT_DUE_PAST_HOLD_MS,'a fast box clock holds about a minute, not the full fallback');
+ const far=refusingFixture(t,'not_due',{retryAfterMs:Date.parse('2027-06-01T00:00:00Z')});
+ await far.r.scheduled(far.j);
+ assert.equal(far.r.ledger.notDueUntil(far.j.jobId,far.j.acceptedRevision,far.now()),far.now()+NOT_DUE_HOLD_MAX_MS);
+});
+test('a rate() job timer does not ask the server again while not_due holds',async t=>{
+ assert.equal(NOT_DUE_PAST_HOLD_MS,45_000);
+ const retryAfterMs=Date.parse('2026-01-02T01:40:00Z');
+ const f=refusingFixture(t,'not_due',{retryAfterMs});
+ f.j.schedule={kind:'recurring',cron:'rate(1 minute)',timezone:'UTC'};
+ assert.deepEqual(await f.r.scheduled(f.j),{outcome:'not_due_or_changed',code:'not_due'});
+ f.calls.length=0;f.advance(60_000);
+ assert.deepEqual(await f.r.scheduled(f.j),{outcome:'not_due_or_changed',code:'not_due_held'});
+ assert.deepEqual(f.calls,[],'no server call while held');
+ f.advance(retryAfterMs-f.now());
+ assert.deepEqual(await f.r.scheduled(f.j),{outcome:'not_due_or_changed',code:'not_due'});
+ assert.deepEqual(f.calls,['scheduled'],'asks again once the hold ends');
+});
+test('not_due without retryAfter holds a rate() job only until its own next due time',async t=>{
+ const f=refusingFixture(t,'not_due');
+ f.j.acceptedAt=new Date(f.now()-2*60_000).toISOString();
+ f.j.schedule={kind:'recurring',cron:'rate(5 minutes)',timezone:'UTC'};
+ await f.r.scheduled(f.j);
+ assert.equal(f.r.ledger.notDueUntil(f.j.jobId,f.j.acceptedRevision,f.now()),f.now()+3*60_000,'held to the next 5-minute tick, not 15 minutes');
+ const slow=refusingFixture(t,'not_due');
+ slow.j.acceptedAt=new Date(slow.now()).toISOString();
+ slow.j.schedule={kind:'recurring',cron:'rate(1 day)',timezone:'UTC'};
+ await slow.r.scheduled(slow.j);
+ assert.equal(slow.r.ledger.notDueUntil(slow.j.jobId,slow.j.acceptedRevision,slow.now()),slow.now()+NOT_DUE_FALLBACK_MS,'a slower rate still uses the fallback');
+});
+test('a scheduled run uses the job list reconcile just fetched instead of calling reconcile again',async t=>{
+ const f=refusingFixture(t,'not_due');
+ await f.r.reconcile();f.calls.length=0;
+ await f.r.run(f.j.jobId,f.j.acceptedRevision);
+ assert.deepEqual(f.calls,['scheduled'],'one server call per started unit, not reconcile + scheduled');
+ // A stale list, or one without this revision, falls back to asking the server.
+ f.advance(RECONCILE_SNAPSHOT_FRESH_MS);f.calls.length=0;
+ await f.r.run(f.j.jobId,f.j.acceptedRevision);
+ assert.deepEqual(f.calls,['reconcile','scheduled']);
+ f.advance(-RECONCILE_SNAPSHOT_FRESH_MS);f.calls.length=0;
+ await assert.rejects(()=>f.r.run(f.j.jobId,'revision2'),/revision_not_current/);
+ assert.deepEqual(f.calls,['reconcile']);
 });
 test('an edit clears a held refusal: the new revision is tried at once',async t=>{
  const f=refusingFixture(t,'run_target_changed');

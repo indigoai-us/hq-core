@@ -1595,7 +1595,7 @@
       "skillUid": null,
       "group": "sync",
       "source": ".claude/skills/hq-sync/SKILL.md",
-      "hash": "sha256:291dc58990c81bd837d32753c44ee9399e50b7a585a7a4ee82c4d558de78399d",
+      "hash": "sha256:16adb32dec8101dcf328dba25a9c77c300314f9516844795eebc2a2975251c22",
       "duplicates": {
         "exact": [],
         "drifted": [],

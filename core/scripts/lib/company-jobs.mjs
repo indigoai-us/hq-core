@@ -446,6 +446,19 @@ const HELD_REFUSAL_CODES = ['run_target_changed', 'run_finished'];
 // A run-now blocked on sign-in is retried until this long after it was asked for (requestedAt),
 // then dropped. Counted from the click, not the last attempt, so retries never extend it.
 export const MANUAL_SIGN_IN_RETRY_WINDOW_MS = 24 * 60 * 60000;
+// After the server answers not_due, the job's catch-up starts wait until the server's
+// retryAfter (its next due time), or this long when the server gave none. Capped at
+// NOT_DUE_HOLD_MAX_MS so a bad time never parks a job for good. The job's own timer still
+// fires each occurrence; only reconcile's extra catch-up starts wait.
+export const NOT_DUE_FALLBACK_MS = 15 * 60000;
+// Under a minute, so a rate(1 minute) job loses at most one tick to a fast box clock.
+export const NOT_DUE_PAST_HOLD_MS = 45000;
+export const NOT_DUE_HOLD_MAX_MS = 8 * 24 * 60 * 60000;
+// A scheduled run reuses the job list reconcile fetched this recently instead of asking the
+// server again. The server re-checks the revision and target on the scheduled call itself.
+export const RECONCILE_SNAPSHOT_FRESH_MS = 3 * 60000;
+const NOT_DUE_TABLE = 'CREATE TABLE IF NOT EXISTS not_due (job TEXT PRIMARY KEY, revision TEXT NOT NULL, since INTEGER NOT NULL, until INTEGER NOT NULL)';
+const RECONCILE_SNAPSHOT_TABLE = 'CREATE TABLE IF NOT EXISTS reconcile_snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, jobs TEXT NOT NULL)';
 const REFUSED_TABLE = 'CREATE TABLE IF NOT EXISTS refused (job TEXT PRIMARY KEY, revision TEXT NOT NULL, code TEXT NOT NULL, at INTEGER NOT NULL)';
 /**
  * How many processes may wait for the run lock at once: config `lockWaiterCap`, else one per
@@ -496,7 +509,7 @@ export async function deadlineApiCall(c, operation, body, {deadlineAt, clock=Dat
       const {apiClient}=await import(workerData.module);
       const api=await apiClient(workerData.config);
       try{parentPort.postMessage({value:await api(workerData.operation,workerData.body)});}
-      catch(error){parentPort.postMessage({error:{code:error.code,status:error.status,apiCode:error.apiCode}});}
+      catch(error){parentPort.postMessage({error:{code:error.code,status:error.status,apiCode:error.apiCode,retryAfterMs:error.retryAfterMs}});}
     })().catch(()=>parentPort.postMessage({error:{code:'report_worker_error'}}));
   `,{eval:true,workerData:{module:import.meta.url,config:c,operation,body},stdout:true,stderr:true});
   worker.stdout?.resume();worker.stderr?.resume();
@@ -529,7 +542,13 @@ export async function apiClient(c) {
     if (!response.ok) {
       const error = new Refusal(`company_api_${response.status}`); error.status = response.status;
       // Keep the server's machine-readable code only. Other body text is never reflected.
-      try { const body = await response.json(); if (typeof body?.code === 'string' && /^[a-z0-9_]{1,64}$/.test(body.code)) error.apiCode = body.code; } catch { /* no usable code */ }
+      try {
+        const body = await response.json();
+        if (typeof body?.code === 'string' && /^[a-z0-9_]{1,64}$/.test(body.code)) error.apiCode = body.code;
+        // When the server says to come back (not_due), keep that time as a number only.
+        const retryAt = typeof body?.retryAfter === 'string' && body.retryAfter.length <= 40 ? Date.parse(body.retryAfter) : NaN;
+        if (Number.isFinite(retryAt)) error.retryAfterMs = retryAt;
+      } catch { /* no usable code */ }
       throw error;
     }
     return response.json();
@@ -721,6 +740,8 @@ export class Ledger {
     this.db.exec('CREATE TABLE IF NOT EXISTS sign_in_blocked (job TEXT PRIMARY KEY, run_id TEXT NOT NULL, since INTEGER NOT NULL)');
     // The server's last refusal of a scheduled run per job (code and revision), for REFUSAL_RETRY_MS.
     this.db.exec(REFUSED_TABLE);
+    // The server's next due time per job after it answered not_due (catch-up hold).
+    this.db.exec(NOT_DUE_TABLE);
     // How many scheduled jobs reconcile last found owed, and when. The lock queue keeps its
     // last place for overdue work only while some is owed.
     this.db.exec('CREATE TABLE IF NOT EXISTS runner_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL, at INTEGER NOT NULL)');
@@ -750,6 +771,33 @@ export class Ledger {
       if(!/no such table/i.test(String(error?.message)))warn(JSON.stringify({service:'company-jobs',event:'owed_state_read_failed',code:error?.code??'ledger_error'}));
       return true;
     }
+  }
+  /** Remember the server said this job's scheduled run is not due until `until` (ms). */
+  recordNotDue(job,revision,until,now){
+    this.db.exec(NOT_DUE_TABLE);
+    this.db.prepare('INSERT OR REPLACE INTO not_due (job,revision,since,until) VALUES (?,?,?,?)').run(job,revision,now,until);
+  }
+  /**
+   * The time (ms) the server said this job at this revision is next due, while that is still
+   * ahead; else null. An edit (new revision) or a clock jump back before the answer clears it.
+   */
+  notDueUntil(job,revision,now){
+    const row=this.db.prepare('SELECT revision,since,until FROM not_due WHERE job=?').get(job);
+    if(!row||row.revision!==revision||now<row.since||now>=row.until)return null;
+    return row.until;
+  }
+  /** Keep the job list reconcile just fetched, so a run started this minute need not fetch it again. */
+  recordReconcileSnapshot(jobs,now){
+    this.db.exec(RECONCILE_SNAPSHOT_TABLE);
+    this.db.prepare('INSERT OR REPLACE INTO reconcile_snapshot (id,at,jobs) VALUES (1,?,?)').run(now,JSON.stringify(jobs));
+  }
+  /** The job list from a reconcile less than RECONCILE_SNAPSHOT_FRESH_MS ago, else null. */
+  reconcileSnapshot(now){
+    this.db.exec(RECONCILE_SNAPSHOT_TABLE);
+    const row=this.db.prepare('SELECT at,jobs FROM reconcile_snapshot WHERE id=1').get();
+    if(!row||now<row.at||now-row.at>=RECONCILE_SNAPSHOT_FRESH_MS)return null;
+    const jobs=JSON.parse(row.jobs);
+    return Array.isArray(jobs)?jobs:null;
   }
   /** Remember the server refused this job's scheduled run with a held code. */
   recordRefusal(job,revision,code,now){
@@ -1370,6 +1418,10 @@ export class CompanyRunner {
     await this.heartbeat();
     const data=await this.api('jobs',{action:'reconcile'});
     requireThat(Array.isArray(data.jobs)&&Array.isArray(data.pending)&&Array.isArray(data.recoverable),'invalid_reconcile');
+    // Scheduled runs started this minute read the job list from here instead of each calling
+    // reconcile again (one server reconcile per started unit was most of the box's traffic).
+    try{this.ledger.recordReconcileSnapshot(data.jobs,this.clock());}
+    catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'reconcile_snapshot_write_failed',code:error?.code??'ledger_error'}));}
     const jobs=[], rejected=[];
     for (const raw of data.jobs) {
       try { jobs.push(acceptedJob(this.c, raw)); }
@@ -1455,7 +1507,7 @@ export class CompanyRunner {
     const ledgerWarn=(event,error)=>this.warn(JSON.stringify({service:'company-jobs',event,code:error instanceof Refusal?error.code:(error?.code??'ledger_error')}));
     let busy=new Set();
     try{busy=this.ledger.busyJobs(now);}catch(error){ledgerWarn('busy_jobs_read_failed',error);}
-    const catchUp=[];let deferred=0,refusedHeld=0,startFailed=0,started=0;
+    const catchUp=[];let deferred=0,refusedHeld=0,notDueHeld=0,startFailed=0,started=0;
     for(const file of desired.keys()){
       if(!file.endsWith('.service'))continue;
       const j=byService.get(file);
@@ -1471,6 +1523,9 @@ export class CompanyRunner {
       if(this.signInBackoff(j,now)){deferred++;continue;}
       let refused=null;try{refused=this.ledger.refusedRecently(j.jobId,j.acceptedRevision,now);}catch(error){if(!/no such table/i.test(String(error?.message)))ledgerWarn('refusal_read_failed',error);}
       if(refused!==null){refusedHeld++;continue;}
+      // The server said not_due and when to come back: wait for that instead of asking every minute.
+      let notDue=null;try{notDue=this.ledger.notDueUntil(j.jobId,j.acceptedRevision,now);}catch(error){if(!/no such table/i.test(String(error?.message)))ledgerWarn('not_due_read_failed',error);}
+      if(notDue!==null){notDueHeld++;continue;}
       let lastAt=0;try{lastAt=this.ledger.lastCatchUp(j.jobId);}catch(error){ledgerWarn('catch_up_turn_read_failed',error);}
       catchUp.push({file,job:j,jobId:j.jobId,anchor,lastAt});
     }
@@ -1499,7 +1554,7 @@ export class CompanyRunner {
     }
     // A unit systemd refused to start fails the tick, as before, after the others were started.
     const errors = rejected.length + startFailed;
-    return {jobs:jobs.length,timers:[...desired.keys()].filter(f=>f.endsWith('.timer')).length,rejected,errors,catchUpDue:catchUp.length,catchUpStarted:started,catchUpDeferred:deferred,catchUpRefused:refusedHeld,unitStartFailed:startFailed};
+    return {jobs:jobs.length,timers:[...desired.keys()].filter(f=>f.endsWith('.timer')).length,rejected,errors,catchUpDue:catchUp.length,catchUpStarted:started,catchUpDeferred:deferred,catchUpRefused:refusedHeld,catchUpNotDue:notDueHeld,unitStartFailed:startFailed};
   }
   /**
    * True when a catch-up start for a job blocked on sign-in should wait. Retries stay every
@@ -1630,6 +1685,13 @@ export class CompanyRunner {
     return {parent, runHome};
   }
   async scheduled(j){
+    // A rate() job's timer fires every minute, so the reconcile catch-up hold alone does not
+    // stop it asking. While the server's not_due answer still holds, skip the call.
+    if(rateInterval(j.schedule?.cron)!==null){
+      let until=null;try{until=this.ledger.notDueUntil(j.jobId,j.acceptedRevision,this.clock());}
+      catch(error){if(!/no such table/i.test(String(error?.message)))this.warn(JSON.stringify({service:'company-jobs',event:'not_due_read_failed',jobId:j.jobId,code:error?.code??'ledger_error'}));}
+      if(until!==null)return {outcome:'not_due_or_changed',code:'not_due_held'};
+    }
     let d;
     try{d=await this.api('jobs',{action:'scheduled',jobId:j.jobId,revision:j.acceptedRevision});}
     catch(e){
@@ -1641,6 +1703,19 @@ export class CompanyRunner {
       if(HELD_REFUSAL_CODES.includes(code)){
         try{this.ledger.recordRefusal(j.jobId,j.acceptedRevision,code,this.clock());}
         catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'refusal_write_failed',jobId:j.jobId,code:error?.code??'ledger_error'}));}
+      }else if(code==='not_due'){
+        // The server decides when a run is due. Hold catch-up starts until the time it gave
+        // (or NOT_DUE_FALLBACK_MS), so a box whose local count disagrees stops asking every minute.
+        const now=this.clock();
+        // A retryAfter already behind this box's clock means the box runs a little fast: the
+        // run is due within seconds, so hold briefly instead of the full fallback.
+        // With no server time, a rate() job holds no longer than its own next due time, so a
+        // new every-5-minutes job is not pushed back by the full fallback.
+        const every=rateInterval(j.schedule?.cron), anchor=Date.parse(j.acceptedAt);
+        const nextDue=every!==null&&Number.isFinite(anchor)?anchor+(Math.max(0,Math.floor((now-anchor)/every))+1)*every:Infinity;
+        const given=!Number.isFinite(e.retryAfterMs)?Math.min(now+NOT_DUE_FALLBACK_MS,nextDue):e.retryAfterMs>now?e.retryAfterMs:now+NOT_DUE_PAST_HOLD_MS;
+        try{this.ledger.recordNotDue(j.jobId,j.acceptedRevision,Math.min(given,now+NOT_DUE_HOLD_MAX_MS),now);}
+        catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'not_due_write_failed',jobId:j.jobId,code:error?.code??'ledger_error'}));}
       }
       return {outcome:'not_due_or_changed',code};
     }
@@ -1681,7 +1756,16 @@ export class CompanyRunner {
     return {env:{[signin.TOKEN_ENV]:token}};
   }
   async run(jobId,revision,runId){
-    const data=await this.api('jobs',{action:'reconcile'});
+    // A scheduled run takes its job from the list the reconcile tick just fetched; the server
+    // re-checks revision and target on the scheduled call. Manual and recovered runs (runId)
+    // still fetch a fresh list, because they need its pending runs.
+    let snapshot=null;
+    if(!runId){
+      try{snapshot=this.ledger.reconcileSnapshot(this.clock());}
+      catch(error){this.warn(JSON.stringify({service:'company-jobs',event:'reconcile_snapshot_read_failed',code:error?.code??'ledger_error'}));}
+    }
+    const cached=snapshot?.find(j=>j?.jobId===jobId&&j?.acceptedRevision===revision);
+    const data=cached?{jobs:[cached],pending:[]}:await this.api('jobs',{action:'reconcile'});
     const j=data.jobs.find(j=>j.jobId===jobId&&j.acceptedRevision===revision);
     requireThat(j,'revision_not_current');acceptedJob(this.c,j);
     const opt=options(j);

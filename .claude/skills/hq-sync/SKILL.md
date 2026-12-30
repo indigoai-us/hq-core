@@ -38,7 +38,7 @@ hand the user commands to type; the steps below are yours to run.
 
 | Exit | Meaning | What to do |
 |---|---|---|
-| 0 | Everything synced, was handed to the new sync, or another sync was already running | Say which. Only "Sent from" and "Brought to" lines are files this run moved. For "Handled by the new sync", say the files arrive by themselves, never that they are synced. |
+| 0 | Everything synced, is still syncing, was handed to the new sync, or another sync was already running | Say which. This is not proof that a file is in the vault. If the output says "Not finished yet" or "did not go up", say so first, with the company and hq's reason. Only "Sent from" and "Brought to" lines are files this run moved. For "Handled by the new sync", say the files arrive by themselves, never that they are synced. |
 | 1 | The sync could not start | Give the reason. |
 | 2 | Not signed in | Use `/hq-login`, then run this again. |
 | 3 | At least one vault did not sync | Name it and its reason. If HQ's background service is not running, offer to start it, and on a yes run `hq daemon start` and then this again. If it still does not sync, offer `/hq-bug`. |

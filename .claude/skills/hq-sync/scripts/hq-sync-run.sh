@@ -9,10 +9,13 @@
 # `hq sync push|pull|now` decide per vault: a vault that has not moved syncs
 # right here, and a vault on the new sync is handed over to it. Handed over is
 # exit code 3 with a message, since hq-cli 5.345.375. Exit 3 also means "sync is
-# turned off here", and it always means this command moved nothing.
+# turned off here", and it always means this command moved nothing. A newer hq
+# runs the new sync itself, and exits 4 when files are left and the new sync
+# goes on with them. That is not a failure.
 #
 # Exit codes:
-#   0  every vault synced or is with the new sync, or another sync was running
+#   0  every vault synced, is still syncing or is with the new sync, or another
+#      sync was running
 #   1  the sync could not start
 #   2  not signed in
 #   3  at least one vault did not sync
@@ -82,6 +85,7 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 : > "$tmp/ok"; : > "$tmp/retry"; : > "$tmp/moved"; : > "$tmp/skipped"
 : > "$tmp/working"; : > "$tmp/problem"; : > "$tmp/off"; : > "$tmp/failed"
+: > "$tmp/going"
 
 label() { if [ "$1" = "personal" ]; then echo "your personal vault"; else echo "$1"; fi; }
 
@@ -138,7 +142,8 @@ for leg in $legs; do
     if [ "$leg" = "push" ]; then echo "=== Sent from this computer ==="; else echo "=== Brought to this computer ==="; fi
     sed -nE '/^  (✓|⚠|✗) /,$p' "$tmp/$leg.out" | grep -vE '^(  ✗ |Pushed |Pulled |$)' || true
   fi
-  if [ "$leg_status" != "0" ] && grep -qE '^  ⚠ ' "$tmp/$leg.out"; then attention=1; fi
+  if [ "$leg_status" != "0" ] && [ "$leg_status" != "4" ] \
+    && grep -E '^  ⚠ ' "$tmp/$leg.out" | grep -qvE '^  ⚠ [^:]+: not finished yet'; then attention=1; fi
   if grep -qE ' — aborted' "$tmp/$leg.out"; then attention=1; fi
   if [ "$leg" = "pull" ]; then
     downloaded="$(sed -nE 's/^Pulled ([0-9]+) file.*/\1/p' "$tmp/pull.out" | tail -1)"
@@ -184,16 +189,28 @@ while IFS= read -r name <&3; do
   if [ "$one_status" = "0" ]; then
     echo "$name" >> "$tmp/ok"
     echo ""
-    echo "$who synced on a second try."
+    # A ⚠ line that names the vault: synced, but some files stay on this computer.
+    # The old sync has other ⚠ lines, and those do not name it.
+    if grep -qiE "^⚠ ($name|your personal vault)(:| is )" "$tmp/one.out"; then
+      sed -n '/^⚠ /,$p' "$tmp/one.out" | sed 's/^⚠ //'
+    else
+      echo "$who synced on a second try."
+    fi
     continue
   fi
   stop_if_blocked one
   said="$tmp/one.err"
+  if [ "$one_status" = "4" ]; then
+    left="$(sed -nE 's/^⚠ //p' "$said" | head -1)"
+    echo "${left:-$who is not finished yet.}" >> "$tmp/going"
+    continue
+  fi
   if [ "$one_status" != "3" ]; then
     if grep -qE 'VAULT_ENGINE_MIGRATED|syncs with the new engine' "$tmp/one.out" "$tmp/one.err"; then
       echo "$who is moving to the new sync, and HQ could not finish the move here yet." >> "$tmp/problem"
     else
       why="$(cat "$tmp/one.err" "$tmp/one.out" | sed -nE 's/^✗ [^:]*: *//p' | head -1)"
+      [ -n "$why" ] || why="$(sed -nE 's/^✗ //p' "$said" | head -1)"
       echo "$who: ${why:-hq stopped with exit code $one_status and no reason}" >> "$tmp/failed"
     fi
   elif grep -qE '^(Sync is off for|Cloud sync is off)' "$said"; then
@@ -210,10 +227,15 @@ while IFS= read -r name <&3; do
     echo "$who: HQ could not tell whether the new sync is running." >> "$tmp/problem"
   else
     # Stopped, not ready, or a message this script does not know: hq's own words.
-    echo "$who: $(grep -v '^Started HQ' "$said" | head -1)" >> "$tmp/problem"
+    echo "$who: $(grep -v '^Started HQ' "$said" | sed 's/^⚠ //' | head -1)" >> "$tmp/problem"
   fi
 done 3< "$tmp/ask"
 
+if [ -s "$tmp/going" ]; then
+  echo ""
+  echo "=== Still syncing ==="
+  sed 's/^/  - /' "$tmp/going"
+fi
 if [ -s "$tmp/working" ]; then
   echo ""
   echo "=== Handled by the new sync ==="
@@ -274,6 +296,10 @@ if [ "${downloaded:-0}" != "0" ] && [ -n "$downloaded" ]; then
 fi
 hq core --hq-root "$hq_root" generate-workers-registry </dev/null >/dev/null 2>&1 || true
 
+if [ -s "$tmp/going" ] || grep -qE '^  ⚠ [^:]+: not finished yet' "$tmp/push.out" "$tmp/pull.out" 2>/dev/null; then
+  echo ""
+  echo "Not finished yet: some files have not synced. See the lines above."
+fi
 if [ -s "$tmp/problem" ] || [ -s "$tmp/failed" ] || [ "$attention" = "1" ]; then
   echo ""
   echo "This sync did not finish. See the lines above for what is left."
