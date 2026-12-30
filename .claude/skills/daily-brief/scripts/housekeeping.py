@@ -73,6 +73,8 @@ SYNC_WATCHDOG_EXIT = 124
 # `hq sync now` exits 3 when it moved nothing on purpose: the company is on the
 # new sync, or sync is turned off for it here.
 SYNC_HANDED_OVER_EXIT = 3
+# A newer hq exits 4 when files are left and the new sync goes on with them.
+SYNC_NOT_FINISHED_EXIT = 4
 STALE_WORKTREE_DAYS = 7
 NEEDS_COMPANY = 'needs a company'
 # Checks that run against one company; without --company they are skipped.
@@ -228,7 +230,9 @@ def brief_reset_state(workspace_dir, current_run=None):
 # ---------- runners ----------
 def _env():
     env = {k: v for k, v in os.environ.items() if k not in ('GH_TOKEN', 'GITHUB_TOKEN')}
-    env.update({'CI': '1', 'NO_COLOR': '1', 'GIT_TERMINAL_PROMPT': '0'})
+    # HQ_SYNC_AUTOMATIC: nobody typed this sync, so a newer hq does nothing while
+    # Auto-sync is off instead of syncing once. Older ones ignore it.
+    env.update({'CI': '1', 'NO_COLOR': '1', 'GIT_TERMINAL_PROMPT': '0', 'HQ_SYNC_AUTOMATIC': '1'})
     return env
 
 
@@ -285,14 +289,32 @@ def sync_command(company, root, budget):
 
 
 def handed_over_record(err, duration_s):
-    if re.search(r'(started a sync now|syncing right now|finished a sync less than|Asked HQ to finish setting it up)', err or ''):
+    err = re.sub(r'(?m)^⚠ ', '', err or '')
+    if re.search(r'(started a sync now|syncing right now|finished a sync less than|Asked HQ to finish setting it up|up to date by itself)', err):
         return task_record('hq_sync', summary='Sync: the new sync is handling this company in the background', duration_s=duration_s)
-    if re.search(r'(?m)^(Sync is off for|Cloud sync is off)', err or ''):
+    if re.search(r'(?m)^(Sync is off for|Cloud sync is off)', err):
         return task_record('hq_sync', skipped='sync is turned off here', duration_s=duration_s)
-    if 'hq daemon start' in (err or ''):
+    if re.search(r'(?m)^(Auto-sync is off|Sync is paused|The sync engine was paused)', err):
+        return task_record('hq_sync', skipped='Auto-sync is off or paused here', duration_s=duration_s)
+    if 'hq daemon start' in err:
         return task_record('hq_sync', error="HQ's background service is not running", duration_s=duration_s)
-    lines = [x for x in (err or '').strip().splitlines() if not x.startswith('Started HQ')]
+    lines = [x for x in err.strip().splitlines() if not x.startswith('Started HQ')]
     return task_record('hq_sync', error=lines[0] if lines else 'the new sync did not answer', duration_s=duration_s)
+
+
+def left_behind_record(out, duration_s):
+    """A newer hq exits 0 with a line `⚠ <company>: …` or `⚠ <company> is synced…` when it
+    left files behind. None without one: hq has other ⚠ lines, e.g. for an update."""
+    lines = (out or '').splitlines()
+    first = next((i for i, x in enumerate(lines) if re.match(r'⚠ \S+(:| is synced)', x)), None)
+    if first is None:
+        return None
+    parts = re.findall(r'([\d,]+) files? (changed here did not go up|did not sync|(?:is|are) still being written)', lines[first])
+    parts = parts or re.findall(r'(?m)^\s*([\d,]+) files? ((?:is|are) held back)', '\n'.join(lines[first + 1:]))
+    said = ', '.join(f"{n} file{'' if n == '1' else 's'} {what}" for n, what in parts)
+    # A file that is still being written goes up by itself, so it is not a finding.
+    found = sum(int(n.replace(',', '')) for n, what in parts if 'being written' not in what) if parts else 1
+    return task_record('hq_sync', found=found, summary=f"Sync: {said or 'some files did not sync'}", duration_s=duration_s)
 
 
 def check_sync(company, root, budget):
@@ -310,9 +332,16 @@ def check_sync(company, root, budget):
         return task_record('hq_sync', timed_out=True, duration_s=d)
     if rc == SYNC_HANDED_OVER_EXIT:
         return handed_over_record(err, d)
+    if rc == SYNC_NOT_FINISHED_EXIT:
+        return task_record('hq_sync', summary='Sync: not finished yet; the new sync goes on in the background', duration_s=d)
     if rc != 0:
         text = (err or out or '').strip().splitlines()
-        reason = text[-1] if text else f'exit {rc}'
+        # A newer hq names the company in its ✗ line and lists single files after it.
+        # That line is the reason: a file name may hold "conflict" or "lock".
+        named = next((x[2:] for x in text if re.match(rf'✗ {re.escape(company)}(:| was )', x)), None)
+        if named:
+            return task_record('hq_sync', error=named, duration_s=d)
+        reason = next((x[2:] for x in text if x.startswith('✗ ')), text[-1] if text else f'exit {rc}')
         if re.search(r'(?i)conflict', err + out):
             m = re.search(r'(\d+)\s+conflict', err + out)
             n = int(m.group(1)) if m else 1
@@ -320,7 +349,7 @@ def check_sync(company, root, budget):
         if re.search(r'(?i)lock', err + out):
             return task_record('hq_sync', error='another HQ operation was running', duration_s=d)
         return task_record('hq_sync', error=reason, duration_s=d)
-    return task_record('hq_sync', summary='Sync: up to date', duration_s=d)
+    return left_behind_record(out, d) or task_record('hq_sync', summary='Sync: up to date', duration_s=d)
 
 
 def _git(path, args, timeout):

@@ -261,6 +261,51 @@ def test_check_sync_handed_over_is_not_a_failure():
         assert rec['ok'] is good and words in rec['summary'] and 'up to date' not in rec['summary'], rec
 
 
+def test_check_sync_reads_every_exit_code_of_a_newer_hq():
+    """A pretend hq on PATH: 4 is still syncing and never a failure, 1 stays one,
+    and hq is told that nobody typed the command."""
+    refused = ', so `hq sync now` was refused immediately.'
+    cases = [
+        (0, '✓ acme is up to date: 2 uploaded.', 'ran clean', 'Sync: up to date'),
+        (0, '⚠ acme: 2 files changed here did not go up: you can read it, but not change it. 1 file did not sync: over the size limit.\n'
+            '  The rest is synced: 4 uploaded.\n  2 files are held back:\n    notes/a.md: you can read it, but not change it',
+         'found 3 things', 'Sync: 2 files changed here did not go up, 1 file did not sync'),
+        (0, '⚠ acme is synced: 1 uploaded.\n  1,204 files are held back:\n    a.md: it is off', 'found 1204 things', 'Sync: 1,204 files are held back'),
+        (0, '⚠ acme: 1 file is still being written, and goes up when it is finished.', 'ran clean', 'Sync: 1 file is still being written'),
+        (0, '✓ Sync complete\n⚠ A new version of hq-cli is available: 9.9.9 (current: 5.345.404).', 'ran clean', 'Sync: up to date'),
+        (0, '⚠ acme: a text nobody knows yet.','found 1 thing', 'some files did not sync'),
+        (1, '✗ acme: 1 file changed here did not go up: new files are paused for this account.\n  1 file is held back:\n    notes/a.md: new files are paused for this account',
+         'failed: ', '1 file changed here did not go up'),
+        (1, '✗ acme: 1 file changed here did not go up: new files are paused for this account.\n  1 file is held back:\n    notes/conflict-plan.md: new files are paused for this account',
+         'failed: ', '1 file changed here did not go up'),
+        (1, '✗ acme: 1 file changed here did not go up: new files are paused for this account.\n  1 file is held back:\n    notes/blocked.md: new files are paused for this account',
+         'failed: ', '1 file changed here did not go up'),
+        (3, '⚠ Auto-sync is off on this computer, and nobody typed this command' + refused, 'skipped (', 'Auto-sync is off'),
+        (3, '⚠ The sync engine was paused on this computer (by you)' + refused, 'skipped (', 'paused'),
+        (3, '⚠ The sync engine on this computer is too old to sync on request' + refused + ' It keeps acme up to date by itself.',
+         'ran clean', 'in the background'),
+        (4, '⚠ acme is not finished yet: 3 uploaded so far, 1 file to go. It goes on in the background.', 'ran clean', 'not finished yet'),
+    ]
+    saved = os.environ['PATH']
+    with tempfile.TemporaryDirectory() as d:
+        fake = os.path.join(d, 'hq')
+        with open(fake, 'w', encoding='utf-8') as f:
+            f.write('#!/bin/sh\n[ "$HQ_SYNC_AUTOMATIC" = 1 ] || exit 9\nhere=$(dirname "$0")\nrc=$(cat "$here/rc")\n'
+                    'if [ "$rc" = 0 ]; then cat "$here/text"; else cat "$here/text" >&2; fi\nexit "$rc"\n')
+        os.chmod(fake, 0o755)
+        os.environ['PATH'] = d + os.pathsep + saved
+        try:
+            for rc, said, status, words in cases:
+                for name, text in (('text', said), ('rc', str(rc))):
+                    with open(os.path.join(d, name), 'w', encoding='utf-8') as f:
+                        f.write(text)
+                rec = hk.check_sync('acme', d, 60)
+                assert rec['status'].startswith(status) and words in rec['summary'], (rc, rec)
+                assert said.startswith('✓') or 'up to date' not in rec['summary'], (rc, rec)
+        finally:
+            os.environ['PATH'] = saved
+
+
 def test_sync_command_short_budget_has_no_max_runtime():
     """A --budget too short to leave the report margin gets no --max-runtime
     (never a 1-second limit); the hard kill is the only stop."""

@@ -609,6 +609,7 @@ functions:
   - {"id": "mesh project reconcile", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "mesh project register", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "mesh project set", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
+  - {"id": "mesh project view", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "mesh push-status", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "mesh roster", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
   - {"id": "mesh session", "kind": "command", "owner": "src/commands/mesh.ts", "runtimes": ["all"], "hot_path": "cold", "state": "live"}
